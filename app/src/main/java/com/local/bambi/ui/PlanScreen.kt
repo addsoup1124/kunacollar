@@ -280,9 +280,15 @@ fun PlanScreen(
                 val s = stateOf(day, course, availableDays, dueDay)
                 // 锁头照旧显示（stateOf 用 isUnlocked 判）；
                 // 沉浸档里通关过之后锁住的天也能点开 —— 能听，只是不打卡。
-                val canOpen = browseDays && s != DayState.MISSING &&
+                // 约束/支配档里天格本来不可点（不让人自己挑天挑歌），但今天已打卡后
+                // 虚线 NEXT 那格是唯一的提前听入口：单独放行，点了直接播那一天（不展开曲目列表）。
+                val directEarlyPlay = !browseDays && s == DayState.NEXT &&
                     course.canPlay(day.dayIndex, availableDays)
-                DayTile(day, s, canOpen) { onOpenDay(day) }
+                val canOpen = (browseDays || directEarlyPlay) && s != DayState.MISSING &&
+                    course.canPlay(day.dayIndex, availableDays)
+                DayTile(day, s, canOpen) {
+                    if (directEarlyPlay) onPlayTrack(day, 0) else onOpenDay(day)
+                }
             }
             }
         }
