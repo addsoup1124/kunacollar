@@ -89,6 +89,13 @@ fun PlanScreen(
     val streak = course.streak()
     val todayChecked = course.todayCheckedIn()
     val finished = course.isRoundComplete(availableDays)
+    // 今天已打卡时，大卡片留在今天打卡的那一天，不再跳到 firstIncomplete（下一天）。
+    // 下一天只在天格里以虚线 NEXT 出现。
+    val todayCheckedDay = if (todayChecked) {
+        course.checkIns()
+            .filter { it.epochDay == com.local.bambi.data.LocalDay.today() && it.round == round }
+            .maxByOrNull { it.at }?.dayIndex
+    } else null
 
     Column(Modifier.fillMaxSize()) {
         // 页头：课程名 + 课程切换 + 一行状态 + 细进度条。
@@ -197,7 +204,8 @@ fun PlanScreen(
         ) {
             if (!finished) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
-                    val due = plan.days.firstOrNull { it.dayIndex == dueDay }
+                    val cardDay = if (todayChecked) (todayCheckedDay ?: dueDay) else dueDay
+                    val due = plan.days.firstOrNull { it.dayIndex == cardDay }
                         ?: plan.availableDays.lastOrNull()
                     if (due != null) {
                         TodayCard(
