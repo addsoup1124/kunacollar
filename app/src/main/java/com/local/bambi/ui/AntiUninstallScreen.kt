@@ -99,13 +99,21 @@ internal fun SettingsAntiUninstall(onBack: () -> Unit) {
     var manualPairAddress by remember { mutableStateOf("") }
     var manualConnectAddress by remember { mutableStateOf("") }
     var doPrivateSpaceBlocked by remember { mutableStateOf(false) }
+    var switchConfirm by remember { mutableStateOf<DeviceOwner.AdminMode?>(null) }
+    var pendingSwitchTarget by remember { mutableStateOf<DeviceOwner.AdminMode?>(null) }
+    var switchingMode by remember { mutableStateOf(false) }
     // Android 16+ 的本地网络保护：没有「附近设备」/本地网络权限时 mDNS 找不到配对端口。
     val localPermLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
-        if (granted) {
+        val pendingSwitch = pendingSwitchTarget
+        if (granted && pendingSwitch != null) {
+            pendingSwitchTarget = null
+            switchConfirm = pendingSwitch
+        } else if (granted) {
             confirmAuto = true
         } else {
+            pendingSwitchTarget = null
             status = com.local.bambi.i18n.L.s(R.string.au_need_nearby_perm)
             statusIsError = true
         }
@@ -122,7 +130,7 @@ internal fun SettingsAntiUninstall(onBack: () -> Unit) {
         val current = DeviceOwner.currentMode(ctx)
         owner = current != null
         blocked = DeviceOwner.isUninstallBlocked(ctx)
-        if (current != null) {
+        if (current != null && !switchingMode) {
             // 旧版本升上来（例如已经是 PO）时，把模式选择同步成实际身份，避免界面写错。
             if (!DeviceOwner.hasModeChoice(ctx) || DeviceOwner.modePref(ctx) != current) {
                 DeviceOwner.setModePref(ctx, current)
@@ -174,29 +182,42 @@ internal fun SettingsAntiUninstall(onBack: () -> Unit) {
     LaunchedEffect(pilotStage) {
         when (pilotStage) {
             DeviceOwnerAutoPilot.Stage.DONE -> {
+                switchingMode = false
                 refresh()
                 status = null
                 statusIsError = false
             }
             DeviceOwnerAutoPilot.Stage.FAILED -> {
+                val wasSwitching = switchingMode
+                if (wasSwitching) {
+                    switchingMode = false
+                    refresh()
+                }
                 // 具体失败原因在 logcat（AutoPilot / WirelessAdb），界面只给一句短提示
                 val reason = autoFailureText(ctx, DeviceOwnerAutoPilot.detail)
-                status = reason
+                status = when {
+                    wasSwitching && DeviceOwner.isOwner(ctx) ->
+                        ctx.getString(R.string.au_mode_switch_failed_still)
+                    wasSwitching -> ctx.getString(R.string.au_mode_switch_failed)
+                    else -> reason
+                }
                 statusIsError = true
                 // 自动导航/配对失败 → 自动弹出手动配对引导；Wi-Fi / Android 版本不满足时手动也走不通，只显示提示。
                 val wifi = com.local.bambi.i18n.L.s(R.string.au_auto_need_wifi)
                 val old = com.local.bambi.i18n.L.s(R.string.au_auto_need_android11)
                 val mismatch = com.local.bambi.i18n.L.s(R.string.au_mode_mismatch)
-                if (DeviceOwnerAutoPilot.detail == "BAMBI_DO_PRIVATE_SPACE") {
-                    // 标准模式在设置 DO 前检测到私密空间：不弹手动配对，直接弹专用警告并提供改用 PO。
-                    doPrivateSpaceBlocked = true
-                } else if (!DeviceOwnerAutoPilot.isManualMode() &&
-                    DeviceOwnerAutoPilot.detail != wifi &&
-                    DeviceOwnerAutoPilot.detail != old &&
-                    DeviceOwnerAutoPilot.detail != mismatch
-                ) {
-                    manualReason = reason
-                    manualGuide = true
+                if (!wasSwitching || !DeviceOwner.isOwner(ctx)) {
+                    if (DeviceOwnerAutoPilot.detail == "BAMBI_DO_PRIVATE_SPACE") {
+                        // 标准模式在设置 DO 前检测到私密空间：不弹手动配对，直接弹专用警告并提供改用 PO。
+                        doPrivateSpaceBlocked = true
+                    } else if (!DeviceOwnerAutoPilot.isManualMode() &&
+                        DeviceOwnerAutoPilot.detail != wifi &&
+                        DeviceOwnerAutoPilot.detail != old &&
+                        DeviceOwnerAutoPilot.detail != mismatch
+                    ) {
+                        manualReason = reason
+                        manualGuide = true
+                    }
                 }
             }
             else -> Unit
@@ -295,6 +316,49 @@ internal fun SettingsAntiUninstall(onBack: () -> Unit) {
         DeviceOwnerAutoPilot.startWithCode(ctx, code, pairAddr, connectAddr)
     }
 
+    /** 切换模式前先确认自动激活所需条件；不满足就不释放当前项圈。 */
+    fun modeSwitchBlocker(): String? {
+        runCatching { BambiAccessibilityService.refreshEnabled(ctx) }
+        val perm = requiredLocalNetworkPermission()
+        if (perm != null && ctx.checkSelfPermission(perm) != PackageManager.PERMISSION_GRANTED) {
+            return com.local.bambi.i18n.L.s(R.string.au_need_nearby_perm)
+        }
+        if (!DeviceOwnerAutoPilot.androidVersionSupported()) {
+            return com.local.bambi.i18n.L.s(R.string.au_auto_need_android11)
+        }
+        if (!DeviceOwnerAutoPilot.hasWifiForAuto(ctx)) {
+            return ctx.getString(R.string.au_auto_need_wifi)
+        }
+        if (!BambiAccessibilityService.enabled()) {
+            return com.local.bambi.i18n.L.s(R.string.au_auto_need_a11y)
+        }
+        return null
+    }
+
+    /**
+     * 戴着项圈直接切换 DO/PO：不调用 Collar.recordClose，不改 closes / listen。
+     *
+     * Android 不允许 DO 和 PO 同时存在，所以底层必须短暂 release 当前身份，
+     * 再立刻用目标模式自动重新激活；界面上用 [switchingMode] 保持「已佩戴」。
+     */
+    fun startModeSwitch(target: DeviceOwner.AdminMode) {
+        val blocker = modeSwitchBlocker()
+        if (blocker != null) {
+            status = blocker
+            statusIsError = true
+            return
+        }
+        switchingMode = true
+        DeviceOwner.setModePref(ctx, target)
+        selectedMode = target
+        runCatching { DeviceOwnerAutoPilot.reset() }
+        statusIsError = false
+        status = ctx.getString(R.string.au_mode_switch_switching)
+        // AutoPilot 会先在仍佩戴旧身份的情况下完成无线调试/配对/检查，
+        // 最后在 WirelessAdb.activate 的 beforeSetOwner 里才释放旧身份并立刻设置新身份。
+        DeviceOwnerAutoPilot.start(ctx, switching = true)
+    }
+
     /** 走完关闭阶梯后真正解除：先记一次摘下（此时还是 owner，能写系统镜像），再释放 Device Owner。 */
     fun closeNow() {
         runCatching { DeviceOwnerAutoPilot.reset() }
@@ -331,6 +395,30 @@ internal fun SettingsAntiUninstall(onBack: () -> Unit) {
                 onCancel = { offDialog = null },
             )
             CollarOffDialog.PermanentBlocked -> CollarRefusalDialog(onDismiss = { offDialog = null })
+        }
+    }
+    switchConfirm?.let { target ->
+        val targetLabel = stringResource(
+            if (target == DeviceOwner.AdminMode.PO) R.string.au_mode_short_private
+            else R.string.au_mode_short_standard
+        )
+        val switchBody = stringResource(R.string.au_mode_switch_body, targetLabel) + "\n\n" +
+            stringResource(
+                if (target == DeviceOwner.AdminMode.PO) R.string.au_mode_private_desc
+                else R.string.au_mode_standard_desc
+            )
+        CollarDialogShell(
+            title = stringResource(R.string.au_mode_switch_title),
+            onDismiss = { switchConfirm = null },
+        ) {
+            CollarDialogBody(switchBody)
+            CollarDialogPrimaryButton(stringResource(R.string.au_mode_switch_ok)) {
+                switchConfirm = null
+                startModeSwitch(target)
+            }
+            CollarDialogSecondaryButton(stringResource(R.string.s_cancel)) {
+                switchConfirm = null
+            }
         }
     }
     if (confirmAuto) {
@@ -512,14 +600,14 @@ internal fun SettingsAntiUninstall(onBack: () -> Unit) {
                             )
                             Spacer(Modifier.height(2.dp))
                             Text(
-                                if (owner && blocked) stringResource(R.string.s_anti_uninstall_on)
+                                if ((owner && blocked) || switchingMode) stringResource(R.string.s_anti_uninstall_on)
                                 else stringResource(R.string.s_anti_uninstall_off),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                         Switch(
-                            checked = owner && blocked,
+                            checked = (owner && blocked) || switchingMode,
                             enabled = !pilotRunning && !pendingAuto,
                             onCheckedChange = { on ->
                                 if (on) com.local.bambi.immersive.ImmersivePrefs.prepareCollarMode(ctx)
@@ -563,7 +651,7 @@ internal fun SettingsAntiUninstall(onBack: () -> Unit) {
                         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f),
                     )
                     val shownMode = if (owner) (DeviceOwner.currentMode(ctx) ?: selectedMode) else selectedMode
-                    val modeEnabled = !owner && !pilotRunning && !pendingAuto
+                    val modeEnabled = !pilotRunning && !pendingAuto
                     Row(
                         Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
@@ -579,13 +667,36 @@ internal fun SettingsAntiUninstall(onBack: () -> Unit) {
                             enabled = modeEnabled,
                         ) { picked ->
                             if (modeEnabled) {
-                                if (picked != selectedMode) {
+                                if (owner) {
+                                    val current = DeviceOwner.currentMode(ctx) ?: shownMode
+                                    if (picked == current) {
+                                        modeInfo = picked
+                                    } else {
+                                        val perm = requiredLocalNetworkPermission()
+                                        if (perm != null &&
+                                            ctx.checkSelfPermission(perm) != PackageManager.PERMISSION_GRANTED
+                                        ) {
+                                            pendingSwitchTarget = picked
+                                            runCatching { localPermLauncher.launch(perm) }
+                                        } else {
+                                            val blocker = modeSwitchBlocker()
+                                            if (blocker != null) {
+                                                status = blocker
+                                                statusIsError = true
+                                            } else {
+                                                switchConfirm = picked
+                                            }
+                                        }
+                                    }
+                                } else if (picked != selectedMode) {
                                     DeviceOwner.setModePref(ctx, picked)
                                     selectedMode = picked
                                     status = null
                                     statusIsError = false
+                                    modeInfo = picked
+                                } else {
+                                    modeInfo = picked
                                 }
-                                modeInfo = picked
                             }
                         }
                     }
