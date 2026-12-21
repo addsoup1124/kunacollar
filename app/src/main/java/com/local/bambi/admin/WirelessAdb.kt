@@ -317,8 +317,11 @@ object WirelessAdb {
         mode: DeviceOwner.AdminMode = DeviceOwner.modePref(ctx),
         allowPrivateSpaceRemoval: Boolean = false,
         rawConnectAddress: String? = null,
+        /** 切换模式时，在配对/检查/推送助手都完成之后、真正写入 dpm 之前调用（用来最后才释放旧身份）。 */
+        beforeSetOwner: (() -> Unit)? = null,
     ): Result<Unit> = runCatching {
         val m = connectReady(ctx, rawConnectAddress)
+        var setupZeroedWhileOwned = false
         try {
             val idOut = shell(m, "id")
             if (!idOut.contains("uid=2000")) error("ADB 身份异常：${idOut.trim().take(120)}")
@@ -366,14 +369,25 @@ object WirelessAdb {
                     "OUT=\$(dpm set-active-admin --user 0 ${DeviceOwner.COMPONENT} 2>&1); " +
                         "OUT2=\$(dpm set-profile-owner --user 0 ${DeviceOwner.COMPONENT} 2>&1); RC=\$?; "
             }
-            val script = "settings put secure user_setup_complete 0; " +
-                "CLASSPATH=$HELPER_REMOTE app_process /system/bin RefreshSetup 0; " +
-                ownerCommand +
-                "settings put secure user_setup_complete 1; " +
+            val restore = "settings put secure user_setup_complete 1; " +
                 "CLASSPATH=$HELPER_REMOTE app_process /system/bin RefreshSetup 0; " +
                 "rm -f $HELPER_REMOTE; " +
                 "echo \"DOUT=\$OUT\"; echo \"POUT=\$OUT2\"; echo \"DRC=\$RC\""
+            val setup = "settings put secure user_setup_complete 0; " +
+                "CLASSPATH=$HELPER_REMOTE app_process /system/bin RefreshSetup 0; "
+            val script: String
+            if (beforeSetOwner != null) {
+                // 无 owner 窗口优化：把 user_setup_complete=0 与第一次 RefreshSetup
+                // 提前到旧 owner 还在时执行；释放后只剩 dpm 设置 + 恢复设置。
+                shell(m, setup)
+                setupZeroedWhileOwned = true
+                beforeSetOwner.invoke()
+                script = ownerCommand + restore
+            } else {
+                script = setup + ownerCommand + restore
+            }
             val out = shell(m, script)
+            setupZeroedWhileOwned = false
             Log.i(TAG, "activate output: ${out.replace("\n", " | ").take(400)}")
             if (!out.contains("Success")) {
                 error(out.trim().take(1500).ifBlank { "dpm 没有返回成功" })
@@ -403,6 +417,13 @@ object WirelessAdb {
                 Log.i(TAG, "grant output: ${grantOut.replace("\n", " | ").take(300)}")
             }.onFailure { Log.w(TAG, "grant permissions failed: ${it.message}") }
         } finally {
+            if (setupZeroedWhileOwned) {
+                runCatching {
+                    shell(m, "settings put secure user_setup_complete 1; " +
+                        "CLASSPATH=$HELPER_REMOTE app_process /system/bin RefreshSetup 0; " +
+                        "rm -f $HELPER_REMOTE")
+                }
+            }
             // 无线调试只用于这一次激活：无论成败都关掉，不留着开放 ADB 端口
             runCatching { shell(m, "settings put global adb_wifi_enabled 0") }
             runCatching { m.disconnect() }
