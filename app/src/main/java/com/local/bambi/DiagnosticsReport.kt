@@ -15,7 +15,10 @@ import com.local.bambi.admin.DeviceOwnerAutoPilot
 import com.local.bambi.admin.Collar
 import com.local.bambi.admin.WirelessAdb
 import com.local.bambi.alarm.PermissionAudit
+import com.local.bambi.data.LocalDay
 import com.local.bambi.immersive.BambiAccessibilityService
+import com.local.bambi.immersive.ImmersivePrefs
+import com.local.bambi.immersive.LockTerm
 import com.local.bambi.immersive.UsageAccess
 import com.local.bambi.net.ImportDiag
 import com.local.bambi.player.ListenLedger
@@ -72,6 +75,40 @@ object DiagnosticsReport {
         val totalMs = runCatching { ListenLedger.totalMs() }.getOrDefault(0L)
         appendLine("listenTotal: ${totalMs / 3600000} h ${(totalMs / 60000) % 60} min")
         appendLine("collarDecision: ${runCatching { Collar.decide(app).toString() }.getOrElse { "err:${it.javaClass.simpleName}" }}")
+        appendLine()
+
+        appendLine("== 接管档位 / 锁定期 ==")
+        runCatching {
+            appendLine("immersiveMode=${ImmersivePrefs.mode.name}  holdApps=${ImmersivePrefs.holdApps}  holdUniform=${ImmersivePrefs.holdUniform}  muteNotifications=${ImmersivePrefs.muteNotifications}  holdScreen=${ImmersivePrefs.holdScreen}  requireCode=${ImmersivePrefs.requireCode}")
+            appendLine("modeCooldownRemainingMs=${ImmersivePrefs.modeCooldownRemaining(app)}")
+            appendLine("lockTermActive=${LockTerm.active}  countedDays=${LockTerm.countedDays}  targetDays=${LockTerm.targetDays}  byPlan=${LockTerm.byPlan}  codeReady=${LockTerm.codeReady}  dailyCodeReady=${LockTerm.dailyCodeReady}  escaped=${LockTerm.escaped}")
+            appendLine("lockTermFreeRemainingMs=${LockTerm.freeRemainingMs()}")
+            appendLine("note: 锁定期 active=true 时，App 启动的 LockTerm.load() 会把档位对齐成 FULL（支配）。")
+        }.onFailure {
+            appendLine("immersive section failed: ${it.javaClass.simpleName}: ${it.message}")
+        }
+        appendLine()
+
+        appendLine("== 课程 / 打卡 ==")
+        runCatching {
+            val a = app as? BambiApp
+            if (a == null) {
+                appendLine("app context is not BambiApp")
+            } else {
+                val c = a.course
+                val avail = a.plan.availableDays.map { it.dayIndex }
+                appendLine("planId=${a.plan.id}  courseMode=${c.mode.name}  round=${c.round}")
+                appendLine("availableDays=${avail.size}  completed=${c.completedCount(avail)}  dueDay=${c.firstIncomplete(avail)}  todayCheckedIn=${c.todayCheckedIn()}  roundComplete=${c.isRoundComplete(avail)}")
+                appendLine(
+                    "todayCheckins=" + c.checkIns()
+                        .filter { it.epochDay == LocalDay.today() }
+                        .joinToString(",") { "${it.round}:${it.dayIndex}" }
+                        .ifBlank { "<none>" }
+                )
+            }
+        }.onFailure {
+            appendLine("course section failed: ${it.javaClass.simpleName}: ${it.message}")
+        }
         appendLine()
 
         appendLine("== 用户限制（应用分身 / 私密空间）==")

@@ -297,8 +297,11 @@ fun SettingsScreen(
             onOpenCompat = { page = SettingsPage.SYSTEM_COMPAT },
         )
         SettingsPage.SYSTEM_PERM -> SettingsSystemPerm(
+            ctx = ctx,
             perms = perms,
             onBack = { page = SettingsPage.SYSTEM },
+            onRequestAll = onRequestPermissions,
+            onRequestCamera = { onNeedPermission(PermNeed.CAMERA) },
         )
         SettingsPage.SYSTEM_DIAG -> SettingsSubPage(stringResource(R.string.s_diag), { page = SettingsPage.SYSTEM }) {
             DiagnosticsCard(ctx, list)
@@ -1005,9 +1008,20 @@ private fun SettingsSystemCompat(onBack: () -> Unit) {
 
 @Composable
 private fun SettingsSystemPerm(
+    ctx: android.content.Context,
     perms: List<PermissionAudit.Item>,
     onBack: () -> Unit,
+    onRequestAll: () -> Unit,
+    onRequestCamera: () -> Unit,
 ) {
+    val collarWorn = com.local.bambi.admin.DeviceOwner.isUninstallBlocked(ctx)
+    var showNote by remember { mutableStateOf(false) }
+    if (showNote) {
+        PermissionConsentDialog(
+            onConfirm = { showNote = false; onRequestAll() },
+            onLater = { showNote = false },
+        )
+    }
     val missing = perms.count { !it.ok }
     val allGranted = missing == 0
 
@@ -1050,6 +1064,30 @@ private fun SettingsSystemPerm(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f),
                 )
+                if (!collarWorn) {
+                    Text(
+                        stringResource(R.string.s_perm_note),
+                        fontSize = 13.sp,
+                        lineHeight = 18.sp,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier
+                            .clickable { showNote = true }
+                            .padding(horizontal = 8.dp, vertical = 8.dp),
+                    )
+                }
+            }
+            // 戴着项圈：权限由激活时的 ADB shell 自动补齐，这里只读；
+            // 没戴项圈：恢复一键补齐和单项“去开启”，否则玩家既点不了又找不到系统入口。
+            if (!collarWorn) {
+                Spacer(Modifier.height(10.dp))
+                Button(
+                    onClick = onRequestAll,
+                    enabled = !allGranted,
+                    modifier = Modifier.fillMaxWidth().height(50.dp),
+                    shape = RoundedCornerShape(999.dp),
+                ) {
+                    Text(stringResource(R.string.s_grant_button), fontSize = 14.sp, lineHeight = 18.sp)
+                }
             }
             val groups = listOf(
                 "remind" to stringResource(R.string.pg_group_remind),
@@ -1080,8 +1118,12 @@ private fun SettingsSystemPerm(
                 ) {
                     items.forEachIndexed { i, p ->
                         if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                        // 权限页只读：不给任何「去允许／一键补齐」入口；授权由戴上项圈时的 shell 完成。
-                        PermissionRow(p.copy(actionLabel = null), onRequestCamera = {})
+                        if (collarWorn) {
+                            // 戴着项圈时只读：授权由戴上项圈时的 shell 完成。
+                            PermissionRow(p.copy(actionLabel = null), onRequestCamera = {})
+                        } else {
+                            PermissionRow(p, onRequestCamera)
+                        }
                     }
                 }
             }
@@ -1165,7 +1207,6 @@ private fun PermissionRow(p: PermissionAudit.Item, onRequestCamera: () -> Unit) 
                         .then(
                             if (label != null && (intent != null || p.refusedKey == "camera")) {
                                 Modifier.clickable {
-                                    runCatching { p.refusedKey?.let { PermissionAudit.markRefused(ctx, it) } }
                                     if (p.refusedKey == "camera") {
                                         // 相机是运行时权限：直接弹系统授权框（onActivityResult 后由 ON_RESUME 刷新）
                                         onRequestCamera()
@@ -1199,7 +1240,23 @@ private fun PermissionRow(p: PermissionAudit.Item, onRequestCamera: () -> Unit) 
                                                 .show()
                                         }
                                     } else {
-                                        runCatching { ctx.startActivity(intent!!) }
+                                        val opened = runCatching { ctx.startActivity(intent!!) }
+                                        if (opened.isFailure) {
+                                            // 只有真的打不开系统页才记"拒绝过"，误点/看完返回不把入口藏掉。
+                                            p.refusedKey?.let { PermissionAudit.markRefused(ctx, it) }
+                                            val fallback = Intent(
+                                                android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                                android.net.Uri.fromParts("package", ctx.packageName, null),
+                                            )
+                                            val fallbackOk = runCatching { ctx.startActivity(fallback) }.isSuccess
+                                            if (!fallbackOk) {
+                                                Toast.makeText(
+                                                    ctx,
+                                                    ctx.getString(R.string.pg_open_failed),
+                                                    Toast.LENGTH_LONG,
+                                                ).show()
+                                            }
+                                        }
                                     }
                                 }
                             } else Modifier,

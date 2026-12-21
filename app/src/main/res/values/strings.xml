@@ -754,6 +754,7 @@
     <string name="perm_group_lock">锁打卡</string>
     <string name="perm_items_lock">相机</string>
     <string name="pg_not_granted">未授权</string>
+    <string name="pg_open_failed">无法打开系统设置页；请到 设置 → 应用 → Bambi → 权限 / 特殊应用权限 手动开启。</string>
     <string name="pg_group_remind">提醒所需</string>
     <string name="pg_group_control">接管所需</string>
     <string name="pg_group_lock">锁打卡所需</string>
@@ -892,7 +893,7 @@
     <string name="s_compat_open">打开系统无障碍设置</string>
     <string name="help_compat_title">银行 / 支付 App 与无障碍</string>
     <string name="help_compat_body">银行或支付 App 提示无障碍风险时：\n设置 → 系统 → 敏感应用兼容 → 打开系统无障碍设置 → 找到并关闭「Bambi」（HyperOS / MIUI 在 通用 → 已下载的应用）。关闭后银行 App 应能打开；壁纸、图标、铃声、提醒与锁定照常，拦截应用改用「使用情况访问」（可能稍慢）；自动激活流程需要重新开启无障碍。\n这是对方的安全策略，与本应用是否联网无关，无法绕过；仍被拦再检查开发者选项、USB 调试和其它无障碍服务。</string>
-    <string name="help_start_body">⓪ 先连接 Wi-Fi：自动佩戴使用无线调试，只支持 Wi-Fi / 以太网（移动数据不行）。\n① 权限：设置 → 系统 → 权限 只显示状态，不能在那里改；佩戴项圈时会自动补全全部权限。\n② 无障碍（自动佩戴项圈前需手动开一次）：点项圈开关后若未开启，会先弹出开启指引。在系统设置搜「无障碍」或「辅助功能」（HyperOS / MIUI 通常在 设置 → 更多设置 → 无障碍，页面标题为「辅助功能」）→ 通用 → 滑到最底「已下载的应用」→ 打开「Bambi」→ 确认；原生 Android：设置 → 无障碍 → 已下载的服务（或已安装的服务）→ 打开「Bambi」；三星 One UI：设置 → 辅助功能 → 已安装的应用（或已下载的服务）→ 打开「Bambi」。开启后返回，会自动继续。\n③ 佩戴项圈：设置 → 系统 → 项圈 → 打开开关 → 确认「佩戴项圈？」。确认后请勿操作手机；佩戴后 App 内不能解除。\n④ 导入音频：设置 → 资源管理 → 导入音频包，再回 计划 页选择课程。\n⑤ 银行 / 支付 App 打不开时，见最后一条「银行 / 支付 App 与无障碍」。</string>
+    <string name="help_start_body">⓪ 先连接 Wi-Fi：自动佩戴使用无线调试，只支持 Wi-Fi / 以太网（移动数据不行）。\n① 权限：设置 → 系统 → 权限可点「补齐权限」或单项「去开启」；戴着项圈时该页只读，佩戴项圈时会自动补全全部权限。\n② 无障碍（自动佩戴项圈前需手动开一次）：点项圈开关后若未开启，会先弹出开启指引。在系统设置搜「无障碍」或「辅助功能」（HyperOS / MIUI 通常在 设置 → 更多设置 → 无障碍，页面标题为「辅助功能」）→ 通用 → 滑到最底「已下载的应用」→ 打开「Bambi」→ 确认；原生 Android：设置 → 无障碍 → 已下载的服务（或已安装的服务）→ 打开「Bambi」；三星 One UI：设置 → 辅助功能 → 已安装的应用（或已下载的服务）→ 打开「Bambi」。开启后返回，会自动继续。\n③ 佩戴项圈：设置 → 系统 → 项圈 → 打开开关 → 确认「佩戴项圈？」。确认后请勿操作手机；佩戴后 App 内不能解除。\n④ 导入音频：设置 → 资源管理 → 导入音频包，再回 计划 页选择课程。\n⑤ 银行 / 支付 App 打不开时，见最后一条「银行 / 支付 App 与无障碍」。</string>
     <string name="help_start_title">开始前：权限、无障碍与佩戴项圈</string>
     <string name="au_a11y_guide_go">打开设置</string>
     <string name="au_a11y_guide_body">在系统无障碍设置中开启「Bambi」。\n\nHyperOS / MIUI：通用 → 滑至底部「已下载的应用」→「Bambi」→ 开启 → 确认。\n三星 One UI：辅助功能 → 已安装的应用 / 已下载的服务 →「Bambi」→ 开启。\n原生 Android：无障碍 → 已下载的服务（或已安装的服务）→「Bambi」→ 开启。\n\n开启后返回，自动继续。</string>

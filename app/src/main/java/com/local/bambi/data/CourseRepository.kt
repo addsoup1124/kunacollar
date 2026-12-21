@@ -215,6 +215,8 @@ class CourseRepository(ctx: Context, val planId: String) {
         if (mode == CourseMode.FREE) return true
         // 已经记过的天不重复记
         if (isDayCompleted(dayIndex)) return false
+        // 计划模式一天只记一次：提前听下一天可以，但不能在同一天把它也打卡。
+        if (todayCheckedIn()) return false
         val target = firstIncomplete(availableDays) ?: return false
         return dayIndex == target
     }

@@ -4,7 +4,7 @@
 
 KunaCollar 是一个 Android 本地音频播放器 / 日程提醒 / 打卡与自我约束工具。Kotlin + Jetpack Compose，数据保存在本机（SharedPreferences + JSON），没有后端服务。
 
-当前公开源码：**7.2.9（versionCode 9086）**。
+当前公开源码：**7.2.14（versionCode 9091）**。
 
 > **18+**：界面文案与使用场景围绕成人向催眠音频（Bambi Sleep 系列）设计，仓库中含有成人向文字。本项目与 Bambi Sleep 的原作者、版权方或官方站点没有关联。
 >
@@ -113,7 +113,7 @@ gradle/cached-forces.gradle  依赖版本对齐
 
 ## 许可证
 
-本项目以 [MIT License](LICENSE) 发布。第三方依赖及其许可证见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+本项目以 [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE) 发布：对一般使用者仍是 MIT 式宽松授权，但明确排除 Anthropic, PBC 及其关联方（Claude 等）的任何使用。此前已发布快照仍按其当时的 MIT 许可证提供。第三方依赖及其许可证见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
 
 ## 免责声明
 

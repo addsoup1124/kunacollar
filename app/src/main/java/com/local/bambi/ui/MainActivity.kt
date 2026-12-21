@@ -180,6 +180,23 @@ class MainActivity : ComponentActivity() {
                 runCatching { settingsLauncher.launch(Permissions.writeSettingsIntent(this)) }
                 return
             }
+            // 勿扰访问 / 使用情况访问没有普通运行时权限框，只能跳系统特殊权限页；
+            // 不戴项圈时「补齐权限」也要覆盖它们，否则权限页里永远有红的却点不了。
+            val nm = getSystemService(android.app.NotificationManager::class.java)
+            if (nm?.isNotificationPolicyAccessGranted != true && asked.add("dnd")) {
+                runCatching {
+                    settingsLauncher.launch(
+                        android.content.Intent(android.provider.Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)
+                    )
+                }
+                return
+            }
+            if (!com.local.bambi.immersive.UsageAccess.granted(this) && asked.add("usage")) {
+                runCatching {
+                    settingsLauncher.launch(com.local.bambi.immersive.UsageAccess.settingsIntent())
+                }
+                return
+            }
             // 权限体检「锁打卡所需 → 相机」也属于一键补齐的清单，缺了要一起要
             if (!Permissions.cameraGranted(this) && asked.add("camera")) {
                 runCatching { cameraLauncher.launch(Manifest.permission.CAMERA) }

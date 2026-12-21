@@ -364,33 +364,60 @@ object WirelessAdb {
 
             val ownerCommand = when (mode) {
                 DeviceOwner.AdminMode.DO ->
-                    "OUT=\$(dpm set-device-owner --user 0 ${DeviceOwner.COMPONENT} 2>&1); RC=\$?; "
+                    "echo BAMBI_STEP=DO_SET_DEVICE_OWNER; " +
+                        "OUT=\$(dpm set-device-owner --user 0 ${DeviceOwner.COMPONENT} 2>&1); RC=\$?; " +
+                        "echo BAMBI_RC_DPM=\$RC; "
                 DeviceOwner.AdminMode.PO ->
-                    "OUT=\$(dpm set-active-admin --user 0 ${DeviceOwner.COMPONENT} 2>&1); " +
-                        "OUT2=\$(dpm set-profile-owner --user 0 ${DeviceOwner.COMPONENT} 2>&1); RC=\$?; "
+                    "echo BAMBI_STEP=PO_SET_ACTIVE_ADMIN; " +
+                        "OUT=\$(dpm set-active-admin --user 0 ${DeviceOwner.COMPONENT} 2>&1); " +
+                        "echo BAMBI_RC_ACTIVE=\$?; " +
+                        "echo BAMBI_STEP=PO_SET_PROFILE_OWNER; " +
+                        "OUT2=\$(dpm set-profile-owner --user 0 ${DeviceOwner.COMPONENT} 2>&1); RC=\$?; " +
+                        "echo BAMBI_RC_DPM=\$RC; "
             }
-            val restore = "settings put secure user_setup_complete 1; " +
+            val restore = "echo BAMBI_STEP=RESTORE_SETUP; " +
+                "settings put secure user_setup_complete 1; echo BAMBI_RC_SETUP1=\$?; " +
                 "CLASSPATH=$HELPER_REMOTE app_process /system/bin RefreshSetup 0; " +
+                "echo BAMBI_RC_REFRESH1=\$?; " +
                 "rm -f $HELPER_REMOTE; " +
                 "echo \"DOUT=\$OUT\"; echo \"POUT=\$OUT2\"; echo \"DRC=\$RC\""
-            val setup = "settings put secure user_setup_complete 0; " +
-                "CLASSPATH=$HELPER_REMOTE app_process /system/bin RefreshSetup 0; "
+            val setup = "echo BAMBI_STEP=SETUP0; " +
+                "settings put secure user_setup_complete 0; echo BAMBI_RC_SETUP0=\$?; " +
+                "CLASSPATH=$HELPER_REMOTE app_process /system/bin RefreshSetup 0; " +
+                "echo BAMBI_RC_REFRESH0=\$?; "
             val script: String
             if (beforeSetOwner != null) {
                 // 无 owner 窗口优化：把 user_setup_complete=0 与第一次 RefreshSetup
                 // 提前到旧 owner 还在时执行；释放后只剩 dpm 设置 + 恢复设置。
-                shell(m, setup)
-                setupZeroedWhileOwned = true
+                val preOut = shell(m, setup)
+                val setupOk = preOut.contains("BAMBI_RC_SETUP0=0")
+                val refreshOk = preOut.contains("BAMBI_RC_REFRESH0=0")
+                setupZeroedWhileOwned = setupOk
+                if (!setupOk || !refreshOk) {
+                    // 预置失败时绝不能先释放旧 owner，否则会留下无 owner 的项圈。
+                    error("BAMBI_SWITCH_PREP_FAILED\n" + preOut.trim().take(1500))
+                }
                 beforeSetOwner.invoke()
                 script = ownerCommand + restore
             } else {
                 script = setup + ownerCommand + restore
             }
+            // 主脚本里也包含 setup；从这一刻起若中途失败，finally 要负责把
+            // user_setup_complete 恢复为 1（否则设备会卡在未完成设置状态）。
+            setupZeroedWhileOwned = true
             val out = shell(m, script)
-            setupZeroedWhileOwned = false
+            if (out.contains("BAMBI_RC_SETUP1=0")) setupZeroedWhileOwned = false
             Log.i(TAG, "activate output: ${out.replace("\n", " | ").take(400)}")
             if (!out.contains("Success")) {
-                error(out.trim().take(1500).ifBlank { "dpm 没有返回成功" })
+                val steps = out.lineSequence()
+                    .map { it.trim() }
+                    .filter { it.startsWith("BAMBI_") }
+                    .joinToString(" | ")
+                    .take(600)
+                error(
+                    (if (steps.isNotBlank()) "steps=$steps\n" else "") +
+                        out.trim().take(1500).ifBlank { "dpm 没有返回成功" }
+                )
             }
             // 戴上项圈的同时把权限体检里的权限全部补上（都走同一个 shell）。
             // 失败只记日志，不影响设备所有者激活。
