@@ -1008,4 +1008,10 @@ Samsung One UI：ユーザー補助 → インストール済みアプリ / ダ�
     <string name="au_do_private_space_body">この端末には Android 15+ のプライベートスペースがあります。標準モードは Device Owner（DO）を使用し、既存のプライベートスペースとは共存できないため、有効化するとプライベートスペースとそのデータが削除されます。今回は有効化していません。重要なデータをバックアップしてから「私的」モードに切り替えてください。既存のプライベートスペースを削除することに明確に同意する場合は、標準モードのまま続行することもできます。</string>
     <string name="au_do_private_space_switch">私的モードに切り替える</string>
     <string name="au_do_private_space_force">標準モードを続行（既存のプライベートスペースを削除）</string>
+    <string name="au_mode_switch_title">モードを切り替える</string>
+    <string name="au_mode_switch_body">「%1$s」モードに切り替えます。首輪は装着されたままで、この切り替えは取り外し回数に含まれず、視聴時間も消費しません。</string>
+    <string name="au_mode_switch_ok">切り替えて装着を続ける</string>
+    <string name="au_mode_switch_switching">モードを切り替えています…</string>
+    <string name="au_mode_switch_failed">モードの切り替えが完了しませんでした。現在、首輪は解除されています（回数には含まれません）。スイッチを入れ直して装着できます。</string>
+    <string name="au_mode_switch_failed_still">モードの切り替えに失敗しましたが、首輪は装着されたままです（回数には含まれません）。ワイヤレスデバッグとネットワークを確認して再試行してください。</string>
 </resources>
