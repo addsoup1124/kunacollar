@@ -954,4 +954,10 @@
     <string name="au_do_private_space_body">本机存在 Android 15+ 私密空间。标准模式使用设备所有者（DO），不能与已有私密空间共存；继续激活会移除私密空间及其中的数据。本次没有激活。请先备份重要数据，再切换到私密模式；若你明确同意清除已有私密空间，也可以仍用标准模式。</string>
     <string name="au_do_private_space_switch">切换私密模式</string>
     <string name="au_do_private_space_force">仍用标准模式（清除已有私密空间）</string>
+    <string name="au_mode_switch_title">切换模式</string>
+    <string name="au_mode_switch_body">切换到「%1$s」模式。项圈保持已佩戴，这次切换不计入摘下次数，也不消耗累计收听时长。</string>
+    <string name="au_mode_switch_ok">切换并保持佩戴</string>
+    <string name="au_mode_switch_switching">正在切换模式…</string>
+    <string name="au_mode_switch_failed">模式切换未完成，项圈当前已解除（本次不计次数）。可重新打开开关佩戴。</string>
+    <string name="au_mode_switch_failed_still">模式切换失败，项圈仍在佩戴（本次不计次数）。请检查无线调试和网络后重试。</string>
 </resources>
