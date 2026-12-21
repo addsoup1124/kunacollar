@@ -955,4 +955,10 @@
     <string name="au_do_private_space_body">Android 15+ Private Space exists on this device. Standard mode uses Device Owner (DO), which cannot coexist with an existing Private Space; activating it removes Private Space and its data. Nothing was activated this time. Back up important data first, then switch to Private mode; if you explicitly accept clearing the existing Private Space, you may still use Standard mode.</string>
     <string name="au_do_private_space_switch">Switch to Private mode</string>
     <string name="au_do_private_space_force">Use Standard anyway (clears Private Space)</string>
+    <string name="au_mode_switch_title">Switch mode</string>
+    <string name="au_mode_switch_body">Switch to %1$s mode. The collar remains worn, and this switch does not count as a removal or consume listening time.</string>
+    <string name="au_mode_switch_ok">Switch and keep wearing</string>
+    <string name="au_mode_switch_switching">Switching mode…</string>
+    <string name="au_mode_switch_failed">Mode switch did not finish. The collar is currently off (this is not counted). Turn the switch back on to wear it again.</string>
+    <string name="au_mode_switch_failed_still">Mode switch failed; the collar is still worn (this is not counted). Check wireless debugging and network, then try again.</string>
 </resources>
