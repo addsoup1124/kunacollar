@@ -38,7 +38,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -52,7 +56,7 @@ import com.local.bambi.lock.ChastityEngine
 import com.local.bambi.net.AudioStore
 import com.local.bambi.player.PlayerState
 
-private enum class DayState { DONE, DUE, OPEN, LOCKED, MISSING }
+private enum class DayState { DONE, DUE, OPEN, LOCKED, MISSING, NEXT }
 
 @Composable
 fun PlanScreen(
@@ -286,7 +290,10 @@ private fun stateOf(
     !day.available -> DayState.MISSING
     course.isDayCompleted(day.dayIndex) -> DayState.DONE
     !course.isUnlocked(day.dayIndex, availableDays) -> DayState.LOCKED
-    day.dayIndex == dueDay -> DayState.DUE
+    // 今天已打卡、当天不能再打卡时，下一个该听的天只标成 NEXT（虚线）：
+    // 可以点进去听，但红色 DUE 只留给今天真正能打卡的那一天。
+    day.dayIndex == dueDay ->
+        if (course.canCheckIn(day.dayIndex, availableDays)) DayState.DUE else DayState.NEXT
     else -> DayState.OPEN
 }
 
@@ -376,6 +383,7 @@ private data class TileStyle(
     val fg: androidx.compose.ui.graphics.Color,
     val icon: Int,
     val clickable: Boolean,
+    val dashed: Boolean = false,
 )
 
 @Composable
@@ -417,6 +425,15 @@ private fun tileStyle(state: DayState): TileStyle {
             icon = 0,
             clickable = false,
         )
+        // 明天（今天已打卡，只能提前听、不能打卡）：白底 + 主色虚线，区别于实心红的 DUE。
+        DayState.NEXT -> TileStyle(
+            bg = c.surface,
+            border = c.primary,
+            fg = c.primary,
+            icon = R.drawable.ic_play,
+            clickable = true,
+            dashed = true,
+        )
     }
 }
 
@@ -442,29 +459,47 @@ private fun DayTile(day: Day, state: DayState, canOpen: Boolean, onClick: () -> 
         modifier = m,
         shape = RoundedCornerShape(18.dp),
         color = st.bg,
-        border = st.border?.let { BorderStroke(1.dp, it) },
+        border = if (st.dashed) null else st.border?.let { BorderStroke(1.dp, it) },
     ) {
-        Column(
-            Modifier.fillMaxSize().padding(horizontal = 13.dp, vertical = 11.dp),
-            verticalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Text(
-                "%02d".format(day.dayIndex),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = st.fg,
-            )
-            when {
-                st.icon != 0 -> Icon(
-                    painter = painterResource(st.icon),
-                    contentDescription = null,
-                    tint = st.fg,
-                    modifier = Modifier.size(16.dp),
-                )
-                state == DayState.MISSING -> Text(
-                    stringResource(R.string.plan_missing),
-                    style = MaterialTheme.typography.labelSmall,
+        Box(Modifier.fillMaxSize()) {
+            Column(
+                Modifier.fillMaxSize().padding(horizontal = 13.dp, vertical = 11.dp),
+                verticalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    "%02d".format(day.dayIndex),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
                     color = st.fg,
+                )
+                when {
+                    st.icon != 0 -> Icon(
+                        painter = painterResource(st.icon),
+                        contentDescription = null,
+                        tint = st.fg,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    state == DayState.MISSING -> Text(
+                        stringResource(R.string.plan_missing),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = st.fg,
+                    )
+                }
+            }
+            if (st.dashed && st.border != null) {
+                Box(
+                    Modifier.matchParentSize().drawBehind {
+                        drawRoundRect(
+                            color = st.border,
+                            cornerRadius = CornerRadius(18.dp.toPx()),
+                            style = Stroke(
+                                width = 1.5.dp.toPx(),
+                                pathEffect = PathEffect.dashPathEffect(
+                                    floatArrayOf(6.dp.toPx(), 4.dp.toPx()), 0f
+                                ),
+                            ),
+                        )
+                    }
                 )
             }
         }
