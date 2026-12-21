@@ -170,6 +170,9 @@ object DeviceOwnerAutoPilot {
     private var disconnectedSince = 0L
     /** 手动配对兜底：不依赖系统界面文案，只等用户在系统的配对码页面显示出 6 位码。 */
     private var manualMode = false
+    /** 已佩戴状态下切换 DO/PO：配对完成后才释放旧身份，再在同一条 ADB 连接上设置新身份。 */
+    @Volatile
+    private var switchingFlow = false
     /** 手动填写的配对地址 / 连接地址（「IP:端口」）；空 = 走 mDNS 自动发现。 */
     private var pendingPairAddress: String? = null
     private var pendingConnectAddress: String? = null
@@ -223,15 +226,17 @@ object DeviceOwnerAutoPilot {
         stage = Stage.IDLE
         detail = ""
         manualMode = false
+        switchingFlow = false
         pendingPairAddress = null
         pendingConnectAddress = null
         forceDoDespitePrivateSpace = false
     }
 
     /** 用户点「一键自动激活」。无障碍服务已经开着的话，下一次 tick 就会开始推进。 */
-    fun start(ctx: Context, forceDo: Boolean = false) {
+    fun start(ctx: Context, forceDo: Boolean = false, switching: Boolean = false) {
         if (running) return
         forceDoDespitePrivateSpace = forceDo
+        switchingFlow = switching
         val c = ctx.applicationContext
         app = c
         detail = ""
@@ -259,7 +264,7 @@ object DeviceOwnerAutoPilot {
             fail(com.local.bambi.i18n.L.s(R.string.au_auto_need_wifi))
             return
         }
-        if (alreadyOwnerOrWrongMode(c)) return
+        if (!switching && alreadyOwnerOrWrongMode(c)) return
         running = true
         armWatchdog()
         val dev = devOptionsEnabled(c)
@@ -295,6 +300,7 @@ object DeviceOwnerAutoPilot {
         lastSwipeDir = 0
         startedAt = SystemClock.elapsedRealtime()
         manualMode = true
+        switchingFlow = false
         pendingPairAddress = null
         pendingConnectAddress = null
         com.local.bambi.immersive.ImmersivePrefs.prepareCollarMode(c)
@@ -334,6 +340,7 @@ object DeviceOwnerAutoPilot {
         detail = ""
         startedAt = SystemClock.elapsedRealtime()
         manualMode = true
+        switchingFlow = false
         busy = false
         pendingPairAddress = pairAddress.trim().ifBlank { null }
         pendingConnectAddress = connectAddress.trim().ifBlank { null }
@@ -394,7 +401,8 @@ object DeviceOwnerAutoPilot {
 
     /**
      * 已经是某个管理员身份时：和本次选中的模式相同就完成，不同就报错；
-     * 两种模式不能戴着项圈直接互换，必须先走关闭阶梯释放。
+     * 两种模式不能同时存在；戴着切换走 [start] 的 switching=true：
+     * 配对完成后才释放旧身份并立刻设置新身份，不经过关闭阶梯。
      */
     private fun alreadyOwnerOrWrongMode(c: android.content.Context): Boolean {
         val current = DeviceOwner.currentMode(c) ?: return false
@@ -411,6 +419,7 @@ object DeviceOwnerAutoPilot {
         running = false
         busy = false
         stage = Stage.DONE
+        switchingFlow = false
         detail = ""
         pendingPairAddress = null
         pendingConnectAddress = null
@@ -432,6 +441,7 @@ object DeviceOwnerAutoPilot {
         running = false
         busy = false
         stage = Stage.FAILED
+        switchingFlow = false
         detail = msg
         Log.w(TAG, "failed: $msg")
         // 把最近一次失败的原文落盘：诊断页导出时能带出去（界面仍只显示一句用户可读的提示）。
@@ -533,7 +543,7 @@ object DeviceOwnerAutoPilot {
         if (now - lastActionAt < ACTION_GAP_MS) {
             return
         }
-        if (alreadyOwnerOrWrongMode(c)) return
+        if (!switchingFlow && alreadyOwnerOrWrongMode(c)) return
         // 个别 ROM（HyperOS）上 getRootInActiveWindow 在切换窗口后会返回 null；
         // 退回遍历交互窗口（需要 flagRetrieveInteractiveWindows）。
         val root = runCatching { service.rootInActiveWindow }.getOrNull()
@@ -810,7 +820,17 @@ object DeviceOwnerAutoPilot {
             Thread.sleep(700L)
             val forceDo = forceDoDespitePrivateSpace
             forceDoDespitePrivateSpace = false
-            val act = WirelessAdb.activate(ctx, DeviceOwner.modePref(ctx), forceDo, pendingConnectAddress)
+            val act = WirelessAdb.activate(
+                ctx, DeviceOwner.modePref(ctx), forceDo, pendingConnectAddress,
+                beforeSetOwner = if (switchingFlow) {
+                    {
+                        if (!DeviceOwner.isOwner(ctx)) error("BAMBI_SWITCH_NOT_OWNER")
+                        // 配对/连接/检查都完成后才在这里释放旧身份，紧接着设置新身份。
+                        DeviceOwner.release(ctx)
+                        if (DeviceOwner.isOwner(ctx)) error("BAMBI_SWITCH_RELEASE_FAILED")
+                    }
+                } else null,
+            )
             if (act.isFailure) {
                 handler.post { fail(act.exceptionOrNull()?.message ?: "activate failed") }
             } else {
