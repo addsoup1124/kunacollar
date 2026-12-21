@@ -982,6 +982,16 @@ Samsung One UI：ユーザー補助 → インストール済みアプリ / ダ�
     <string name="res_wall_disabled">無効</string>
     <string name="res_wall_pack_meta">%1$d 枚 · %2$s</string>
     <string name="res_wall_enabled">有効</string>
+    <string name="res_wall_single_title">壁紙を追加</string>
+    <string name="res_wall_single_body">この画像をどの壁紙パックに追加しますか？既存のパックを選ぶか、新しく作成してください。</string>
+    <string name="res_wall_single_new">新しい壁紙パック</string>
+    <string name="res_wall_single_existing">既存のパックに追加</string>
+    <string name="res_wall_single_name">パック名（任意）</string>
+    <string name="res_wall_single_create">作成して追加</string>
+    <string name="res_wall_single_default">マイ壁紙</string>
+    <string name="res_wall_single_added">壁紙パック「%1$s」に追加しました</string>
+    <string name="imp_err_wall_single_only">jpg / jpeg / png / webp 画像のみ対応しています</string>
+    <string name="imp_err_wall_mixed">壁紙パックの zip 1 つ、または 1 枚以上の画像を選んでください（混在は不可）。</string>
     <string name="res_del_wall_pack_body">この壁紙パックだけを削除します。他のパックはそのまま使えます。スマホ制服が有効な場合は先に元へ戻します。</string>
     <string name="au_mode_caption">モード</string>
     <string name="au_mode_short_standard">標準</string>

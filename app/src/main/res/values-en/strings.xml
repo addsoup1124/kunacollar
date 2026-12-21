@@ -929,6 +929,16 @@
     <string name="res_wall_disabled">Disabled</string>
     <string name="res_wall_pack_meta">%1$d images · %2$s</string>
     <string name="res_wall_enabled">Enabled</string>
+    <string name="res_wall_single_title">Add wallpaper</string>
+    <string name="res_wall_single_body">Which wallpaper pack should the selected image(s) go into? Pick an existing pack or create a new one.</string>
+    <string name="res_wall_single_new">New wallpaper pack</string>
+    <string name="res_wall_single_existing">Add to an existing pack</string>
+    <string name="res_wall_single_name">Pack name (optional)</string>
+    <string name="res_wall_single_create">Create and add</string>
+    <string name="res_wall_single_default">My wallpapers</string>
+    <string name="res_wall_single_added">Added to wallpaper pack “%1$s”</string>
+    <string name="imp_err_wall_single_only">Only jpg / jpeg / png / webp images are supported</string>
+    <string name="imp_err_wall_mixed">Pick either one wallpaper-pack zip or one or more images — don’t mix them.</string>
     <string name="res_del_wall_pack_body">Only this wallpaper pack is removed; other packs stay available. If the phone uniform is active, it is restored first.</string>
     <string name="au_mode_caption">MODE</string>
     <string name="au_mode_short_standard">Std</string>

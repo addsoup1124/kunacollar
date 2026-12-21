@@ -1241,6 +1241,135 @@ object PackImporter {
         }
     }
 
+    /** 资源管理页用：选中的是不是一张壁纸图片（按名字后缀或 MIME）。 */
+    fun isWallpaperImageUri(ctx: Context, uri: Uri): Boolean {
+        val name = runCatching { displayName(ctx, uri) }.getOrNull().orEmpty()
+        if (extOf(name) in WALL_EXT) return true
+        val mime = runCatching { ctx.contentResolver.getType(uri) }.getOrNull()?.lowercase().orEmpty()
+        return mime == "image/jpeg" || mime == "image/jpg" || mime == "image/png" || mime == "image/webp"
+    }
+
+    /**
+     * 导入一张或多张零散的壁纸图片（不要求 zip）。
+     *
+     * [packKey] 指向已有壁纸包 → 把图片追加到那个包；packKey 为空 / 找不到 →
+     * 用 [packName]（空则用默认名）新建一个壁纸包。图片仍按内容寻址落盘，天然去重。
+     */
+    suspend fun importWallpaperImages(
+        ctx: Context,
+        uris: List<Uri>,
+        packKey: String?,
+        packName: String?,
+        onProgress: (String, Int, Int) -> Unit = { _, _, _ -> },
+        shouldStop: () -> Boolean = { false },
+    ): WallpaperResult {
+        if (uris.isEmpty()) return WallpaperResult(false, L.s(R.string.imp_err_no_files))
+        cleanupCache(ctx)
+        val dest = com.local.bambi.immersive.Uniform.wallpaperDir(ctx)
+        val existing = listWallPacks(ctx).firstOrNull { it.packKey == packKey }
+        val key = existing?.packKey ?: "custom-${System.currentTimeMillis()}"
+        val mf = File(packsDir(ctx), "${safeKey(key)}.json")
+        val o = if (existing != null) {
+            runCatching { JSONObject(mf.readText(Charsets.UTF_8)) }.getOrNull() ?: JSONObject()
+        } else JSONObject()
+        val hashes = LinkedHashSet<String>()
+        o.optJSONArray("hashes")?.let { a -> for (i in 0 until a.length()) hashes.add(a.optString(i)) }
+
+        var copied = 0
+        var skipped = 0
+        var failed = 0
+        var bytes = 0L
+
+        uris.forEachIndexed { index, uri ->
+            if (shouldStop()) {
+                return WallpaperResult(false, L.s(R.string.imp_err_cancelled), copied, skipped, 0, bytes, key, failed)
+            }
+            onProgress(L.s(R.string.imp_progress_wallpaper), index, uris.size)
+            val srcName = runCatching { displayName(ctx, uri) }.getOrNull()
+                ?: uri.lastPathSegment ?: "wallpaper-$index"
+            val mime = runCatching { ctx.contentResolver.getType(uri) }.getOrNull()?.lowercase().orEmpty()
+            val ext = extOf(srcName).takeIf { it in WALL_EXT } ?: when (mime) {
+                "image/jpeg", "image/jpg" -> "jpg"
+                "image/png" -> "png"
+                "image/webp" -> "webp"
+                else -> ""
+            }
+            if (ext.isEmpty()) { failed++; return@forEachIndexed }
+
+            val tmp = File(ctx.cacheDir, "wallimg-${System.currentTimeMillis()}-$index.tmp")
+            val copiedErr = copyUri(ctx, uri, tmp, { _, _, _ -> }, { shouldStop() })
+            if (copiedErr != null) {
+                tmp.delete()
+                failed++
+                return@forEachIndexed
+            }
+            if (tmp.length() <= 0L) {
+                tmp.delete()
+                failed++
+                return@forEachIndexed
+            }
+            val md = MessageDigest.getInstance("SHA-1")
+            try {
+                tmp.inputStream().use { input ->
+                    val buf = ByteArray(64 * 1024)
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n <= 0) break
+                        md.update(buf, 0, n)
+                    }
+                }
+            } catch (t: Throwable) {
+                tmp.delete()
+                failed++
+                return@forEachIndexed
+            }
+            val hash = md.digest().joinToString("") { "%02x".format(it) }.take(16)
+            val fileName = "$hash.$ext"
+            val target = File(dest, fileName)
+            if (target.isFile && target.length() == tmp.length()) {
+                tmp.delete()
+                if (!hashes.add(fileName)) skipped++
+            } else {
+                if (!tmp.renameTo(target)) {
+                    val movedOk = runCatching { tmp.copyTo(target, overwrite = true); true }.getOrDefault(false)
+                    tmp.delete()
+                    if (!movedOk) {
+                        failed++
+                        return@forEachIndexed
+                    }
+                }
+                copied++
+                bytes += target.length()
+                hashes.add(fileName)
+            }
+        }
+
+        if (hashes.isEmpty()) {
+            return WallpaperResult(
+                false, L.s(R.string.imp_err_wall_none_written, failed),
+                0, skipped, 0, 0L, key, failed,
+            )
+        }
+        if (existing == null) {
+            o.put("id", "")
+            o.put("name", packName?.trim().orEmpty().ifEmpty { L.s(R.string.res_wall_single_default) })
+            o.put("version", "")
+            o.put("enabled", true)
+        }
+        if (!o.has("enabled")) o.put("enabled", true)
+        o.put("packKey", key)
+        o.put("importedAt", System.currentTimeMillis())
+        o.put("hashes", JSONArray(hashes))
+        val wrote = runCatching { mf.writeText(o.toString(), Charsets.UTF_8); true }.getOrDefault(false)
+        if (!wrote) {
+            return WallpaperResult(
+                false, L.s(R.string.imp_err_write_failed, "wallpaper"),
+                copied, skipped, 0, bytes, key, failed,
+            )
+        }
+        return WallpaperResult(true, null, copied, skipped, 0, bytes, key, failed)
+    }
+
     private data class UniformMeta(val id: String?, val name: String?, val version: String?)
 
     private fun readUniformMeta(zip: ZipFile): UniformMeta? = runCatching {

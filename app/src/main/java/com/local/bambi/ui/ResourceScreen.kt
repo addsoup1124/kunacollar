@@ -6,20 +6,31 @@ import android.os.Handler
 import android.os.Looper
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -31,10 +42,15 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.local.bambi.R
 import com.local.bambi.immersive.Uniform
 import com.local.bambi.net.AudioStore
@@ -79,10 +95,19 @@ fun ResourcePage(
     var wallDone by remember { mutableStateOf(0) }
     var wallTotal by remember { mutableStateOf(0) }
     var wallMessage by remember { mutableStateOf<String?>(null) }
+    // 选中的是零散图片（一张/多张）时先停下来，弹「加入哪个壁纸包 / 新建」的选择框。
+    var wallPendingImages by remember { mutableStateOf<List<Uri>>(emptyList()) }
+    var wallNewPackName by remember { mutableStateOf("") }
 
     val main = Handler(Looper.getMainLooper())
 
     fun runWallImport(uri: Uri) {
+        // 单张图片不是 zip（GetContent 回退入口可能走进来）：改成选包弹窗。
+        if (PackImporter.isWallpaperImageUri(ctx, uri)) {
+            wallPendingImages = listOf(uri)
+            wallNewPackName = ""
+            return
+        }
         wallBusy = true
         wallDone = 0
         wallTotal = 0
@@ -129,14 +154,76 @@ fun ResourcePage(
         }
     }
 
+    fun runWallImageImport(uris: List<Uri>, packKey: String?, packName: String?) {
+        wallBusy = true
+        wallDone = 0
+        wallTotal = uris.size
+        wallMessage = null
+        val sourceName = runCatching {
+            if (uris.size == 1) {
+                PackImporter.displayName(ctx, uris[0]) ?: uris[0].lastPathSegment ?: "input"
+            } else {
+                "${uris.size} images"
+            }
+        }.getOrDefault("input")
+        scope.launch {
+            val outcome = runCatching {
+                withContext(Dispatchers.IO) {
+                    PackImporter.importWallpaperImages(ctx, uris, packKey, packName)
+                }
+            }
+            wallBusy = false
+            val res = outcome.getOrElse { t ->
+                val brief = "${t.javaClass.simpleName}: ${t.message ?: ""}"
+                ImportDiag.failed(ctx, "uniform", sourceName, "wall", brief, t)
+                wallMessage = ctx.getString(R.string.imp_err_unexpected, brief.take(300))
+                return@launch
+            }
+            if (res.ok) {
+                ImportDiag.succeeded(
+                    ctx, "uniform", sourceName,
+                    "images=${uris.size} pack=${res.packKey} copied=${res.copied} skipped=${res.skipped} " +
+                        "failed=${res.failed} bytes=${res.bytes}",
+                )
+                val pack = runCatching {
+                    PackImporter.listWallPacks(ctx).firstOrNull { it.packKey == res.packKey }
+                }.getOrNull()
+                val nm = pack?.name?.takeIf { it.isNotBlank() }
+                    ?: packName?.takeIf { it.isNotBlank() }
+                    ?: ctx.getString(R.string.res_wall_single_default)
+                wallMessage = ctx.getString(R.string.res_wall_single_added, nm)
+                onChanged()
+            } else {
+                ImportDiag.failed(ctx, "uniform", sourceName, "wall", res.error ?: "wall image import failed")
+                wallMessage = res.error ?: ctx.getString(R.string.imp_error)
+            }
+        }
+    }
+
+    fun handleWallPicked(uris: List<Uri>) {
+        if (uris.isEmpty()) return
+        val images = uris.filter { PackImporter.isWallpaperImageUri(ctx, it) }
+        when {
+            // 一张 / 多张零散图片 → 选包弹窗（加入已有包或新建）。
+            images.size == uris.size -> {
+                wallPendingImages = images
+                wallNewPackName = ""
+            }
+            // 单个 zip（或其它无法识别的文件）走原来的 zip 导入路径。
+            uris.size == 1 -> runWallImport(uris[0])
+            // zip 和图片混选：说清楚规则，不做猜测（哪个才是“包”说不清）。
+            else -> wallMessage = ctx.getString(R.string.imp_err_wall_mixed)
+        }
+    }
+
     val wallPicker = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocument()
-    ) { uri -> if (uri != null) runWallImport(uri) }
+        ActivityResultContracts.OpenMultipleDocuments()
+    ) { uris -> handleWallPicked(uris) }
     // 鸿蒙 / 定制系统可能没有处理 OPEN_DOCUMENT 的文件选择器，或只认 */*：
     // 依次回退 OpenDocument(*/*) → GetContent(*/*)，都不行时给明确提示。
     val wallContentPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.GetContent()
-    ) { uri -> if (uri != null) runWallImport(uri) }
+    ) { uri -> if (uri != null) handleWallPicked(listOf(uri)) }
 
     fun launchWallPicker() {
         val attempts = listOf<() -> Unit>(
@@ -412,6 +499,188 @@ fun ResourcePage(
                 TextButton(onClick = { deleteWalls = false }) { Text(stringResource(R.string.s_cancel)) }
             },
         )
+    }
+
+    // ---- 零散壁纸图片（一张 / 多张）：选包（已有 / 新建） ----
+    val pendingWalls = wallPendingImages
+    if (pendingWalls.isNotEmpty()) {
+        WallPackPickerDialog(
+            packs = wallPacks,
+            newName = wallNewPackName,
+            onNewName = { wallNewPackName = it },
+            onPick = { p ->
+                wallPendingImages = emptyList()
+                runWallImageImport(pendingWalls, p.packKey, null)
+            },
+            onCreate = {
+                val nm = wallNewPackName.trim()
+                wallPendingImages = emptyList()
+                runWallImageImport(pendingWalls, null, nm)
+            },
+            onDismiss = { wallPendingImages = emptyList() },
+        )
+    }
+}
+
+/**
+ * 壁纸选包弹窗：与应用的「项圈」弹窗同一套卡片样式
+ * （22dp 圆角、主色小标签、胶囊主按钮、次要文字按钮）。
+ */
+@Composable
+private fun WallPackPickerDialog(
+    packs: List<PackImporter.WallPack>,
+    newName: String,
+    onNewName: (String) -> Unit,
+    onPick: (PackImporter.WallPack) -> Unit,
+    onCreate: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Surface(
+            modifier = Modifier
+                .padding(horizontal = 20.dp)
+                .fillMaxWidth(0.88f)
+                .widthIn(max = 460.dp),
+            shape = RoundedCornerShape(22.dp),
+            color = MaterialTheme.colorScheme.surface,
+        ) {
+            Column(Modifier.fillMaxWidth().padding(22.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Box(
+                        Modifier
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primary),
+                    )
+                    Text(
+                        stringResource(R.string.res_wall_section),
+                        fontSize = 11.sp,
+                        lineHeight = 16.sp,
+                        letterSpacing = 1.2.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    stringResource(R.string.res_wall_single_title),
+                    fontSize = 20.sp,
+                    lineHeight = 27.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    stringResource(R.string.res_wall_single_body),
+                    fontSize = 14.sp,
+                    lineHeight = 22.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (packs.isNotEmpty()) {
+                    Spacer(Modifier.height(14.dp))
+                    Text(
+                        stringResource(R.string.res_wall_single_existing),
+                        fontSize = 11.sp,
+                        lineHeight = 16.sp,
+                        letterSpacing = 0.8.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 200.dp)
+                            .verticalScroll(rememberScrollState()),
+                    ) {
+                        packs.forEachIndexed { i, p ->
+                            if (i > 0) Spacer(Modifier.height(8.dp))
+                            Surface(
+                                onClick = { onPick(p) },
+                                shape = RoundedCornerShape(14.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                            ) {
+                                Row(
+                                    Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 13.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        p.name.ifBlank {
+                                            if (p.packKey == "uniform") stringResource(R.string.res_wall_section)
+                                            else p.packKey
+                                        },
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    Spacer(Modifier.width(10.dp))
+                                    Text(
+                                        stringResource(R.string.res_wall_pack_meta, p.hashes.size, "")
+                                            .trimEnd(' ', '·'),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        "›",
+                                        fontSize = 16.sp,
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(16.dp))
+                Text(
+                    stringResource(R.string.res_wall_single_new),
+                    fontSize = 11.sp,
+                    lineHeight = 16.sp,
+                    letterSpacing = 0.8.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                Spacer(Modifier.height(6.dp))
+                OutlinedTextField(
+                    value = newName,
+                    onValueChange = onNewName,
+                    label = { Text(stringResource(R.string.res_wall_single_name)) },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(16.dp))
+                Button(
+                    onClick = onCreate,
+                    modifier = Modifier.fillMaxWidth().height(50.dp),
+                    shape = RoundedCornerShape(999.dp),
+                ) {
+                    Text(
+                        stringResource(R.string.res_wall_single_create),
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Medium,
+                    )
+                }
+                TextButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.fillMaxWidth().height(44.dp),
+                ) {
+                    Text(
+                        stringResource(R.string.s_cancel),
+                        fontSize = 14.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
     }
 }
 

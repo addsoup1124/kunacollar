@@ -928,6 +928,16 @@
     <string name="res_wall_disabled">未启用</string>
     <string name="res_wall_pack_meta">%1$d 张 · %2$s</string>
     <string name="res_wall_enabled">已启用</string>
+    <string name="res_wall_single_title">添加壁纸</string>
+    <string name="res_wall_single_body">要加入哪个壁纸包？可以选一个已有的包，也可以新建。</string>
+    <string name="res_wall_single_new">新建壁纸包</string>
+    <string name="res_wall_single_existing">加入已有壁纸包</string>
+    <string name="res_wall_single_name">壁纸包名称（可空）</string>
+    <string name="res_wall_single_create">新建并加入</string>
+    <string name="res_wall_single_default">我的壁纸</string>
+    <string name="res_wall_single_added">已加入壁纸包「%1$s」</string>
+    <string name="imp_err_wall_single_only">只支持 jpg / jpeg / png / webp 图片</string>
+    <string name="imp_err_wall_mixed">一次只能导入一个壁纸包 zip，或者一张 / 多张图片；不要混选</string>
     <string name="res_del_wall_pack_body">只删除这一个壁纸包；其它壁纸包继续可用。若正穿着手机制服，会先还原。</string>
     <string name="au_mode_caption">模式</string>
     <string name="au_mode_short_standard">标准</string>

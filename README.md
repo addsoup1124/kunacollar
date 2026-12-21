@@ -4,7 +4,7 @@
 
 KunaCollar 是一个 Android 本地音频播放器 / 日程提醒 / 打卡与自我约束工具。Kotlin + Jetpack Compose，数据保存在本机（SharedPreferences + JSON），没有后端服务。
 
-当前公开源码：**7.2.17（versionCode 9094）**。
+当前公开源码：**7.2.20（versionCode 9097）**。
 
 > **18+**：界面文案与使用场景围绕成人向催眠音频（Bambi Sleep 系列）设计，仓库中含有成人向文字。本项目与 Bambi Sleep 的原作者、版权方或官方站点没有关联。
 >
@@ -88,6 +88,7 @@ export BAMBI_RELEASE_KEY_PASSWORD=...
 - **音频包**：`pack.json` + 音频文件（支持 mp3 / m4a / aac / ogg / flac / wav；也可只用目录结构让应用自动识别）
 - **壁纸包**：`pack.json` + `jpg / jpeg / png / webp`
 - 生成脚本在 `tools/make-packs.ps1`，默认把本仓库的 `app/src/plans/*/assets/plans/*.json` 和你在 `app/src/media/` 下准备的素材打成 zip（素材不进仓库）；默认输出到 `dist/`
+- 壁纸也可以不打包：在「导入壁纸包」里直接选一张或多张图片（jpg / jpeg / png / webp），弹窗里选加入已有壁纸包或新建一个
 - 在 App 内：设置 → 资源管理 → 导入音频包 / 导入壁纸包
 
 导入失败时，诊断报告（设置 → 系统 → 诊断）里的「资源包导入」段会带有最近一次失败原文与 `import-log.txt` 流水。
