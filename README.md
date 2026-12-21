@@ -1,6 +1,8 @@
-# Bambi Reminder
+# KunaCollar
 
-Android 本地音频播放器 / 日程提醒 / 打卡与自我约束工具。Kotlin + Jetpack Compose，数据保存在本机（SharedPreferences + JSON），没有后端服务。
+> by kunasoup
+
+KunaCollar 是一个 Android 本地音频播放器 / 日程提醒 / 打卡与自我约束工具。Kotlin + Jetpack Compose，数据保存在本机（SharedPreferences + JSON），没有后端服务。
 
 当前公开源码：**7.2.4（versionCode 9081）**。
 
