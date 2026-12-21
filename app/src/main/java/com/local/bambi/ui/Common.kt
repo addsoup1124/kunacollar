@@ -1,0 +1,400 @@
+package com.local.bambi.ui
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.res.stringResource
+import com.local.bambi.R
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.material3.Button
+
+/**
+ * 悬浮导航栏占掉的高度，由 MainActivity 提供。
+ *
+ * 内容现在是铺满整屏的（导航栏浮在上面），所以每个可滚动页面都要在自己的
+ * contentPadding 里加上这个值，否则最后一项会被导航栏永久挡住、滚不出来。
+ * 用 CompositionLocal 是为了不必给五六个页面各加一个参数。
+ */
+val LocalNavInset = compositionLocalOf { 0.dp }
+
+/**
+ * 通用组件。
+ *
+ * 柔和的做法：层次靠「底色 ↔ 卡片色」的色阶差 + 大圆角 + 饱满留白，
+ * 不靠硬描边。描边只在需要"指路"时用一次（highlighted）。
+ */
+
+/** 软卡片。默认无描边，靠色阶和背景区分；highlighted 时才加主色描边。 */
+@Composable
+fun AppCard(
+    modifier: Modifier = Modifier,
+    highlighted: Boolean = false,
+    contentPadding: Int = 18,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(if (highlighted) 22.dp else 20.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = if (highlighted)
+            BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
+        else null,
+    ) {
+        Column(Modifier.padding(contentPadding.dp), content = content)
+    }
+}
+
+/**
+ * 子页页头：圆形返回钮 + 大标题（右侧可选一个动作）。
+ *
+ * 全 App 的子页都用这一个，避免有的页面是粉色「返回」文字、有的是圆圈箭头 ——
+ * 之前导入页 / 编辑器用文字按钮，跟设置子页的圆圈钮并排看就很突兀。
+ */
+@Composable
+fun PageHeader(
+    title: String,
+    onBack: () -> Unit,
+    action: (@Composable () -> Unit)? = null,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(top = 6.dp, bottom = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Surface(
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+            onClick = onBack,
+        ) {
+            Box(Modifier.size(36.dp), contentAlignment = Alignment.Center) {
+                Text(
+                    "‹",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+        }
+        Spacer(Modifier.width(10.dp))
+        Text(title, style = MaterialTheme.typography.headlineSmall)
+        if (action != null) {
+            Spacer(Modifier.weight(1f))
+            action()
+        }
+    }
+}
+
+/**
+ * 分区小标题：小字号 + 加字距 + 次级色。
+ *
+ * 上下内边距刻意留得小（4dp）：外层列表自己的 item 间距是 10dp，
+ * 要让"上一个大卡 → 这行字 → 下面每一项"三段间距**一样**，这里只能补到 4dp
+ * （10 + 4 = 14，和列表顶部的 contentPadding 对齐）。
+ */
+@Composable
+fun SectionHeader(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text,
+        fontSize = 12.sp,
+        lineHeight = 16.sp,
+        fontWeight = FontWeight.Medium,
+        letterSpacing = 0.8.sp,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = modifier.padding(start = 4.dp, top = 4.dp, bottom = 4.dp),
+    )
+}
+
+/** 细进度条，圆头，比 LinearProgressIndicator 的默认外观饱满 */
+@Composable
+fun ThinProgress(fraction: Float, modifier: Modifier = Modifier, barHeight: Int = 6) {
+    Box(
+        modifier
+            .fillMaxWidth()
+            .height(barHeight.dp)
+            .clip(RoundedCornerShape(999.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant),
+    ) {
+        val f = fraction.coerceIn(0f, 1f)
+        if (f > 0f) {
+            Box(
+                Modifier
+                    .fillMaxWidth(f)
+                    .height(barHeight.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(MaterialTheme.colorScheme.primary)
+            )
+        }
+    }
+}
+
+/** 状态小圆点，替代 ✅ / ⚠️ 这类会被系统渲染成彩色 emoji 的字符 */
+@Composable
+fun StatusDot(color: Color, dotSize: Int = 8) {
+    Box(
+        Modifier
+            .size(dotSize.dp)
+            .clip(RoundedCornerShape(999.dp))
+            .background(color)
+    )
+}
+
+/** 一行「标题 + 说明 + 右侧内容」，整行可点 */
+@Composable
+fun SettingRow(
+    title: String,
+    subtitle: String? = null,
+    danger: Boolean = false,
+    trailing: (@Composable () -> Unit)? = null,
+    onClick: (() -> Unit)? = null,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        // 文字列和右侧控件之间留一条呼吸缝：说明小字是会自动折行的，
+        // 折到最长那一行时如果紧贴开关/按钮，看起来就像"贴上去"了。
+        Column(Modifier.weight(1f).padding(end = 14.dp)) {
+            Text(
+                title,
+                style = MaterialTheme.typography.bodyLarge,
+                color = if (danger) MaterialTheme.colorScheme.error
+                else MaterialTheme.colorScheme.onSurface,
+            )
+            if (subtitle != null) {
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        trailing?.invoke()
+    }
+}
+
+/**
+ * 「X 小时 Y 分」/「55 分」这类时长文案。
+ *
+ * 原来挂在 `Day.durationText` 上，但那是数据层、拿不到资源，只能写死中文。
+ * 界面语言能切之后必须走字符串资源，所以搬到 UI 层。
+ */
+@Composable
+fun dayDurationText(minutes: Int): String = when {
+    minutes <= 0 -> ""
+    minutes < 60 -> stringResource(R.string.duration_min, minutes)
+    minutes % 60 == 0 -> stringResource(R.string.duration_hour, minutes / 60)
+    else -> stringResource(R.string.duration_hour_min, minutes / 60, minutes % 60)
+}
+
+/**
+ * 锁定期拦截弹窗。
+ *
+ * 期内不允许：换档（沉浸/约束）、切换课程模式（计划/自由）、关掉「限制应用」「手机制服」
+ * 「离开记账」。以前这些要么静默无效、要么只闪一条 Toast —— 点了没反应，玩家会以为 App 坏了。
+ *
+ * 这里统一成一句话：**为什么不行**，以及**现在还剩哪两条路**（完成今天的音频 / 重置进度）。
+ */
+@Composable
+fun LockTermBlockedDialog(onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.lock_blocked_title)) },
+        text = { Text(stringResource(R.string.lock_blocked_body)) },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.lock_blocked_ok))
+            }
+        },
+    )
+}
+
+/**
+ * 提权前的说明与同意弹窗。
+ *
+ * 规矩：**任何提权前都先由 App 自己说明一次**，用户点「继续」才弹系统权限框；
+ * 点「稍后」不自动再弹（可到 设置 → 系统 → 权限 里手动补）。
+ */
+@Composable
+fun PermissionConsentDialog(
+    onConfirm: () -> Unit,
+    onLater: () -> Unit,
+) {
+    // 不用 AlertDialog：它的 28dp 圆角、左右按钮排布跟全站卡片（22dp / 通栏主按钮）不是一套。
+    androidx.compose.ui.window.Dialog(
+        onDismissRequest = { },
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Surface(
+            modifier = Modifier.padding(horizontal = 20.dp).fillMaxWidth(0.88f).widthIn(max = 460.dp),
+            shape = RoundedCornerShape(22.dp),
+            color = MaterialTheme.colorScheme.surface,
+        ) {
+            Column(
+                Modifier.fillMaxWidth().padding(22.dp),
+            ) {
+                Text(
+                    stringResource(R.string.perm_consent_title),
+                    fontSize = 17.sp,
+                    lineHeight = 23.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                // 10dp → 三行「组 + 项」：组名固定 56dp 右对齐，项文本左边缘对齐成一条竖线
+                Spacer(Modifier.height(10.dp))
+                ConsentRow(stringResource(R.string.perm_group_remind), stringResource(R.string.perm_items_remind))
+                Spacer(Modifier.height(8.dp))
+                ConsentRow(stringResource(R.string.perm_group_control), stringResource(R.string.perm_items_control))
+                Spacer(Modifier.height(8.dp))
+                ConsentRow(stringResource(R.string.perm_group_lock), stringResource(R.string.perm_items_lock))
+                // 14dp → 补充说明
+                Spacer(Modifier.height(14.dp))
+                Text(
+                    stringResource(R.string.perm_consent_body),
+                    fontSize = 13.sp,
+                    lineHeight = 21.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                // 18dp → 50dp 通栏主按钮；4dp → 44dp 文字按钮
+                Spacer(Modifier.height(18.dp))
+                Button(
+                    onClick = onConfirm,
+                    modifier = Modifier.fillMaxWidth().height(50.dp),
+                    shape = RoundedCornerShape(999.dp),
+                ) {
+                    Text(
+                        stringResource(R.string.perm_consent_ok),
+                        fontSize = 14.sp,
+                        lineHeight = 18.sp,
+                        fontWeight = FontWeight.Medium,
+                    )
+                }
+                Spacer(Modifier.height(4.dp))
+                TextButton(
+                    onClick = onLater,
+                    modifier = Modifier.fillMaxWidth().height(44.dp),
+                ) {
+                    Text(
+                        stringResource(R.string.perm_consent_later),
+                        fontSize = 14.sp,
+                        lineHeight = 18.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 弹窗里的一组：组名一行、权限项一行。
+ *
+ * 原来是「组名左列 + 权限项右列」。中文/英文够用，但日文的权限名很长
+ * （アクセシビリティ、サイレントモードへのアクセス…），右列只剩 150dp，
+ * 会在词中间断行。改成上下排列后权限项独占整行。
+ */
+@Composable
+private fun ConsentRow(group: String, items: String) {
+    Column(Modifier.fillMaxWidth()) {
+        Text(
+            group,
+            fontSize = 13.sp,
+            lineHeight = 19.sp,
+            fontWeight = FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        Spacer(Modifier.height(2.dp))
+        Text(
+            items,
+            fontSize = 13.sp,
+            lineHeight = 20.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+/**
+ * 首次启动的语言选择（在权限说明之前弹）。
+ *
+ * 两个选项都用**自称**：「中文」「English」，因为此时还没有"当前语言"可言。
+ * 选完写偏好并重建 Activity，界面按新语言重新求值。
+ */
+@Composable
+fun FirstRunLanguageDialog(onPick: (com.local.bambi.i18n.LocalePrefs.Lang) -> Unit) {
+    androidx.compose.ui.window.Dialog(
+        onDismissRequest = { },
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Surface(
+            modifier = Modifier.padding(horizontal = 20.dp).fillMaxWidth(0.88f).widthIn(max = 460.dp),
+            shape = RoundedCornerShape(22.dp),
+            color = MaterialTheme.colorScheme.surface,
+        ) {
+            Column(Modifier.fillMaxWidth().padding(22.dp)) {
+                Text(
+                    stringResource(R.string.lang_first_title),
+                    fontSize = 17.sp,
+                    lineHeight = 23.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Spacer(Modifier.height(12.dp))
+                LanguageChoice("中文") { onPick(com.local.bambi.i18n.LocalePrefs.Lang.ZH) }
+                Spacer(Modifier.height(8.dp))
+                LanguageChoice("English") { onPick(com.local.bambi.i18n.LocalePrefs.Lang.EN) }
+                Spacer(Modifier.height(8.dp))
+                LanguageChoice("日本語") { onPick(com.local.bambi.i18n.LocalePrefs.Lang.JA) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LanguageChoice(label: String, onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Box(
+            Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 16.dp),
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            Text(
+                label,
+                fontSize = 15.sp,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+        }
+    }
+}

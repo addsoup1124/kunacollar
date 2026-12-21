@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 定位图钉 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M12,2.2c-4.1,0 -7.4,3.3 -7.4,7.4c0,5.4 6.5,11.4 6.8,11.6a0.9,0.9 0 0 0 1.2,0c0.3,-0.2 6.8,-6.2 6.8,-11.6C19.4,5.5 16.1,2.2 12,2.2z M12,12.6a3.0,3.0 0 1 1 0,-6.0a3.0,3.0 0 1 1 0,6.0z" />
+</vector>

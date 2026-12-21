@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  制服三态图标的底色 · 浅色模式版（跟随系统，深色模式见 drawable-night/）
+
+  为什么换成浅粉：
+    原来三种机型都用深紫渐变（#402A58）。深色模式下没问题，
+    但浅色系统里突然出现一块深色图标，和普通的 bambi 图标（#FF4D94）摆在一起很突兀。
+    普通图标那个粉又太饱和、太抢眼。所以这里取一个很淡的粉 ——
+    比 UI 主色（#FF4D94）饱和度低得多，只作为"这是制服状态"的弱提示。
+
+  为什么前景不用重画：
+    三个物品（暗红项圈 / 黑红球 / 银镣铐）主体都是深色，
+    压在浅粉上的对比度反而比紫色底更高，缩小到 48dp 仍然清晰。
+
+  渐变很浅（#FDF2F6 → #F8E3EC），只用来避免大块平色显得死板，
+  不引入纹理，缩到小尺寸也不会出噪点。
+-->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <gradient
+        android:type="radial"
+        android:centerX="0.50"
+        android:centerY="0.44"
+        android:gradientRadius="86dp"
+        android:startColor="#FFFDF4F7"
+        android:centerColor="#FFFAE9F0"
+        android:endColor="#FFF4DDE7" />
+</shape>

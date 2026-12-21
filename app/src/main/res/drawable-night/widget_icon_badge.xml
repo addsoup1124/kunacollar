@@ -1,0 +1,13 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<!-- 深色模式下的图标底：深紫圆徽章（浅色模式这个文件不生效） -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="oval">
+    <gradient
+        android:type="radial"
+        android:centerX="0.5"
+        android:centerY="0.44"
+        android:gradientRadius="40dp"
+        android:startColor="#FF3A2550"
+        android:centerColor="#FF2A1C3A"
+        android:endColor="#FF1A1124" />
+</shape>

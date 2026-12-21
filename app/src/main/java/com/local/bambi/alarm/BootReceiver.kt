@@ -1,0 +1,30 @@
+package com.local.bambi.alarm
+
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+
+/**
+ * 开机 / 应用被替换后重排全部闹钟。
+ * 闹钟是"一次性"的，不重排就会永久丢失。
+ */
+class BootReceiver : BroadcastReceiver() {
+
+    override fun onReceive(ctx: Context, intent: Intent) {
+        when (intent.action) {
+            Intent.ACTION_BOOT_COMPLETED,
+            Intent.ACTION_MY_PACKAGE_REPLACED,
+            Intent.ACTION_TIME_CHANGED,
+            Intent.ACTION_TIMEZONE_CHANGED,
+            "android.intent.action.QUICKBOOT_POWERON",
+            -> {
+                runCatching { AlarmScheduler.rescheduleAll(ctx) }
+                // 播放中途进程被杀时，勿扰（静音通知）会留在系统里。
+                // 开机/更新后顺手复位一次，免得用户以为手机坏了。
+                runCatching { com.local.bambi.immersive.QuietHour.forceReset(ctx) }
+                // 手机制服：还穿着就补排明天零点的「换今日壁纸」闹钟；已脱就取消。
+                runCatching { com.local.bambi.immersive.Uniform.rescheduleDayAlarm(ctx) }
+            }
+        }
+    }
+}

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    无障碍服务的声明。
+
+    能力说明（2026-12-19 起）：
+
+      canRetrieveWindowContent / canPerformGestures 打开 —— 只为「设置 → 系统 → 防卸载」
+      里的「一键自动激活」服务：读取并点击系统设置页面，自动走完 开发者选项 → 无线调试 →
+      配对码 → dpm 激活。平时不读任何界面内容，也不点击任何东西（用户脚本任务本身仍只用
+      前台包名 + performGlobalAction）。
+
+      canRequestFilterKeyEvents 仍为 false。
+-->
+<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/a11y_description"
+    android:accessibilityEventTypes="typeWindowStateChanged|typeWindowContentChanged"
+    android:accessibilityFeedbackType="feedbackGeneric"
+    android:accessibilityFlags="flagDefault|flagRetrieveInteractiveWindows"
+    android:canRetrieveWindowContent="true"
+    android:canPerformGestures="true"
+    android:isAccessibilityTool="true"
+    android:canRequestFilterKeyEvents="false"
+    android:notificationTimeout="100"
+    android:settingsActivity="com.local.bambi.ui.MainActivity" />

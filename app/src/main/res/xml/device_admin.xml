@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  设备管理员策略声明。设备所有者主要用 DevicePolicyManager 的 API（setUninstallBlocked 等），
+  这里列几项基础策略即可（系统激活管理员时读取）。
+-->
+<device-admin xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-policies>
+        <limit-password />
+        <watch-login />
+        <reset-password />
+        <force-lock />
+    </uses-policies>
+</device-admin>

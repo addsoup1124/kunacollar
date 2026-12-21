@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  应用图标前景：挂锁。**按 App 内部那个锁图标（ic_tab_lock.xml）的比例放大**。
+
+  内部图标是 24 画布上的：
+      锁体 14.4 x 10，圆角 2.2
+      锁梁 半径 3.6，线宽 2
+      锁孔 小圆 r 1.6
+  这里整体放大 3.056 倍塞进 108 画布，所以两者是同一个造型，
+  启动图标跟 App 里看到的锁是一套东西。
+
+  换算结果：
+      锁体 44 x 30.6，圆角 6.7
+      锁梁 半径 11、线宽 6.1，两端间距 22（占锁体宽 50%，和内部图一致）
+      锁孔 圆 r 4.9，下面接一小段槽
+
+  锁孔比内部图多了一小段槽：内部图在 24dp 下只有一个小圆就够认，
+  启动图标要缩到 48px，纯圆会读成一个点。
+  槽很短且明显比圆窄，转折仍然清楚。
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- 锁梁 -->
+    <path
+        android:pathData="M43,49.65 V41.7 A11,11 0 0 1 65,41.7 V49.65"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="6.1"
+        android:fillColor="#00000000"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+
+    <!-- 锁体 -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M38.7,49.65 H69.3 A6.7,6.7 0 0 1 76,56.35 V73.55 A6.7,6.7 0 0 1 69.3,80.25 H38.7 A6.7,6.7 0 0 1 32,73.55 V56.35 A6.7,6.7 0 0 1 38.7,49.65 Z" />
+
+    <!-- 锁孔的圆 -->
+    <path
+        android:fillColor="#FF4D94"
+        android:pathData="M54,63 m-4.9,0 a4.9,4.9 0 1,0 9.8,0 a4.9,4.9 0 1,0 -9.8,0" />
+
+    <!-- 锁孔的槽：短，且明显比圆窄 -->
+    <path
+        android:fillColor="#FF4D94"
+        android:pathData="M51.5,67 L56.5,67 L55.75,73 L52.25,73 Z" />
+
+</vector>

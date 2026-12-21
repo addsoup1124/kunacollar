@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  主题图标（Android 13+ 单色）：挂锁，跟前景同比例。
+  锁孔的圆和槽有重叠，evenOdd 会把重叠区填回去，所以描成一条并集轮廓，
+  交点约在 y=67.2。
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <path
+        android:pathData="M43,49.65 V41.7 A11,11 0 0 1 65,41.7 V49.65"
+        android:strokeColor="#000000"
+        android:strokeWidth="6.1"
+        android:fillColor="#00000000"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+
+    <path
+        android:fillColor="#000000"
+        android:fillType="evenOdd"
+        android:pathData="M38.7,49.65 H69.3 A6.7,6.7 0 0 1 76,56.35 V73.55 A6.7,6.7 0 0 1 69.3,80.25 H38.7 A6.7,6.7 0 0 1 32,73.55 V56.35 A6.7,6.7 0 0 1 38.7,49.65 Z
+            M49.1,63
+            A4.9,4.9 0 1 1 56.6,67.2
+            L55.75,73
+            L52.25,73
+            L51.4,67.2
+            A4.9,4.9 0 0 1 49.1,63 Z" />
+
+</vector>

@@ -1,0 +1,21 @@
+diff --git a/PairingConnectionCtx.java b/PairingConnectionCtx.java
+index 732a08e..f5bb08e 100644
+--- a/PairingConnectionCtx.java
++++ b/PairingConnectionCtx.java
+@@ -155,6 +155,16 @@ public final class PairingConnectionCtx implements Closeable {
+ 
+     @SuppressLint("PrivateApi") // Conscrypt is a stable private API
+     private byte[] exportKeyingMaterial(SSLSocket sslSocket, int length) throws SSLException {
++        // 本地补丁（bambi-reminder）：Android 12+ 用公开 API android.net.ssl.SSLSockets；
++        // 原版走反射 com.android.org.conscrypt.Conscrypt.exportKeyingMaterial，在 Android 16 上已不存在。
++        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
++            try {
++                return android.net.ssl.SSLSockets.exportKeyingMaterial(
++                        sslSocket, EXPORTED_KEY_LABEL, null, length);
++            } catch (Throwable th) {
++                // 非平台 Conscrypt socket 等情况：继续走下面的老路径
++            }
++        }
+         // Conscrypt#exportKeyingMaterial(SSLSocket socket, String label, byte[] context, int length): byte[]
+         //          throws SSLException
+         try {

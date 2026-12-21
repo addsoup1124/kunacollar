@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 锁打卡拍照用：只暴露缓存目录（临时 JPEG），不暴露其他任何目录。 -->
+<paths>
+    <cache-path
+        name="lock-photos"
+        path="." />
+</paths>

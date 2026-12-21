@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 挂锁。之前这个文件画的是铃铛（圆顶 + 外扩下摆 + 钟舌），跟"锁"完全不是一个东西。 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+
+    <!-- 锁梁：上半圆环，用描边画 -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="2"
+        android:strokeLineCap="round"
+        android:pathData="M8.4,10.4V7.8a3.6,3.6 0 0 1 7.2,0v2.6" />
+
+    <!-- 锁体：圆角矩形。
+         fillType=evenOdd 让中间的钥匙孔真的挖空，而不是叠一个同色圆。 -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M7,10.4h10a2.2,2.2 0 0 1 2.2,2.2v5.6a2.2,2.2 0 0 1 -2.2,2.2H7a2.2,2.2 0 0 1 -2.2,-2.2v-5.6A2.2,2.2 0 0 1 7,10.4z M12,13.4a1.6,1.6 0 1 1 0,3.2a1.6,1.6 0 1 1 0,-3.2z" />
+</vector>

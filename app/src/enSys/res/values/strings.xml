@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  英文包的「系统级文案」覆盖（只在 BAMBI_EN=1 的构建里生效，见 app/build.gradle.kts）。
+
+  为什么需要这个文件：
+  桌面名字（activity-alias 的 label）、无障碍服务名、小组件描述，读的都是**系统**。
+  系统按它自己的语言去取 values / values-xx，跟我们 App 内部的 LocalePrefs 无关 ——
+  所以英文包在中文系统上，这几处一直是中文默认值（§12.4 第 2 条）。
+
+  这里把这几条英文写进 release 源集的 res（优先级高于 main 的 values），
+  于是英文包无论装在什么语言的系统上，桌面/无障碍/小组件都是英文。
+
+  ⚠️ 内容要和 res/values-en/strings.xml 里的同名条目保持一致：改一边就同步另一边。
+-->
+<resources>
+    <string name="app_name">bambi</string>
+
+    <string name="app_name_uniform_idle">Bitch Awaiting Training</string>
+    <string name="app_name_uniform_using">Bitch In Use</string>
+    <string name="app_name_uniform_done">Bitch Trained</string>
+
+    <string name="app_name_uniform_slut_idle">Slut Awaiting Training</string>
+    <string name="app_name_uniform_slut_using">Slut In Use</string>
+    <string name="app_name_uniform_slut_done">Slut Trained</string>
+
+    <string name="app_name_uniform_urinal_idle">Urinal Awaiting Training</string>
+    <string name="app_name_uniform_urinal_using">Urinal In Use</string>
+    <string name="app_name_uniform_urinal_done">Urinal Trained</string>
+
+    <string name="app_name_uniform_slave_idle">Slave Awaiting Training</string>
+    <string name="app_name_uniform_slave_using">Slave In Use</string>
+    <string name="app_name_uniform_slave_done">Slave Trained</string>
+
+    <string name="a11y_label">bambi departure detection</string>
+    <string name="a11y_description">Only used to tell when you are using another app. It does not read screen content, act on your behalf, or stop you from leaving.</string>
+
+    <string name="widget_desc">Shows current status and today\'s progress. Play or pause right here.</string>
+    <string name="widget_small_desc">Status and progress only. Tap to start today.</string>
+    <string name="widget_action">Play or pause</string>
+</resources>

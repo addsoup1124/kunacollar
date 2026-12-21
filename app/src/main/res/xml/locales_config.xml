@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  应用内可切换的语言列表。
+  Android 13+ 会用它做 per-app 语言（桌面图标名、系统级分享菜单等跟随切换）；
+  12 及以下忽略此文件，桌面名只能跟随系统语言。
+-->
+<locale-config xmlns:android="http://schemas.android.com/apk/res/android">
+    <locale android:name="zh-CN" />
+    <locale android:name="en" />
+    <locale android:name="ja" />
+</locale-config>

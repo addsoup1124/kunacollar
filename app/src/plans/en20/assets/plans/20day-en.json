@@ -1,0 +1,2452 @@
+﻿{
+    "id":  "20day-en",
+    "name":  "20 Day Takeover",
+    "description":  "Bambi Sleep official English schedule · 20 days, 30 unique tracks",
+    "installed":  true,
+    "totalFiles":  226,
+    "totalBytes":  3141792129,
+    "days":  [
+                 {
+                     "dayIndex":  1,
+                     "folder":  "Day 01",
+                     "title":  "",
+                     "available":  true,
+                     "tracks":  [
+                                    {
+                                        "order":  1,
+                                        "name":  "Rapid Induction",
+                                        "display":  "Rapid Induction",
+                                        "file":  "01 Rapid Induction.mp3",
+                                        "blob":  "72c9dcf8785c269d.mp3",
+                                        "size":  3581627,
+                                        "sessionNo":  1,
+                                        "lengthMin":  2.7
+                                    },
+                                    {
+                                        "order":  2,
+                                        "name":  "Bambi Named and Drained",
+                                        "display":  "Bambi Named and Drained",
+                                        "file":  "02 Bambi Named and Drained.mp3",
+                                        "blob":  "ed5a83f727a36b1b.mp3",
+                                        "size":  25805817,
+                                        "sessionNo":  2,
+                                        "lengthMin":  15.8
+                                    },
+                                    {
+                                        "order":  3,
+                                        "name":  "Bimbo Relaxation",
+                                        "display":  "Bimbo Relaxation",
+                                        "file":  "03 Bimbo Relaxation.mp3",
+                                        "blob":  "48feacdadc81cb97.mp3",
+                                        "size":  6758072,
+                                        "sessionNo":  3,
+                                        "lengthMin":  4.2
+                                    },
+                                    {
+                                        "order":  4,
+                                        "name":  "Bimbo Tranquility",
+                                        "display":  "Bimbo Tranquility",
+                                        "file":  "04 Bimbo Tranquility.mp3",
+                                        "blob":  "e50bc4ad54db0ddb.mp3",
+                                        "size":  9774262,
+                                        "sessionNo":  4,
+                                        "lengthMin":  6
+                                    },
+                                    {
+                                        "order":  5,
+                                        "name":  "Mentally Platinum Blonde",
+                                        "display":  "Mentally Platinum Blonde",
+                                        "file":  "05 Mentally Platinum Blonde.mp3",
+                                        "blob":  "f38ac064d79f7815.mp3",
+                                        "size":  28020762,
+                                        "sessionNo":  5,
+                                        "lengthMin":  15.7
+                                    },
+                                    {
+                                        "order":  6,
+                                        "name":  "Bimbo Slumber",
+                                        "display":  "Bimbo Slumber",
+                                        "file":  "06 Bimbo Slumber.mp3",
+                                        "blob":  "a9a11a503e80f0b2.mp3",
+                                        "size":  9124866,
+                                        "sessionNo":  6,
+                                        "lengthMin":  5.5
+                                    },
+                                    {
+                                        "order":  7,
+                                        "name":  "Bimbo Mindwipe",
+                                        "display":  "Bimbo Mindwipe",
+                                        "file":  "07 Bimbo Mindwipe.mp3",
+                                        "blob":  "4ec9253c219e187f.mp3",
+                                        "size":  5850894,
+                                        "sessionNo":  7,
+                                        "lengthMin":  3.5
+                                    },
+                                    {
+                                        "order":  8,
+                                        "name":  "Bimbo Amnesia",
+                                        "display":  "Bimbo Amnesia",
+                                        "file":  "08 Bimbo Amnesia.mp3",
+                                        "blob":  "c9cdc059fabdfd62.mp3",
+                                        "size":  20004567,
+                                        "sessionNo":  8,
+                                        "lengthMin":  12.1
+                                    },
+                                    {
+                                        "order":  9,
+                                        "name":  "Bimbo Protection",
+                                        "display":  "Bimbo Protection",
+                                        "file":  "09 Bimbo Protection.mp3",
+                                        "blob":  "4970b3f69e7a7f38.mp3",
+                                        "size":  14410099,
+                                        "sessionNo":  9,
+                                        "lengthMin":  8.7
+                                    },
+                                    {
+                                        "order":  10,
+                                        "name":  "Bimbo Addiction",
+                                        "display":  "Bimbo Addiction",
+                                        "file":  "10 Bimbo Addiction.mp3",
+                                        "blob":  "6ac293cd1398cda0.mp3",
+                                        "size":  16704626,
+                                        "sessionNo":  10,
+                                        "lengthMin":  10
+                                    },
+                                    {
+                                        "order":  11,
+                                        "name":  "Bimbo Drift",
+                                        "display":  "Bimbo Drift",
+                                        "file":  "11 Bimbo Drift.mp3",
+                                        "blob":  "cb44aa7c4b9d4934.mp3",
+                                        "size":  8528515,
+                                        "sessionNo":  11,
+                                        "lengthMin":  5.1
+                                    }
+                                ],
+                     "durationMin":  89
+                 },
+                 {
+                     "dayIndex":  2,
+                     "folder":  "Day 02",
+                     "title":  "",
+                     "available":  true,
+                     "tracks":  [
+                                    {
+                                        "order":  1,
+                                        "name":  "Rapid Induction",
+                                        "display":  "Rapid Induction",
+                                        "file":  "01 Rapid Induction.mp3",
+                                        "blob":  "72c9dcf8785c269d.mp3",
+                                        "size":  3581627,
+                                        "sessionNo":  1,
+                                        "lengthMin":  2.7
+                                    },
+                                    {
+                                        "order":  2,
+                                        "name":  "Bambi Named and Drained",
+                                        "display":  "Bambi Named and Drained",
+                                        "file":  "02 Bambi Named and Drained.mp3",
+                                        "blob":  "ed5a83f727a36b1b.mp3",
+                                        "size":  25805817,
+                                        "sessionNo":  2,
+                                        "lengthMin":  15.8
+                                    },
+                                    {
+                                        "order":  3,
+                                        "name":  "Bimbo Relaxation",
+                                        "display":  "Bimbo Relaxation",
+                                        "file":  "03 Bimbo Relaxation.mp3",
+                                        "blob":  "48feacdadc81cb97.mp3",
+                                        "size":  6758072,
+                                        "sessionNo":  3,
+                                        "lengthMin":  4.2
+                                    },
+                                    {
+                                        "order":  4,
+                                        "name":  "Bimbo Tranquility",
+                                        "display":  "Bimbo Tranquility",
+                                        "file":  "04 Bimbo Tranquility.mp3",
+                                        "blob":  "e50bc4ad54db0ddb.mp3",
+                                        "size":  9774262,
+                                        "sessionNo":  4,
+                                        "lengthMin":  6
+                                    },
+                                    {
+                                        "order":  5,
+                                        "name":  "Mentally Platinum Blonde",
+                                        "display":  "Mentally Platinum Blonde",
+                                        "file":  "05 Mentally Platinum Blonde.mp3",
+                                        "blob":  "f38ac064d79f7815.mp3",
+                                        "size":  28020762,
+                                        "sessionNo":  5,
+                                        "lengthMin":  15.7
+                                    },
+                                    {
+                                        "order":  6,
+                                        "name":  "Bimbo Slumber",
+                                        "display":  "Bimbo Slumber",
+                                        "file":  "06 Bimbo Slumber.mp3",
+                                        "blob":  "a9a11a503e80f0b2.mp3",
+                                        "size":  9124866,
+                                        "sessionNo":  6,
+                                        "lengthMin":  5.5
+                                    },
+                                    {
+                                        "order":  7,
+                                        "name":  "Bimbo Mindwipe",
+                                        "display":  "Bimbo Mindwipe",
+                                        "file":  "07 Bimbo Mindwipe.mp3",
+                                        "blob":  "4ec9253c219e187f.mp3",
+                                        "size":  5850894,
+                                        "sessionNo":  7,
+                                        "lengthMin":  3.5
+                                    },
+                                    {
+                                        "order":  8,
+                                        "name":  "Bimbo Amnesia",
+                                        "display":  "Bimbo Amnesia",
+                                        "file":  "08 Bimbo Amnesia.mp3",
+                                        "blob":  "c9cdc059fabdfd62.mp3",
+                                        "size":  20004567,
+                                        "sessionNo":  8,
+                                        "lengthMin":  12.1
+                                    },
+                                    {
+                                        "order":  9,
+                                        "name":  "Bimbo Protection",
+                                        "display":  "Bimbo Protection",
+                                        "file":  "09 Bimbo Protection.mp3",
+                                        "blob":  "4970b3f69e7a7f38.mp3",
+                                        "size":  14410099,
+                                        "sessionNo":  9,
+                                        "lengthMin":  8.7
+                                    },
+                                    {
+                                        "order":  10,
+                                        "name":  "Bimbo Addiction",
+                                        "display":  "Bimbo Addiction",
+                                        "file":  "10 Bimbo Addiction.mp3",
+                                        "blob":  "6ac293cd1398cda0.mp3",
+                                        "size":  16704626,
+                                        "sessionNo":  10,
+                                        "lengthMin":  10
+                                    },
+                                    {
+                                        "order":  11,
+                                        "name":  "Bimbo Drift",
+                                        "display":  "Bimbo Drift",
+                                        "file":  "11 Bimbo Drift.mp3",
+                                        "blob":  "cb44aa7c4b9d4934.mp3",
+                                        "size":  8528515,
+                                        "sessionNo":  11,
+                                        "lengthMin":  5.1
+                                    }
+                                ],
+                     "durationMin":  89
+                 },
+                 {
+                     "dayIndex":  3,
+                     "folder":  "Day 03",
+                     "title":  "",
+                     "available":  true,
+                     "tracks":  [
+                                    {
+                                        "order":  1,
+                                        "name":  "Rapid Induction",
+                                        "display":  "Rapid Induction",
+                                        "file":  "01 Rapid Induction.mp3",
+                                        "blob":  "72c9dcf8785c269d.mp3",
+                                        "size":  3581627,
+                                        "sessionNo":  1,
+                                        "lengthMin":  2.7
+                                    },
+                                    {
+                                        "order":  2,
+                                        "name":  "Bambi Takeover",
+                                        "display":  "Bambi Takeover",
+                                        "file":  "02 Bambi Takeover.mp3",
+                                        "blob":  "f2f59028994a5605.mp3",
+                                        "size":  17515202,
+                                        "sessionNo":  2,
+                                        "lengthMin":  10.4
+                                    },
+                                    {
+                                        "order":  3,
+                                        "name":  "Bimbo Relaxation",
+                                        "display":  "Bimbo Relaxation",
+                                        "file":  "03 Bimbo Relaxation.mp3",
+                                        "blob":  "48feacdadc81cb97.mp3",
+                                        "size":  6758072,
+                                        "sessionNo":  3,
+                                        "lengthMin":  4.2
+                                    },
+                                    {
+                                        "order":  4,
+                                        "name":  "Bimbo Tranquility",
+                                        "display":  "Bimbo Tranquility",
+                                        "file":  "04 Bimbo Tranquility.mp3",
+                                        "blob":  "e50bc4ad54db0ddb.mp3",
+                                        "size":  9774262,
+                                        "sessionNo":  4,
+                                        "lengthMin":  6
+                                    },
+                                    {
+                                        "order":  5,
+                                        "name":  "Mentally Platinum Blonde",
+                                        "display":  "Mentally Platinum Blonde",
+                                        "file":  "05 Mentally Platinum Blonde.mp3",
+                                        "blob":  "f38ac064d79f7815.mp3",
+                                        "size":  28020762,
+                                        "sessionNo":  5,
+                                        "lengthMin":  15.7
+                                    },
+                                    {
+                                        "order":  6,
+                                        "name":  "Bimbo Slumber",
+                                        "display":  "Bimbo Slumber",
+                                        "file":  "06 Bimbo Slumber.mp3",
+                                        "blob":  "a9a11a503e80f0b2.mp3",
+                                        "size":  9124866,
+                                        "sessionNo":  6,
+                                        "lengthMin":  5.5
+                                    },
+                                    {
+                                        "order":  7,
+                                        "name":  "Bimbo Mindwipe",
+                                        "display":  "Bimbo Mindwipe",
+                                        "file":  "07 Bimbo Mindwipe.mp3",
+                                        "blob":  "4ec9253c219e187f.mp3",
+                                        "size":  5850894,
+                                        "sessionNo":  7,
+                                        "lengthMin":  3.5
+                                    },
+                                    {
+                                        "order":  8,
+                                        "name":  "Bimbo Amnesia",
+                                        "display":  "Bimbo Amnesia",
+                                        "file":  "08 Bimbo Amnesia.mp3",
+                                        "blob":  "c9cdc059fabdfd62.mp3",
+                                        "size":  20004567,
+                                        "sessionNo":  8,
+                                        "lengthMin":  12.1
+                                    },
+                                    {
+                                        "order":  9,
+                                        "name":  "Bimbo Protection",
+                                        "display":  "Bimbo Protection",
+                                        "file":  "09 Bimbo Protection.mp3",
+                                        "blob":  "4970b3f69e7a7f38.mp3",
+                                        "size":  14410099,
+                                        "sessionNo":  9,
+                                        "lengthMin":  8.7
+                                    },
+                                    {
+                                        "order":  10,
+                                        "name":  "Bimbo Addiction",
+                                        "display":  "Bimbo Addiction",
+                                        "file":  "10 Bimbo Addiction.mp3",
+                                        "blob":  "6ac293cd1398cda0.mp3",
+                                        "size":  16704626,
+                                        "sessionNo":  10,
+                                        "lengthMin":  10
+                                    },
+                                    {
+                                        "order":  11,
+                                        "name":  "Bimbo Drift",
+                                        "display":  "Bimbo Drift",
+                                        "file":  "11 Bimbo Drift.mp3",
+                                        "blob":  "cb44aa7c4b9d4934.mp3",
+                                        "size":  8528515,
+                                        "sessionNo":  11,
+                                        "lengthMin":  5.1
+                                    }
+                                ],
+                     "durationMin":  84
+                 },
+                 {
+                     "dayIndex":  4,
+                     "folder":  "Day 04",
+                     "title":  "",
+                     "available":  true,
+                     "tracks":  [
+                                    {
+                                        "order":  1,
+                                        "name":  "Rapid Induction",
+                                        "display":  "Rapid Induction",
+                                        "file":  "01 Rapid Induction.mp3",
+                                        "blob":  "72c9dcf8785c269d.mp3",
+                                        "size":  3581627,
+                                        "sessionNo":  1,
+                                        "lengthMin":  2.7
+                                    },
+                                    {
+                                        "order":  2,
+                                        "name":  "Bambi IQ Lock",
+                                        "display":  "Bambi IQ Lock",
+                                        "file":  "02 Bambi IQ Lock.mp3",
+                                        "blob":  "322f1f06ab70dad2.mp3",
+                                        "size":  26603754,
+                                        "sessionNo":  2,
+                                        "lengthMin":  12.1
+                                    },
+                                    {
+                                        "order":  3,
+                                        "name":  "Bimbo Relaxation",
+                                        "display":  "Bimbo Relaxation",
+                                        "file":  "03 Bimbo Relaxation.mp3",
+                                        "blob":  "48feacdadc81cb97.mp3",
+                                        "size":  6758072,
+                                        "sessionNo":  3,
+                                        "lengthMin":  4.2
+                                    },
+                                    {
+                                        "order":  4,
+                                        "name":  "Bimbo Tranquility",
+                                        "display":  "Bimbo Tranquility",
+                                        "file":  "04 Bimbo Tranquility.mp3",
+                                        "blob":  "e50bc4ad54db0ddb.mp3",
+                                        "size":  9774262,
+                                        "sessionNo":  4,
+                                        "lengthMin":  6
+                                    },
+                                    {
+                                        "order":  5,
+                                        "name":  "Mentally Platinum Blonde",
+                                        "display":  "Mentally Platinum Blonde",
+                                        "file":  "05 Mentally Platinum Blonde.mp3",
+                                        "blob":  "f38ac064d79f7815.mp3",
+                                        "size":  28020762,
+                                        "sessionNo":  5,
+                                        "lengthMin":  15.7
+                                    },
+                                    {
+                                        "order":  6,
+                                        "name":  "Bimbo Slumber",
+                                        "display":  "Bimbo Slumber",
+                                        "file":  "06 Bimbo Slumber.mp3",
+                                        "blob":  "a9a11a503e80f0b2.mp3",
+                                        "size":  9124866,
+                                        "sessionNo":  6,
+                                        "lengthMin":  5.5
+                                    },
+                                    {
+                                        "order":  7,
+                                        "name":  "Bimbo Mindwipe",
+                                        "display":  "Bimbo Mindwipe",
+                                        "file":  "07 Bimbo Mindwipe.mp3",
+                                        "blob":  "4ec9253c219e187f.mp3",
+                                        "size":  5850894,
+                                        "sessionNo":  7,
+                                        "lengthMin":  3.5
+                                    },
+                                    {
+                                        "order":  8,
+                                        "name":  "Bimbo Amnesia",
+                                        "display":  "Bimbo Amnesia",
+                                        "file":  "08 Bimbo Amnesia.mp3",
+                                        "blob":  "c9cdc059fabdfd62.mp3",
+                                        "size":  20004567,
+                                        "sessionNo":  8,
+                                        "lengthMin":  12.1
+                                    },
+                                    {
+                                        "order":  9,
+                                        "name":  "Bimbo Protection",
+                                        "display":  "Bimbo Protection",
+                                        "file":  "09 Bimbo Protection.mp3",
+                                        "blob":  "4970b3f69e7a7f38.mp3",
+                                        "size":  14410099,
+                                        "sessionNo":  9,
+                                        "lengthMin":  8.7
+                                    },
+                                    {
+                                        "order":  10,
+                                        "name":  "Bimbo Addiction",
+                                        "display":  "Bimbo Addiction",
+                                        "file":  "10 Bimbo Addiction.mp3",
+                                        "blob":  "6ac293cd1398cda0.mp3",
+                                        "size":  16704626,
+                                        "sessionNo":  10,
+                                        "lengthMin":  10
+                                    },
+                                    {
+                                        "order":  11,
+                                        "name":  "Bimbo Drift",
+                                        "display":  "Bimbo Drift",
+                                        "file":  "11 Bimbo Drift.mp3",
+                                        "blob":  "cb44aa7c4b9d4934.mp3",
+                                        "size":  8528515,
+                                        "sessionNo":  11,
+                                        "lengthMin":  5.1
+                                    }
+                                ],
+                     "durationMin":  86
+                 },
+                 {
+                     "dayIndex":  5,
+                     "folder":  "Day 05",
+                     "title":  "",
+                     "available":  true,
+                     "tracks":  [
+                                    {
+                                        "order":  1,
+                                        "name":  "Rapid Induction",
+                                        "display":  "Rapid Induction",
+                                        "file":  "01 Rapid Induction.mp3",
+                                        "blob":  "72c9dcf8785c269d.mp3",
+                                        "size":  3581627,
+                                        "sessionNo":  1,
+                                        "lengthMin":  2.7
+                                    },
+                                    {
+                                        "order":  2,
+                                        "name":  "Bambi Body Lock",
+                                        "display":  "Bambi Body Lock",
+                                        "file":  "02 Bambi Body Lock.mp3",
+                                        "blob":  "2b777d08f5fa327a.mp3",
+                                        "size":  24182388,
+                                        "sessionNo":  2,
+                                        "lengthMin":  15.1
+                                    },
+                                    {
+                                        "order":  3,
+                                        "name":  "Bimbo Relaxation",
+                                        "display":  "Bimbo Relaxation",
+                                        "file":  "03 Bimbo Relaxation.mp3",
+                                        "blob":  "48feacdadc81cb97.mp3",
+                                        "size":  6758072,
+                                        "sessionNo":  3,
+                                        "lengthMin":  4.2
+                                    },
+                                    {
+                                        "order":  4,
+                                        "name":  "Bimbo Tranquility",
+                                        "display":  "Bimbo Tranquility",
+                                        "file":  "04 Bimbo Tranquility.mp3",
+                                        "blob":  "e50bc4ad54db0ddb.mp3",
+                                        "size":  9774262,
+                                        "sessionNo":  4,
+                                        "lengthMin":  6
+                                    },
+                                    {
+                                        "order":  5,
+                                        "name":  "Mentally Platinum Blonde",
+                                        "display":  "Mentally Platinum Blonde",
+                                        "file":  "05 Mentally Platinum Blonde.mp3",
+                                        "blob":  "f38ac064d79f7815.mp3",
+                                        "size":  28020762,
+                                        "sessionNo":  5,
+                                        "lengthMin":  15.7
+                                    },
+                                    {
+                                        "order":  6,
+                                        "name":  "Bimbo Slumber",
+                                        "display":  "Bimbo Slumber",
+                                        "file":  "06 Bimbo Slumber.mp3",
+                                        "blob":  "a9a11a503e80f0b2.mp3",
+                                        "size":  9124866,
+                                        "sessionNo":  6,
+                                        "lengthMin":  5.5
+                                    },
+                                    {
+                                        "order":  7,
+                                        "name":  "Bimbo Mindwipe",
+                                        "display":  "Bimbo Mindwipe",
+                                        "file":  "07 Bimbo Mindwipe.mp3",
+                                        "blob":  "4ec9253c219e187f.mp3",
+                                        "size":  5850894,
+                                        "sessionNo":  7,
+                                        "lengthMin":  3.5
+                                    },
+                                    {
+                                        "order":  8,
+                                        "name":  "Bimbo Amnesia",
+                                        "display":  "Bimbo Amnesia",
+                                        "file":  "08 Bimbo Amnesia.mp3",
+                                        "blob":  "c9cdc059fabdfd62.mp3",
+                                        "size":  20004567,
+                                        "sessionNo":  8,
+                                        "lengthMin":  12.1
+                                    },
+                                    {
+                                        "order":  9,
+                                        "name":  "Bimbo Protection",
+                                        "display":  "Bimbo Protection",
+                                        "file":  "09 Bimbo Protection.mp3",
+                                        "blob":  "4970b3f69e7a7f38.mp3",
+                                        "size":  14410099,
+                                        "sessionNo":  9,
+                                        "lengthMin":  8.7
+                                    },
+                                    {
+                                        "order":  10,
+                                        "name":  "Bimbo Addiction",
+                                        "display":  "Bimbo Addiction",
+                                        "file":  "10 Bimbo Addiction.mp3",
+                                        "blob":  "6ac293cd1398cda0.mp3",
+                                        "size":  16704626,
+                                        "sessionNo":  10,
+                                        "lengthMin":  10
+                                    },
+                                    {
+                                        "order":  11,
+                                        "name":  "Bimbo Drift",
+                                        "display":  "Bimbo Drift",
+                                        "file":  "11 Bimbo Drift.mp3",
+                                        "blob":  "cb44aa7c4b9d4934.mp3",
+                                        "size":  8528515,
+                                        "sessionNo":  11,
+                                        "lengthMin":  5.1
+                                    }
+                                ],
+                     "durationMin":  89
+                 },
+                 {
+                     "dayIndex":  6,
+                     "folder":  "Day 06",
+                     "title":  "",
+                     "available":  true,
+                     "tracks":  [
+                                    {
+                                        "order":  1,
+                                        "name":  "Rapid Induction",
+                                        "display":  "Rapid Induction",
+                                        "file":  "01 Rapid Induction.mp3",
+                                        "blob":  "72c9dcf8785c269d.mp3",
+                                        "size":  3581627,
+                                        "sessionNo":  1,
+                                        "lengthMin":  2.7
+                                    },
+                                    {
+                                        "order":  2,
+                                        "name":  "Bambi Attitude Lock",
+                                        "display":  "Bambi Attitude Lock",
+                                        "file":  "02 Bambi Attitude Lock.mp3",
+                                        "blob":  "da4467d9ba9b05ee.mp3",
+                                        "size":  22537753,
+                                        "sessionNo":  2,
+                                        "lengthMin":  14
+                                    },
+                                    {
+                                        "order":  3,
+                                        "name":  "Bimbo Relaxation",
+                                        "display":  "Bimbo Relaxation",
+                                        "file":  "03 Bimbo Relaxation.mp3",
+                                        "blob":  "48feacdadc81cb97.mp3",
+                                        "size":  6758072,
+                                        "sessionNo":  3,
+                                        "lengthMin":  4.2
+                                    },
+                                    {
+                                        "order":  4,
+                                        "name":  "Bimbo Tranquility",
+                                        "display":  "Bimbo Tranquility",
+                                        "file":  "04 Bimbo Tranquility.mp3",
+                                        "blob":  "e50bc4ad54db0ddb.mp3",
+                                        "size":  9774262,
+                                        "sessionNo":  4,
+                                        "lengthMin":  6
+                                    },
+                                    {
+                                        "order":  5,
+                                        "name":  "Mentally Platinum Blonde",
+                                        "display":  "Mentally Platinum Blonde",
+                                        "file":  "05 Mentally Platinum Blonde.mp3",
+                                        "blob":  "f38ac064d79f7815.mp3",
+                                        "size":  28020762,
+                                        "sessionNo":  5,
+                                        "lengthMin":  15.7
+                                    },
+                                    {
+                                        "order":  6,
+                                        "name":  "Bimbo Slumber",
+                                        "display":  "Bimbo Slumber",
+                                        "file":  "06 Bimbo Slumber.mp3",
+                                        "blob":  "a9a11a503e80f0b2.mp3",
+                                        "size":  9124866,
+                                        "sessionNo":  6,
+                                        "lengthMin":  5.5
+                                    },
+                                    {
+                                        "order":  7,
+                                        "name":  "Bimbo Mindwipe",
+                                        "display":  "Bimbo Mindwipe",
+                                        "file":  "07 Bimbo Mindwipe.mp3",
+                                        "blob":  "4ec9253c219e187f.mp3",
+                                        "size":  5850894,
+                                        "sessionNo":  7,
+                                        "lengthMin":  3.5
+                                    },
+                                    {
+                                        "order":  8,
+                                        "name":  "Bimbo Amnesia",
+                                        "display":  "Bimbo Amnesia",
+                                        "file":  "08 Bimbo Amnesia.mp3",
+                                        "blob":  "c9cdc059fabdfd62.mp3",
+                                        "size":  20004567,
+                                        "sessionNo":  8,
+                                        "lengthMin":  12.1
+                                    },
+                                    {
+                                        "order":  9,
+                                        "name":  "Bimbo Protection",
+                                        "display":  "Bimbo Protection",
+                                        "file":  "09 Bimbo Protection.mp3",
+                                        "blob":  "4970b3f69e7a7f38.mp3",
+                                        "size":  14410099,
+                                        "sessionNo":  9,
+                                        "lengthMin":  8.7
+                                    },
+                                    {
+                                        "order":  10,
+                                        "name":  "Bimbo Addiction",
+                                        "display":  "Bimbo Addiction",
+                                        "file":  "10 Bimbo Addiction.mp3",
+                                        "blob":  "6ac293cd1398cda0.mp3",
+                                        "size":  16704626,
+                                        "sessionNo":  10,
+                                        "lengthMin":  10
+                                    },
+                                    {
+                                        "order":  11,
+                                        "name":  "Bimbo Drift",
+                                        "display":  "Bimbo Drift",
+                                        "file":  "11 Bimbo Drift.mp3",
+                                        "blob":  "cb44aa7c4b9d4934.mp3",
+                                        "size":  8528515,
+                                        "sessionNo":  11,
+                                        "lengthMin":  5.1
+                                    }
+                                ],
+                     "durationMin":  87
+                 },
+                 {
+                     "dayIndex":  7,
+                     "folder":  "Day 07",
+                     "title":  "",
+                     "available":  true,
+                     "tracks":  [
+                                    {
+                                        "order":  1,
+                                        "name":  "Rapid Induction",
+                                        "display":  "Rapid Induction",
+                                        "file":  "01 Rapid Induction.mp3",
+                                        "blob":  "72c9dcf8785c269d.mp3",
+                                        "size":  3581627,
+                                        "sessionNo":  1,
+                                        "lengthMin":  2.7
+                                    },
+                                    {
+                                        "order":  2,
+                                        "name":  "Bambi Uniformed",
+                                        "display":  "Bambi Uniformed",
+                                        "file":  "02 Bambi Uniformed.mp3",
+                                        "blob":  "21d5813c46c65f3a.mp3",
+                                        "size":  22748353,
+                                        "sessionNo":  2,
+                                        "lengthMin":  13.6
+                                    },
+                                    {
+                                        "order":  3,
+                                        "name":  "Bimbo Relaxation",
+                                        "display":  "Bimbo Relaxation",
+                                        "file":  "03 Bimbo Relaxation.mp3",
+                                        "blob":  "48feacdadc81cb97.mp3",
+                                        "size":  6758072,
+                                        "sessionNo":  3,
+                                        "lengthMin":  4.2
+                                    },
+                                    {
+                                        "order":  4,
+                                        "name":  "Bimbo Tranquility",
+                                        "display":  "Bimbo Tranquility",
+                                        "file":  "04 Bimbo Tranquility.mp3",
+                                        "blob":  "e50bc4ad54db0ddb.mp3",
+                                        "size":  9774262,
+                                        "sessionNo":  4,
+                                        "lengthMin":  6
+                                    },
+                                    {
+                                        "order":  5,
+                                        "name":  "Mentally Platinum Blonde",
+                                        "display":  "Mentally Platinum Blonde",
+                                        "file":  "05 Mentally Platinum Blonde.mp3",
+                                        "blob":  "f38ac064d79f7815.mp3",
+                                        "size":  28020762,
+                                        "sessionNo":  5,
+                                        "lengthMin":  15.7
+                                    },
+                                    {
+                                        "order":  6,
+                                        "name":  "Bimbo Slumber",
+                                        "display":  "Bimbo Slumber",
+                                        "file":  "06 Bimbo Slumber.mp3",
+                                        "blob":  "a9a11a503e80f0b2.mp3",
+                                        "size":  9124866,
+                                        "sessionNo":  6,
+                                        "lengthMin":  5.5
+                                    },
+                                    {
+                                        "order":  7,
+                                        "name":  "Bimbo Mindwipe",
+                                        "display":  "Bimbo Mindwipe",
+                                        "file":  "07 Bimbo Mindwipe.mp3",
+                                        "blob":  "4ec9253c219e187f.mp3",
+                                        "size":  5850894,
+                                        "sessionNo":  7,
+                                        "lengthMin":  3.5
+                                    },
+                                    {
+                                        "order":  8,
+                                        "name":  "Bimbo Amnesia",
+                                        "display":  "Bimbo Amnesia",
+                                        "file":  "08 Bimbo Amnesia.mp3",
+                                        "blob":  "c9cdc059fabdfd62.mp3",
+                                        "size":  20004567,
+                                        "sessionNo":  8,
+                                        "lengthMin":  12.1
+                                    },
+                                    {
+                                        "order":  9,
+                                        "name":  "Bimbo Protection",
+                                        "display":  "Bimbo Protection",
+                                        "file":  "09 Bimbo Protection.mp3",
+                                        "blob":  "4970b3f69e7a7f38.mp3",
+                                        "size":  14410099,
+                                        "sessionNo":  9,
+                                        "lengthMin":  8.7
+                                    },
+                                    {
+                                        "order":  10,
+                                        "name":  "Bimbo Addiction",
+                                        "display":  "Bimbo Addiction",
+                                        "file":  "10 Bimbo Addiction.mp3",
+                                        "blob":  "6ac293cd1398cda0.mp3",
+                                        "size":  16704626,
+                                        "sessionNo":  10,
+                                        "lengthMin":  10
+                                    },
+                                    {
+                                        "order":  11,
+                                        "name":  "Bimbo Drift",
+                                        "display":  "Bimbo Drift",
+                                        "file":  "11 Bimbo Drift.mp3",
+                                        "blob":  "cb44aa7c4b9d4934.mp3",
+                                        "size":  8528515,
+                                        "sessionNo":  11,
+                                        "lengthMin":  5.1
+                                    }
+                                ],
+                     "durationMin":  87
+                 },
+                 {
+                     "dayIndex":  8,
+                     "folder":  "Day 08",
+                     "title":  "",
+                     "available":  true,
+                     "tracks":  [
+                                    {
+                                        "order":  1,
+                                        "name":  "Rapid Induction",
+                                        "display":  "Rapid Induction",
+                                        "file":  "01 Rapid Induction.mp3",
+                                        "blob":  "72c9dcf8785c269d.mp3",
+                                        "size":  3581627,
+                                        "sessionNo":  1,
+                                        "lengthMin":  2.7
+                                    },
+                                    {
+                                        "order":  2,
+                                        "name":  "Bambi Takeover",
+                                        "display":  "Bambi Takeover",
+                                        "file":  "02 Bambi Takeover.mp3",
+                                        "blob":  "f2f59028994a5605.mp3",
+                                        "size":  17515202,
+                                        "sessionNo":  2,
+                                        "lengthMin":  10.4
+                                    },
+                                    {
+                                        "order":  3,
+                                        "name":  "Bimbo Relaxation",
+                                        "display":  "Bimbo Relaxation",
+                                        "file":  "03 Bimbo Relaxation.mp3",
+                                        "blob":  "48feacdadc81cb97.mp3",
+                                        "size":  6758072,
+                                        "sessionNo":  3,
+                                        "lengthMin":  4.2
+                                    },
+                                    {
+                                        "order":  4,
+                                        "name":  "Bimbo Tranquility",
+                                        "display":  "Bimbo Tranquility",
+                                        "file":  "04 Bimbo Tranquility.mp3",
+                                        "blob":  "e50bc4ad54db0ddb.mp3",
+                                        "size":  9774262,
+                                        "sessionNo":  4,
+                                        "lengthMin":  6
+                                    },
+                                    {
+                                        "order":  5,
+                                        "name":  "Mentally Platinum Blonde",
+                                        "display":  "Mentally Platinum Blonde",
+                                        "file":  "05 Mentally Platinum Blonde.mp3",
+                                        "blob":  "f38ac064d79f7815.mp3",
+                                        "size":  28020762,
+                                        "sessionNo":  5,
+                                        "lengthMin":  15.7
+                                    },
+                                    {
+                                        "order":  6,
+                                        "name":  "Bimbo Slumber",
+                                        "display":  "Bimbo Slumber",
+                                        "file":  "06 Bimbo Slumber.mp3",
+                                        "blob":  "a9a11a503e80f0b2.mp3",
+                                        "size":  9124866,
+                                        "sessionNo":  6,
+                                        "lengthMin":  5.5
+                                    },
+                                    {
+                                        "order":  7,
+                                        "name":  "Bimbo Mindwipe",
+                                        "display":  "Bimbo Mindwipe",
+                                        "file":  "07 Bimbo Mindwipe.mp3",
+                                        "blob":  "4ec9253c219e187f.mp3",
+                                        "size":  5850894,
+                                        "sessionNo":  7,
+                                        "lengthMin":  3.5
+                                    },
+                                    {
+                                        "order":  8,
+                                        "name":  "Bimbo Amnesia",
+                                        "display":  "Bimbo Amnesia",
+                                        "file":  "08 Bimbo Amnesia.mp3",
+                                        "blob":  "c9cdc059fabdfd62.mp3",
+                                        "size":  20004567,
+                                        "sessionNo":  8,
+                                        "lengthMin":  12.1
+                                    },
+                                    {
+                                        "order":  9,
+                                        "name":  "Bimbo Protection",
+                                        "display":  "Bimbo Protection",
+                                        "file":  "09 Bimbo Protection.mp3",
+                                        "blob":  "4970b3f69e7a7f38.mp3",
+                                        "size":  14410099,
+                                        "sessionNo":  9,
+                                        "lengthMin":  8.7
+                                    },
+                                    {
+                                        "order":  10,
+                                        "name":  "Bimbo Addiction",
+                                        "display":  "Bimbo Addiction",
+                                        "file":  "10 Bimbo Addiction.mp3",
+                                        "blob":  "6ac293cd1398cda0.mp3",
+                                        "size":  16704626,
+                                        "sessionNo":  10,
+                                        "lengthMin":  10
+                                    },
+                                    {
+                                        "order":  11,
+                                        "name":  "Bimbo Drift",
+                                        "display":  "Bimbo Drift",
+                                        "file":  "11 Bimbo Drift.mp3",
+                                        "blob":  "cb44aa7c4b9d4934.mp3",
+                                        "size":  8528515,
+                                        "sessionNo":  11,
+                                        "lengthMin":  5.1
+                                    }
+                                ],
+                     "durationMin":  84
+                 },
+                 {
+                     "dayIndex":  9,
+                     "folder":  "Day 09",
+                     "title":  "",
+                     "available":  true,
+                     "tracks":  [
+                                    {
+                                        "order":  1,
+                                        "name":  "Rapid Induction",
+                                        "display":  "Rapid Induction",
+                                        "file":  "01 Rapid Induction.mp3",
+                                        "blob":  "72c9dcf8785c269d.mp3",
+                                        "size":  3581627,
+                                        "sessionNo":  1,
+                                        "lengthMin":  2.7
+                                    },
+                                    {
+                                        "order":  2,
+                                        "name":  "Mindlocked Cock Zombie",
+                                        "display":  "Mindlocked Cock Zombie",
+                                        "file":  "02 Mindlocked Cock Zombie.mp3",
+                                        "blob":  "b6896957333aab6f.mp3",
+                                        "size":  26977776,
+                                        "sessionNo":  2,
+                                        "lengthMin":  16.3
+                                    },
+                                    {
+                                        "order":  3,
+                                        "name":  "Bimbo Relaxation",
+                                        "display":  "Bimbo Relaxation",
+                                        "file":  "03 Bimbo Relaxation.mp3",
+                                        "blob":  "48feacdadc81cb97.mp3",
+                                        "size":  6758072,
+                                        "sessionNo":  3,
+                                        "lengthMin":  4.2
+                                    },
+                                    {
+                                        "order":  4,
+                                        "name":  "Bimbo Tranquility",
+                                        "display":  "Bimbo Tranquility",
+                                        "file":  "04 Bimbo Tranquility.mp3",
+                                        "blob":  "e50bc4ad54db0ddb.mp3",
+                                        "size":  9774262,
+                                        "sessionNo":  4,
+                                        "lengthMin":  6
+                                    },
+                                    {
+                                        "order":  5,
+                                        "name":  "Mentally Platinum Blonde",
+                                        "display":  "Mentally Platinum Blonde",
+                                        "file":  "05 Mentally Platinum Blonde.mp3",
+                                        "blob":  "f38ac064d79f7815.mp3",
+                                        "size":  28020762,
+                                        "sessionNo":  5,
+                                        "lengthMin":  15.7
+                                    },
+                                    {
+                                        "order":  6,
+                                        "name":  "Bimbo Slumber",
+                                        "display":  "Bimbo Slumber",
+                                        "file":  "06 Bimbo Slumber.mp3",
+                                        "blob":  "a9a11a503e80f0b2.mp3",
+                                        "size":  9124866,
+                                        "sessionNo":  6,
+                                        "lengthMin":  5.5
+                                    },
+                                    {
+                                        "order":  7,
+                                        "name":  "Bimbo Mindwipe",
+                                        "display":  "Bimbo Mindwipe",
+                                        "file":  "07 Bimbo Mindwipe.mp3",
+                                        "blob":  "4ec9253c219e187f.mp3",
+                                        "size":  5850894,
+                                        "sessionNo":  7,
+                                        "lengthMin":  3.5
+                                    },
+                                    {
+                                        "order":  8,
+                                        "name":  "Bimbo Amnesia",
+                                        "display":  "Bimbo Amnesia",
+                                        "file":  "08 Bimbo Amnesia.mp3",
+                                        "blob":  "c9cdc059fabdfd62.mp3",
+                                        "size":  20004567,
+                                        "sessionNo":  8,
+                                        "lengthMin":  12.1
+                                    },
+                                    {
+                                        "order":  9,
+                                        "name":  "Bimbo Protection",
+                                        "display":  "Bimbo Protection",
+                                        "file":  "09 Bimbo Protection.mp3",
+                                        "blob":  "4970b3f69e7a7f38.mp3",
+                                        "size":  14410099,
+                                        "sessionNo":  9,
+                                        "lengthMin":  8.7
+                                    },
+                                    {
+                                        "order":  10,
+                                        "name":  "Bimbo Addiction",
+                                        "display":  "Bimbo Addiction",
+                                        "file":  "10 Bimbo Addiction.mp3",
+                                        "blob":  "6ac293cd1398cda0.mp3",
+                                        "size":  16704626,
+                                        "sessionNo":  10,
+                                        "lengthMin":  10
+                                    },
+                                    {
+                                        "order":  11,
+                                        "name":  "Bimbo Drift",
+                                        "display":  "Bimbo Drift",
+                                        "file":  "11 Bimbo Drift.mp3",
+                                        "blob":  "cb44aa7c4b9d4934.mp3",
+                                        "size":  8528515,
+                                        "sessionNo":  11,
+                                        "lengthMin":  5.1
+                                    }
+                                ],
+                     "durationMin":  90
+                 },
+                 {
+                     "dayIndex":  10,
+                     "folder":  "Day 10",
+                     "title":  "",
+                     "available":  true,
+                     "tracks":  [
+                                    {
+                                        "order":  1,
+                                        "name":  "Rapid Induction",
+                                        "display":  "Rapid Induction",
+                                        "file":  "01 Rapid Induction.mp3",
+                                        "blob":  "72c9dcf8785c269d.mp3",
+                                        "size":  3581627,
+                                        "sessionNo":  1,
+                                        "lengthMin":  2.7
+                                    },
+                                    {
+                                        "order":  2,
+                                        "name":  "Cock Dumb Hole",
+                                        "display":  "Cock Dumb Hole",
+                                        "file":  "02 Cock Dumb Hole.mp3",
+                                        "blob":  "4e653bde77f45848.mp3",
+                                        "size":  14552223,
+                                        "sessionNo":  2,
+                                        "lengthMin":  9.2
+                                    },
+                                    {
+                                        "order":  3,
+                                        "name":  "Bimbo Relaxation",
+                                        "display":  "Bimbo Relaxation",
+                                        "file":  "03 Bimbo Relaxation.mp3",
+                                        "blob":  "48feacdadc81cb97.mp3",
+                                        "size":  6758072,
+                                        "sessionNo":  3,
+                                        "lengthMin":  4.2
+                                    },
+                                    {
+                                        "order":  4,
+                                        "name":  "Bimbo Tranquility",
+                                        "display":  "Bimbo Tranquility",
+                                        "file":  "04 Bimbo Tranquility.mp3",
+                                        "blob":  "e50bc4ad54db0ddb.mp3",
+                                        "size":  9774262,
+                                        "sessionNo":  4,
+                                        "lengthMin":  6
+                                    },
+                                    {
+                                        "order":  5,
+                                        "name":  "Mentally Platinum Blonde",
+                                        "display":  "Mentally Platinum Blonde",
+                                        "file":  "05 Mentally Platinum Blonde.mp3",
+                                        "blob":  "f38ac064d79f7815.mp3",
+                                        "size":  28020762,
+                                        "sessionNo":  5,
+                                        "lengthMin":  15.7
+                                    },
+                                    {
+                                        "order":  6,
+                                        "name":  "Bimbo Slumber",
+                                        "display":  "Bimbo Slumber",
+                                        "file":  "06 Bimbo Slumber.mp3",
+                                        "blob":  "a9a11a503e80f0b2.mp3",
+                                        "size":  9124866,
+                                        "sessionNo":  6,
+                                        "lengthMin":  5.5
+                                    },
+                                    {
+                                        "order":  7,
+                                        "name":  "Bimbo Mindwipe",
+                                        "display":  "Bimbo Mindwipe",
+                                        "file":  "07 Bimbo Mindwipe.mp3",
+                                        "blob":  "4ec9253c219e187f.mp3",
+                                        "size":  5850894,
+                                        "sessionNo":  7,
+                                        "lengthMin":  3.5
+                                    },
+                                    {
+                                        "order":  8,
+                                        "name":  "Bimbo Amnesia",
+                                        "display":  "Bimbo Amnesia",
+                                        "file":  "08 Bimbo Amnesia.mp3",
+                                        "blob":  "c9cdc059fabdfd62.mp3",
+                                        "size":  20004567,
+                                        "sessionNo":  8,
+                                        "lengthMin":  12.1
+                                    },
+                                    {
+                                        "order":  9,
+                                        "name":  "Bimbo Protection",
+                                        "display":  "Bimbo Protection",
+                                        "file":  "09 Bimbo Protection.mp3",
+                                        "blob":  "4970b3f69e7a7f38.mp3",
+                                        "size":  14410099,
+                                        "sessionNo":  9,
+                                        "lengthMin":  8.7
+                                    },
+                                    {
+                                        "order":  10,
+                                        "name":  "Bimbo Addiction",
+                                        "display":  "Bimbo Addiction",
+                                        "file":  "10 Bimbo Addiction.mp3",
+                                        "blob":  "6ac293cd1398cda0.mp3",
+                                        "size":  16704626,
+                                        "sessionNo":  10,
+                                        "lengthMin":  10
+                                    },
+                                    {
+                                        "order":  11,
+                                        "name":  "Bimbo Drift",
+                                        "display":  "Bimbo Drift",
+                                        "file":  "11 Bimbo Drift.mp3",
+                                        "blob":  "cb44aa7c4b9d4934.mp3",
+                                        "size":  8528515,
+                                        "sessionNo":  11,
+                                        "lengthMin":  5.1
+                                    }
+                                ],
+                     "durationMin":  83
+                 },
+                 {
+                     "dayIndex":  11,
+                     "folder":  "Day 11",
+                     "title":  "",
+                     "available":  true,
+                     "tracks":  [
+                                    {
+                                        "order":  1,
+                                        "name":  "Rapid Induction",
+                                        "display":  "Rapid Induction",
+                                        "file":  "01 Rapid Induction.mp3",
+                                        "blob":  "72c9dcf8785c269d.mp3",
+                                        "size":  3581627,
+                                        "sessionNo":  1,
+                                        "lengthMin":  2.7
+                                    },
+                                    {
+                                        "order":  2,
+                                        "name":  "Fake Plastic Fuckpuppet",
+                                        "display":  "Fake Plastic Fuckpuppet",
+                                        "file":  "02 Fake Plastic Fuckpuppet.mp3",
+                                        "blob":  "ba1169d478f92d3d.mp3",
+                                        "size":  25400951,
+                                        "sessionNo":  2,
+                                        "lengthMin":  15.3
+                                    },
+                                    {
+                                        "order":  3,
+                                        "name":  "Bimbo Relaxation",
+                                        "display":  "Bimbo Relaxation",
+                                        "file":  "03 Bimbo Relaxation.mp3",
+                                        "blob":  "48feacdadc81cb97.mp3",
+                                        "size":  6758072,
+                                        "sessionNo":  3,
+                                        "lengthMin":  4.2
+                                    },
+                                    {
+                                        "order":  4,
+                                        "name":  "Bimbo Tranquility",
+                                        "display":  "Bimbo Tranquility",
+                                        "file":  "04 Bimbo Tranquility.mp3",
+                                        "blob":  "e50bc4ad54db0ddb.mp3",
+                                        "size":  9774262,
+                                        "sessionNo":  4,
+                                        "lengthMin":  6
+                                    },
+                                    {
+                                        "order":  5,
+                                        "name":  "Mentally Platinum Blonde",
+                                        "display":  "Mentally Platinum Blonde",
+                                        "file":  "05 Mentally Platinum Blonde.mp3",
+                                        "blob":  "f38ac064d79f7815.mp3",
+                                        "size":  28020762,
+                                        "sessionNo":  5,
+                                        "lengthMin":  15.7
+                                    },
+                                    {
+                                        "order":  6,
+                                        "name":  "Bimbo Slumber",
+                                        "display":  "Bimbo Slumber",
+                                        "file":  "06 Bimbo Slumber.mp3",
+                                        "blob":  "a9a11a503e80f0b2.mp3",
+                                        "size":  9124866,
+                                        "sessionNo":  6,
+                                        "lengthMin":  5.5
+                                    },
+                                    {
+                                        "order":  7,
+                                        "name":  "Bimbo Mindwipe",
+                                        "display":  "Bimbo Mindwipe",
+                                        "file":  "07 Bimbo Mindwipe.mp3",
+                                        "blob":  "4ec9253c219e187f.mp3",
+                                        "size":  5850894,
+                                        "sessionNo":  7,
+                                        "lengthMin":  3.5
+                                    },
+                                    {
+                                        "order":  8,
+                                        "name":  "Bimbo Amnesia",
+                                        "display":  "Bimbo Amnesia",
+                                        "file":  "08 Bimbo Amnesia.mp3",
+                                        "blob":  "c9cdc059fabdfd62.mp3",
+                                        "size":  20004567,
+                                        "sessionNo":  8,
+                                        "lengthMin":  12.1
+                                    },
+                                    {
+                                        "order":  9,
+                                        "name":  "Bimbo Protection",
+                                        "display":  "Bimbo Protection",
+                                        "file":  "09 Bimbo Protection.mp3",
+                                        "blob":  "4970b3f69e7a7f38.mp3",
+                                        "size":  14410099,
+                                        "sessionNo":  9,
+                                        "lengthMin":  8.7
+                                    },
+                                    {
+                                        "order":  10,
+                                        "name":  "Bimbo Addiction",
+                                        "display":  "Bimbo Addiction",
+                                        "file":  "10 Bimbo Addiction.mp3",
+                                        "blob":  "6ac293cd1398cda0.mp3",
+                                        "size":  16704626,
+                                        "sessionNo":  10,
+                                        "lengthMin":  10
+                                    },
+                                    {
+                                        "order":  11,
+                                        "name":  "Bimbo Drift",
+                                        "display":  "Bimbo Drift",
+                                        "file":  "11 Bimbo Drift.mp3",
+                                        "blob":  "cb44aa7c4b9d4934.mp3",
+                                        "size":  8528515,
+                                        "sessionNo":  11,
+                                        "lengthMin":  5.1
+                                    }
+                                ],
+                     "durationMin":  89
+                 },
+                 {
+                     "dayIndex":  12,
+                     "folder":  "Day 12",
+                     "title":  "",
+                     "available":  true,
+                     "tracks":  [
+                                    {
+                                        "order":  1,
+                                        "name":  "Rapid Induction",
+                                        "display":  "Rapid Induction",
+                                        "file":  "01 Rapid Induction.mp3",
+                                        "blob":  "72c9dcf8785c269d.mp3",
+                                        "size":  3581627,
+                                        "sessionNo":  1,
+                                        "lengthMin":  2.7
+                                    },
+                                    {
+                                        "order":  2,
+                                        "name":  "Cock Dumb Hole",
+                                        "display":  "Cock Dumb Hole",
+                                        "file":  "02 Cock Dumb Hole.mp3",
+                                        "blob":  "4e653bde77f45848.mp3",
+                                        "size":  14552223,
+                                        "sessionNo":  2,
+                                        "lengthMin":  9.2
+                                    },
+                                    {
+                                        "order":  3,
+                                        "name":  "Bimbo Relaxation",
+                                        "display":  "Bimbo Relaxation",
+                                        "file":  "03 Bimbo Relaxation.mp3",
+                                        "blob":  "48feacdadc81cb97.mp3",
+                                        "size":  6758072,
+                                        "sessionNo":  3,
+                                        "lengthMin":  4.2
+                                    },
+                                    {
+                                        "order":  4,
+                                        "name":  "Bimbo Tranquility",
+                                        "display":  "Bimbo Tranquility",
+                                        "file":  "04 Bimbo Tranquility.mp3",
+                                        "blob":  "e50bc4ad54db0ddb.mp3",
+                                        "size":  9774262,
+                                        "sessionNo":  4,
+                                        "lengthMin":  6
+                                    },
+                                    {
+                                        "order":  5,
+                                        "name":  "Mentally Platinum Blonde",
+                                        "display":  "Mentally Platinum Blonde",
+                                        "file":  "05 Mentally Platinum Blonde.mp3",
+                                        "blob":  "f38ac064d79f7815.mp3",
+                                        "size":  28020762,
+                                        "sessionNo":  5,
+                                        "lengthMin":  15.7
+                                    },
+                                    {
+                                        "order":  6,
+                                        "name":  "Bimbo Slumber",
+                                        "display":  "Bimbo Slumber",
+                                        "file":  "06 Bimbo Slumber.mp3",
+                                        "blob":  "a9a11a503e80f0b2.mp3",
+                                        "size":  9124866,
+                                        "sessionNo":  6,
+                                        "lengthMin":  5.5
+                                    },
+                                    {
+                                        "order":  7,
+                                        "name":  "Bimbo Mindwipe",
+                                        "display":  "Bimbo Mindwipe",
+                                        "file":  "07 Bimbo Mindwipe.mp3",
+                                        "blob":  "4ec9253c219e187f.mp3",
+                                        "size":  5850894,
+                                        "sessionNo":  7,
+                                        "lengthMin":  3.5
+                                    },
+                                    {
+                                        "order":  8,
+                                        "name":  "Bimbo Amnesia",
+                                        "display":  "Bimbo Amnesia",
+                                        "file":  "08 Bimbo Amnesia.mp3",
+                                        "blob":  "c9cdc059fabdfd62.mp3",
+                                        "size":  20004567,
+                                        "sessionNo":  8,
+                                        "lengthMin":  12.1
+                                    },
+                                    {
+                                        "order":  9,
+                                        "name":  "Bimbo Protection",
+                                        "display":  "Bimbo Protection",
+                                        "file":  "09 Bimbo Protection.mp3",
+                                        "blob":  "4970b3f69e7a7f38.mp3",
+                                        "size":  14410099,
+                                        "sessionNo":  9,
+                                        "lengthMin":  8.7
+                                    },
+                                    {
+                                        "order":  10,
+                                        "name":  "Bimbo Addiction",
+                                        "display":  "Bimbo Addiction",
+                                        "file":  "10 Bimbo Addiction.mp3",
+                                        "blob":  "6ac293cd1398cda0.mp3",
+                                        "size":  16704626,
+                                        "sessionNo":  10,
+                                        "lengthMin":  10
+                                    },
+                                    {
+                                        "order":  11,
+                                        "name":  "Bimbo Drift",
+                                        "display":  "Bimbo Drift",
+                                        "file":  "11 Bimbo Drift.mp3",
+                                        "blob":  "cb44aa7c4b9d4934.mp3",
+                                        "size":  8528515,
+                                        "sessionNo":  11,
+                                        "lengthMin":  5.1
+                                    }
+                                ],
+                     "durationMin":  83
+                 },
+                 {
+                     "dayIndex":  13,
+                     "folder":  "Day 13",
+                     "title":  "",
+                     "available":  true,
+                     "tracks":  [
+                                    {
+                                        "order":  1,
+                                        "name":  "Rapid Induction",
+                                        "display":  "Rapid Induction",
+                                        "file":  "01 Rapid Induction.mp3",
+                                        "blob":  "72c9dcf8785c269d.mp3",
+                                        "size":  3581627,
+                                        "sessionNo":  1,
+                                        "lengthMin":  2.7
+                                    },
+                                    {
+                                        "order":  2,
+                                        "name":  "Bambi Attitude Lock",
+                                        "display":  "Bambi Attitude Lock",
+                                        "file":  "02 Bambi Attitude Lock.mp3",
+                                        "blob":  "da4467d9ba9b05ee.mp3",
+                                        "size":  22537753,
+                                        "sessionNo":  2,
+                                        "lengthMin":  14
+                                    },
+                                    {
+                                        "order":  3,
+                                        "name":  "Bimbo Relaxation",
+                                        "display":  "Bimbo Relaxation",
+                                        "file":  "03 Bimbo Relaxation.mp3",
+                                        "blob":  "48feacdadc81cb97.mp3",
+                                        "size":  6758072,
+                                        "sessionNo":  3,
+                                        "lengthMin":  4.2
+                                    },
+                                    {
+                                        "order":  4,
+                                        "name":  "Bimbo Tranquility",
+                                        "display":  "Bimbo Tranquility",
+                                        "file":  "04 Bimbo Tranquility.mp3",
+                                        "blob":  "e50bc4ad54db0ddb.mp3",
+                                        "size":  9774262,
+                                        "sessionNo":  4,
+                                        "lengthMin":  6
+                                    },
+                                    {
+                                        "order":  5,
+                                        "name":  "Mentally Platinum Blonde",
+                                        "display":  "Mentally Platinum Blonde",
+                                        "file":  "05 Mentally Platinum Blonde.mp3",
+                                        "blob":  "f38ac064d79f7815.mp3",
+                                        "size":  28020762,
+                                        "sessionNo":  5,
+                                        "lengthMin":  15.7
+                                    },
+                                    {
+                                        "order":  6,
+                                        "name":  "Bimbo Slumber",
+                                        "display":  "Bimbo Slumber",
+                                        "file":  "06 Bimbo Slumber.mp3",
+                                        "blob":  "a9a11a503e80f0b2.mp3",
+                                        "size":  9124866,
+                                        "sessionNo":  6,
+                                        "lengthMin":  5.5
+                                    },
+                                    {
+                                        "order":  7,
+                                        "name":  "Bimbo Mindwipe",
+                                        "display":  "Bimbo Mindwipe",
+                                        "file":  "07 Bimbo Mindwipe.mp3",
+                                        "blob":  "4ec9253c219e187f.mp3",
+                                        "size":  5850894,
+                                        "sessionNo":  7,
+                                        "lengthMin":  3.5
+                                    },
+                                    {
+                                        "order":  8,
+                                        "name":  "Bimbo Amnesia",
+                                        "display":  "Bimbo Amnesia",
+                                        "file":  "08 Bimbo Amnesia.mp3",
+                                        "blob":  "c9cdc059fabdfd62.mp3",
+                                        "size":  20004567,
+                                        "sessionNo":  8,
+                                        "lengthMin":  12.1
+                                    },
+                                    {
+                                        "order":  9,
+                                        "name":  "Bimbo Protection",
+                                        "display":  "Bimbo Protection",
+                                        "file":  "09 Bimbo Protection.mp3",
+                                        "blob":  "4970b3f69e7a7f38.mp3",
+                                        "size":  14410099,
+                                        "sessionNo":  9,
+                                        "lengthMin":  8.7
+                                    },
+                                    {
+                                        "order":  10,
+                                        "name":  "Bimbo Addiction",
+                                        "display":  "Bimbo Addiction",
+                                        "file":  "10 Bimbo Addiction.mp3",
+                                        "blob":  "6ac293cd1398cda0.mp3",
+                                        "size":  16704626,
+                                        "sessionNo":  10,
+                                        "lengthMin":  10
+                                    },
+                                    {
+                                        "order":  11,
+                                        "name":  "Bimbo Drift",
+                                        "display":  "Bimbo Drift",
+                                        "file":  "11 Bimbo Drift.mp3",
+                                        "blob":  "cb44aa7c4b9d4934.mp3",
+                                        "size":  8528515,
+                                        "sessionNo":  11,
+                                        "lengthMin":  5.1
+                                    }
+                                ],
+                     "durationMin":  87
+                 },
+                 {
+                     "dayIndex":  14,
+                     "folder":  "Day 14",
+                     "title":  "",
+                     "available":  true,
+                     "tracks":  [
+                                    {
+                                        "order":  1,
+                                        "name":  "Rapid Induction",
+                                        "display":  "Rapid Induction",
+                                        "file":  "01 Rapid Induction.mp3",
+                                        "blob":  "72c9dcf8785c269d.mp3",
+                                        "size":  3581627,
+                                        "sessionNo":  1,
+                                        "lengthMin":  2.7
+                                    },
+                                    {
+                                        "order":  2,
+                                        "name":  "Bimbo Relaxation",
+                                        "display":  "Bimbo Relaxation",
+                                        "file":  "02 Bimbo Relaxation.mp3",
+                                        "blob":  "48feacdadc81cb97.mp3",
+                                        "size":  6758072,
+                                        "sessionNo":  2,
+                                        "lengthMin":  4.2
+                                    },
+                                    {
+                                        "order":  3,
+                                        "name":  "Bimbo Tranquility",
+                                        "display":  "Bimbo Tranquility",
+                                        "file":  "03 Bimbo Tranquility.mp3",
+                                        "blob":  "e50bc4ad54db0ddb.mp3",
+                                        "size":  9774262,
+                                        "sessionNo":  3,
+                                        "lengthMin":  6
+                                    },
+                                    {
+                                        "order":  4,
+                                        "name":  "Uniform Slut Puppet",
+                                        "display":  "Uniform Slut Puppet",
+                                        "file":  "04 Uniform Slut Puppet.mp3",
+                                        "blob":  "92842efd5c5bce16.mp3",
+                                        "size":  15909852,
+                                        "sessionNo":  4,
+                                        "lengthMin":  9.5
+                                    },
+                                    {
+                                        "order":  5,
+                                        "name":  "Mentally Platinum Blonde",
+                                        "display":  "Mentally Platinum Blonde",
+                                        "file":  "05 Mentally Platinum Blonde.mp3",
+                                        "blob":  "f38ac064d79f7815.mp3",
+                                        "size":  28020762,
+                                        "sessionNo":  5,
+                                        "lengthMin":  15.7
+                                    },
+                                    {
+                                        "order":  6,
+                                        "name":  "Bimbo Slumber",
+                                        "display":  "Bimbo Slumber",
+                                        "file":  "06 Bimbo Slumber.mp3",
+                                        "blob":  "a9a11a503e80f0b2.mp3",
+                                        "size":  9124866,
+                                        "sessionNo":  6,
+                                        "lengthMin":  5.5
+                                    },
+                                    {
+                                        "order":  7,
+                                        "name":  "Bimbo Mindwipe",
+                                        "display":  "Bimbo Mindwipe",
+                                        "file":  "07 Bimbo Mindwipe.mp3",
+                                        "blob":  "4ec9253c219e187f.mp3",
+                                        "size":  5850894,
+                                        "sessionNo":  7,
+                                        "lengthMin":  3.5
+                                    },
+                                    {
+                                        "order":  8,
+                                        "name":  "Bimbo Amnesia",
+                                        "display":  "Bimbo Amnesia",
+                                        "file":  "08 Bimbo Amnesia.mp3",
+                                        "blob":  "c9cdc059fabdfd62.mp3",
+                                        "size":  20004567,
+                                        "sessionNo":  8,
+                                        "lengthMin":  12.1
+                                    },
+                                    {
+                                        "order":  9,
+                                        "name":  "Bimbo Protection",
+                                        "display":  "Bimbo Protection",
+                                        "file":  "09 Bimbo Protection.mp3",
+                                        "blob":  "4970b3f69e7a7f38.mp3",
+                                        "size":  14410099,
+                                        "sessionNo":  9,
+                                        "lengthMin":  8.7
+                                    },
+                                    {
+                                        "order":  10,
+                                        "name":  "Bimbo Addiction",
+                                        "display":  "Bimbo Addiction",
+                                        "file":  "10 Bimbo Addiction.mp3",
+                                        "blob":  "6ac293cd1398cda0.mp3",
+                                        "size":  16704626,
+                                        "sessionNo":  10,
+                                        "lengthMin":  10
+                                    },
+                                    {
+                                        "order":  11,
+                                        "name":  "Bimbo Drift",
+                                        "display":  "Bimbo Drift",
+                                        "file":  "11 Bimbo Drift.mp3",
+                                        "blob":  "cb44aa7c4b9d4934.mp3",
+                                        "size":  8528515,
+                                        "sessionNo":  11,
+                                        "lengthMin":  5.1
+                                    }
+                                ],
+                     "durationMin":  83
+                 },
+                 {
+                     "dayIndex":  15,
+                     "folder":  "Day 15",
+                     "title":  "",
+                     "available":  true,
+                     "tracks":  [
+                                    {
+                                        "order":  1,
+                                        "name":  "Rapid Induction",
+                                        "display":  "Rapid Induction",
+                                        "file":  "01 Rapid Induction.mp3",
+                                        "blob":  "72c9dcf8785c269d.mp3",
+                                        "size":  3581627,
+                                        "sessionNo":  1,
+                                        "lengthMin":  2.7
+                                    },
+                                    {
+                                        "order":  2,
+                                        "name":  "Perfect Bimbo Maid",
+                                        "display":  "Perfect Bimbo Maid",
+                                        "file":  "02 Perfect Bimbo Maid.mp3",
+                                        "blob":  "e20a8c0cf5bec30d.mp3",
+                                        "size":  32221571,
+                                        "sessionNo":  2,
+                                        "lengthMin":  19.5
+                                    },
+                                    {
+                                        "order":  3,
+                                        "name":  "Bimbo Relaxation",
+                                        "display":  "Bimbo Relaxation",
+                                        "file":  "03 Bimbo Relaxation.mp3",
+                                        "blob":  "48feacdadc81cb97.mp3",
+                                        "size":  6758072,
+                                        "sessionNo":  3,
+                                        "lengthMin":  4.2
+                                    },
+                                    {
+                                        "order":  4,
+                                        "name":  "Bimbo Tranquility",
+                                        "display":  "Bimbo Tranquility",
+                                        "file":  "04 Bimbo Tranquility.mp3",
+                                        "blob":  "e50bc4ad54db0ddb.mp3",
+                                        "size":  9774262,
+                                        "sessionNo":  4,
+                                        "lengthMin":  6
+                                    },
+                                    {
+                                        "order":  5,
+                                        "name":  "Mentally Platinum Blonde",
+                                        "display":  "Mentally Platinum Blonde",
+                                        "file":  "05 Mentally Platinum Blonde.mp3",
+                                        "blob":  "f38ac064d79f7815.mp3",
+                                        "size":  28020762,
+                                        "sessionNo":  5,
+                                        "lengthMin":  15.7
+                                    },
+                                    {
+                                        "order":  6,
+                                        "name":  "Bimbo Slumber",
+                                        "display":  "Bimbo Slumber",
+                                        "file":  "06 Bimbo Slumber.mp3",
+                                        "blob":  "a9a11a503e80f0b2.mp3",
+                                        "size":  9124866,
+                                        "sessionNo":  6,
+                                        "lengthMin":  5.5
+                                    },
+                                    {
+                                        "order":  7,
+                                        "name":  "Bimbo Mindwipe",
+                                        "display":  "Bimbo Mindwipe",
+                                        "file":  "07 Bimbo Mindwipe.mp3",
+                                        "blob":  "4ec9253c219e187f.mp3",
+                                        "size":  5850894,
+                                        "sessionNo":  7,
+                                        "lengthMin":  3.5
+                                    },
+                                    {
+                                        "order":  8,
+                                        "name":  "Bimbo Amnesia",
+                                        "display":  "Bimbo Amnesia",
+                                        "file":  "08 Bimbo Amnesia.mp3",
+                                        "blob":  "c9cdc059fabdfd62.mp3",
+                                        "size":  20004567,
+                                        "sessionNo":  8,
+                                        "lengthMin":  12.1
+                                    },
+                                    {
+                                        "order":  9,
+                                        "name":  "Bimbo Protection",
+                                        "display":  "Bimbo Protection",
+                                        "file":  "09 Bimbo Protection.mp3",
+                                        "blob":  "4970b3f69e7a7f38.mp3",
+                                        "size":  14410099,
+                                        "sessionNo":  9,
+                                        "lengthMin":  8.7
+                                    },
+                                    {
+                                        "order":  10,
+                                        "name":  "Bimbo Addiction",
+                                        "display":  "Bimbo Addiction",
+                                        "file":  "10 Bimbo Addiction.mp3",
+                                        "blob":  "6ac293cd1398cda0.mp3",
+                                        "size":  16704626,
+                                        "sessionNo":  10,
+                                        "lengthMin":  10
+                                    },
+                                    {
+                                        "order":  11,
+                                        "name":  "Bimbo Drift",
+                                        "display":  "Bimbo Drift",
+                                        "file":  "11 Bimbo Drift.mp3",
+                                        "blob":  "cb44aa7c4b9d4934.mp3",
+                                        "size":  8528515,
+                                        "sessionNo":  11,
+                                        "lengthMin":  5.1
+                                    }
+                                ],
+                     "durationMin":  93
+                 },
+                 {
+                     "dayIndex":  16,
+                     "folder":  "Day 16",
+                     "title":  "",
+                     "available":  true,
+                     "tracks":  [
+                                    {
+                                        "order":  1,
+                                        "name":  "Rapid Induction",
+                                        "display":  "Rapid Induction",
+                                        "file":  "01 Rapid Induction.mp3",
+                                        "blob":  "72c9dcf8785c269d.mp3",
+                                        "size":  3581627,
+                                        "sessionNo":  1,
+                                        "lengthMin":  2.7
+                                    },
+                                    {
+                                        "order":  2,
+                                        "name":  "Restrained and Milked",
+                                        "display":  "Restrained and Milked",
+                                        "file":  "02 Restrained and Milked.mp3",
+                                        "blob":  "3bb0f80054a469b6.mp3",
+                                        "size":  31552042,
+                                        "sessionNo":  2,
+                                        "lengthMin":  19
+                                    },
+                                    {
+                                        "order":  3,
+                                        "name":  "Bimbo Relaxation",
+                                        "display":  "Bimbo Relaxation",
+                                        "file":  "03 Bimbo Relaxation.mp3",
+                                        "blob":  "48feacdadc81cb97.mp3",
+                                        "size":  6758072,
+                                        "sessionNo":  3,
+                                        "lengthMin":  4.2
+                                    },
+                                    {
+                                        "order":  4,
+                                        "name":  "Bimbo Tranquility",
+                                        "display":  "Bimbo Tranquility",
+                                        "file":  "04 Bimbo Tranquility.mp3",
+                                        "blob":  "e50bc4ad54db0ddb.mp3",
+                                        "size":  9774262,
+                                        "sessionNo":  4,
+                                        "lengthMin":  6
+                                    },
+                                    {
+                                        "order":  5,
+                                        "name":  "Mentally Platinum Blonde",
+                                        "display":  "Mentally Platinum Blonde",
+                                        "file":  "05 Mentally Platinum Blonde.mp3",
+                                        "blob":  "f38ac064d79f7815.mp3",
+                                        "size":  28020762,
+                                        "sessionNo":  5,
+                                        "lengthMin":  15.7
+                                    },
+                                    {
+                                        "order":  6,
+                                        "name":  "Bimbo Slumber",
+                                        "display":  "Bimbo Slumber",
+                                        "file":  "06 Bimbo Slumber.mp3",
+                                        "blob":  "a9a11a503e80f0b2.mp3",
+                                        "size":  9124866,
+                                        "sessionNo":  6,
+                                        "lengthMin":  5.5
+                                    },
+                                    {
+                                        "order":  7,
+                                        "name":  "Bimbo Mindwipe",
+                                        "display":  "Bimbo Mindwipe",
+                                        "file":  "07 Bimbo Mindwipe.mp3",
+                                        "blob":  "4ec9253c219e187f.mp3",
+                                        "size":  5850894,
+                                        "sessionNo":  7,
+                                        "lengthMin":  3.5
+                                    },
+                                    {
+                                        "order":  8,
+                                        "name":  "Bimbo Amnesia",
+                                        "display":  "Bimbo Amnesia",
+                                        "file":  "08 Bimbo Amnesia.mp3",
+                                        "blob":  "c9cdc059fabdfd62.mp3",
+                                        "size":  20004567,
+                                        "sessionNo":  8,
+                                        "lengthMin":  12.1
+                                    },
+                                    {
+                                        "order":  9,
+                                        "name":  "Bimbo Protection",
+                                        "display":  "Bimbo Protection",
+                                        "file":  "09 Bimbo Protection.mp3",
+                                        "blob":  "4970b3f69e7a7f38.mp3",
+                                        "size":  14410099,
+                                        "sessionNo":  9,
+                                        "lengthMin":  8.7
+                                    },
+                                    {
+                                        "order":  10,
+                                        "name":  "Bimbo Addiction",
+                                        "display":  "Bimbo Addiction",
+                                        "file":  "10 Bimbo Addiction.mp3",
+                                        "blob":  "6ac293cd1398cda0.mp3",
+                                        "size":  16704626,
+                                        "sessionNo":  10,
+                                        "lengthMin":  10
+                                    },
+                                    {
+                                        "order":  11,
+                                        "name":  "Bimbo Drift",
+                                        "display":  "Bimbo Drift",
+                                        "file":  "11 Bimbo Drift.mp3",
+                                        "blob":  "cb44aa7c4b9d4934.mp3",
+                                        "size":  8528515,
+                                        "sessionNo":  11,
+                                        "lengthMin":  5.1
+                                    }
+                                ],
+                     "durationMin":  92
+                 },
+                 {
+                     "dayIndex":  17,
+                     "folder":  "Day 17",
+                     "title":  "",
+                     "available":  true,
+                     "tracks":  [
+                                    {
+                                        "order":  1,
+                                        "name":  "Rapid Induction",
+                                        "display":  "Rapid Induction",
+                                        "file":  "01 Rapid Induction.mp3",
+                                        "blob":  "72c9dcf8785c269d.mp3",
+                                        "size":  3581627,
+                                        "sessionNo":  1,
+                                        "lengthMin":  2.7
+                                    },
+                                    {
+                                        "order":  2,
+                                        "name":  "Bimbo Giggletime",
+                                        "display":  "Bimbo Giggletime",
+                                        "file":  "02 Bimbo Giggletime.mp3",
+                                        "blob":  "9ac0605b317bdc2d.mp3",
+                                        "size":  23094883,
+                                        "sessionNo":  2,
+                                        "lengthMin":  14.3
+                                    },
+                                    {
+                                        "order":  3,
+                                        "name":  "Bimbo Relaxation",
+                                        "display":  "Bimbo Relaxation",
+                                        "file":  "03 Bimbo Relaxation.mp3",
+                                        "blob":  "48feacdadc81cb97.mp3",
+                                        "size":  6758072,
+                                        "sessionNo":  3,
+                                        "lengthMin":  4.2
+                                    },
+                                    {
+                                        "order":  4,
+                                        "name":  "Bimbo Tranquility",
+                                        "display":  "Bimbo Tranquility",
+                                        "file":  "04 Bimbo Tranquility.mp3",
+                                        "blob":  "e50bc4ad54db0ddb.mp3",
+                                        "size":  9774262,
+                                        "sessionNo":  4,
+                                        "lengthMin":  6
+                                    },
+                                    {
+                                        "order":  5,
+                                        "name":  "Mentally Platinum Blonde",
+                                        "display":  "Mentally Platinum Blonde",
+                                        "file":  "05 Mentally Platinum Blonde.mp3",
+                                        "blob":  "f38ac064d79f7815.mp3",
+                                        "size":  28020762,
+                                        "sessionNo":  5,
+                                        "lengthMin":  15.7
+                                    },
+                                    {
+                                        "order":  6,
+                                        "name":  "Bimbo Slumber",
+                                        "display":  "Bimbo Slumber",
+                                        "file":  "06 Bimbo Slumber.mp3",
+                                        "blob":  "a9a11a503e80f0b2.mp3",
+                                        "size":  9124866,
+                                        "sessionNo":  6,
+                                        "lengthMin":  5.5
+                                    },
+                                    {
+                                        "order":  7,
+                                        "name":  "Bimbo Mindwipe",
+                                        "display":  "Bimbo Mindwipe",
+                                        "file":  "07 Bimbo Mindwipe.mp3",
+                                        "blob":  "4ec9253c219e187f.mp3",
+                                        "size":  5850894,
+                                        "sessionNo":  7,
+                                        "lengthMin":  3.5
+                                    },
+                                    {
+                                        "order":  8,
+                                        "name":  "Bimbo Amnesia",
+                                        "display":  "Bimbo Amnesia",
+                                        "file":  "08 Bimbo Amnesia.mp3",
+                                        "blob":  "c9cdc059fabdfd62.mp3",
+                                        "size":  20004567,
+                                        "sessionNo":  8,
+                                        "lengthMin":  12.1
+                                    },
+                                    {
+                                        "order":  9,
+                                        "name":  "Bimbo Protection",
+                                        "display":  "Bimbo Protection",
+                                        "file":  "09 Bimbo Protection.mp3",
+                                        "blob":  "4970b3f69e7a7f38.mp3",
+                                        "size":  14410099,
+                                        "sessionNo":  9,
+                                        "lengthMin":  8.7
+                                    },
+                                    {
+                                        "order":  10,
+                                        "name":  "Bimbo Addiction",
+                                        "display":  "Bimbo Addiction",
+                                        "file":  "10 Bimbo Addiction.mp3",
+                                        "blob":  "6ac293cd1398cda0.mp3",
+                                        "size":  16704626,
+                                        "sessionNo":  10,
+                                        "lengthMin":  10
+                                    },
+                                    {
+                                        "order":  11,
+                                        "name":  "Bimbo Drift",
+                                        "display":  "Bimbo Drift",
+                                        "file":  "11 Bimbo Drift.mp3",
+                                        "blob":  "cb44aa7c4b9d4934.mp3",
+                                        "size":  8528515,
+                                        "sessionNo":  11,
+                                        "lengthMin":  5.1
+                                    }
+                                ],
+                     "durationMin":  88
+                 },
+                 {
+                     "dayIndex":  18,
+                     "folder":  "Day 18",
+                     "title":  "",
+                     "available":  true,
+                     "tracks":  [
+                                    {
+                                        "order":  1,
+                                        "name":  "Rapid Induction",
+                                        "display":  "Rapid Induction",
+                                        "file":  "01 Rapid Induction.mp3",
+                                        "blob":  "72c9dcf8785c269d.mp3",
+                                        "size":  3581627,
+                                        "sessionNo":  1,
+                                        "lengthMin":  2.7
+                                    },
+                                    {
+                                        "order":  2,
+                                        "name":  "Mindlocked Cock Zombie",
+                                        "display":  "Mindlocked Cock Zombie",
+                                        "file":  "02 Mindlocked Cock Zombie.mp3",
+                                        "blob":  "b6896957333aab6f.mp3",
+                                        "size":  26977776,
+                                        "sessionNo":  2,
+                                        "lengthMin":  16.3
+                                    },
+                                    {
+                                        "order":  3,
+                                        "name":  "Bimbo Relaxation",
+                                        "display":  "Bimbo Relaxation",
+                                        "file":  "03 Bimbo Relaxation.mp3",
+                                        "blob":  "48feacdadc81cb97.mp3",
+                                        "size":  6758072,
+                                        "sessionNo":  3,
+                                        "lengthMin":  4.2
+                                    },
+                                    {
+                                        "order":  4,
+                                        "name":  "Bimbo Tranquility",
+                                        "display":  "Bimbo Tranquility",
+                                        "file":  "04 Bimbo Tranquility.mp3",
+                                        "blob":  "e50bc4ad54db0ddb.mp3",
+                                        "size":  9774262,
+                                        "sessionNo":  4,
+                                        "lengthMin":  6
+                                    },
+                                    {
+                                        "order":  5,
+                                        "name":  "Mentally Platinum Blonde",
+                                        "display":  "Mentally Platinum Blonde",
+                                        "file":  "05 Mentally Platinum Blonde.mp3",
+                                        "blob":  "f38ac064d79f7815.mp3",
+                                        "size":  28020762,
+                                        "sessionNo":  5,
+                                        "lengthMin":  15.7
+                                    },
+                                    {
+                                        "order":  6,
+                                        "name":  "Bimbo Slumber",
+                                        "display":  "Bimbo Slumber",
+                                        "file":  "06 Bimbo Slumber.mp3",
+                                        "blob":  "a9a11a503e80f0b2.mp3",
+                                        "size":  9124866,
+                                        "sessionNo":  6,
+                                        "lengthMin":  5.5
+                                    },
+                                    {
+                                        "order":  7,
+                                        "name":  "Bimbo Mindwipe",
+                                        "display":  "Bimbo Mindwipe",
+                                        "file":  "07 Bimbo Mindwipe.mp3",
+                                        "blob":  "4ec9253c219e187f.mp3",
+                                        "size":  5850894,
+                                        "sessionNo":  7,
+                                        "lengthMin":  3.5
+                                    },
+                                    {
+                                        "order":  8,
+                                        "name":  "Bimbo Amnesia",
+                                        "display":  "Bimbo Amnesia",
+                                        "file":  "08 Bimbo Amnesia.mp3",
+                                        "blob":  "c9cdc059fabdfd62.mp3",
+                                        "size":  20004567,
+                                        "sessionNo":  8,
+                                        "lengthMin":  12.1
+                                    },
+                                    {
+                                        "order":  9,
+                                        "name":  "Bimbo Protection",
+                                        "display":  "Bimbo Protection",
+                                        "file":  "09 Bimbo Protection.mp3",
+                                        "blob":  "4970b3f69e7a7f38.mp3",
+                                        "size":  14410099,
+                                        "sessionNo":  9,
+                                        "lengthMin":  8.7
+                                    },
+                                    {
+                                        "order":  10,
+                                        "name":  "Bimbo Addiction",
+                                        "display":  "Bimbo Addiction",
+                                        "file":  "10 Bimbo Addiction.mp3",
+                                        "blob":  "6ac293cd1398cda0.mp3",
+                                        "size":  16704626,
+                                        "sessionNo":  10,
+                                        "lengthMin":  10
+                                    },
+                                    {
+                                        "order":  11,
+                                        "name":  "Bimbo Drift",
+                                        "display":  "Bimbo Drift",
+                                        "file":  "11 Bimbo Drift.mp3",
+                                        "blob":  "cb44aa7c4b9d4934.mp3",
+                                        "size":  8528515,
+                                        "sessionNo":  11,
+                                        "lengthMin":  5.1
+                                    }
+                                ],
+                     "durationMin":  90
+                 },
+                 {
+                     "dayIndex":  19,
+                     "folder":  "Day 19",
+                     "title":  "",
+                     "available":  true,
+                     "tracks":  [
+                                    {
+                                        "order":  1,
+                                        "name":  "Rapid Induction",
+                                        "display":  "Rapid Induction",
+                                        "file":  "01 Rapid Induction.mp3",
+                                        "blob":  "72c9dcf8785c269d.mp3",
+                                        "size":  3581627,
+                                        "sessionNo":  1,
+                                        "lengthMin":  2.7
+                                    },
+                                    {
+                                        "order":  2,
+                                        "name":  "Bimbo Fuckpuppet Oblivion",
+                                        "display":  "Bimbo Fuckpuppet Oblivion",
+                                        "file":  "02 Bimbo Fuckpuppet Oblivion.mp3",
+                                        "blob":  "348d90ff08c91262.mp3",
+                                        "size":  56275571,
+                                        "sessionNo":  2,
+                                        "lengthMin":  34.2
+                                    },
+                                    {
+                                        "order":  3,
+                                        "name":  "Bimbo Relaxation",
+                                        "display":  "Bimbo Relaxation",
+                                        "file":  "03 Bimbo Relaxation.mp3",
+                                        "blob":  "48feacdadc81cb97.mp3",
+                                        "size":  6758072,
+                                        "sessionNo":  3,
+                                        "lengthMin":  4.2
+                                    },
+                                    {
+                                        "order":  4,
+                                        "name":  "Bimbo Tranquility",
+                                        "display":  "Bimbo Tranquility",
+                                        "file":  "04 Bimbo Tranquility.mp3",
+                                        "blob":  "e50bc4ad54db0ddb.mp3",
+                                        "size":  9774262,
+                                        "sessionNo":  4,
+                                        "lengthMin":  6
+                                    },
+                                    {
+                                        "order":  5,
+                                        "name":  "Mentally Platinum Blonde",
+                                        "display":  "Mentally Platinum Blonde",
+                                        "file":  "05 Mentally Platinum Blonde.mp3",
+                                        "blob":  "f38ac064d79f7815.mp3",
+                                        "size":  28020762,
+                                        "sessionNo":  5,
+                                        "lengthMin":  15.7
+                                    },
+                                    {
+                                        "order":  6,
+                                        "name":  "Bimbo Slumber",
+                                        "display":  "Bimbo Slumber",
+                                        "file":  "06 Bimbo Slumber.mp3",
+                                        "blob":  "a9a11a503e80f0b2.mp3",
+                                        "size":  9124866,
+                                        "sessionNo":  6,
+                                        "lengthMin":  5.5
+                                    },
+                                    {
+                                        "order":  7,
+                                        "name":  "Bimbo Mindwipe",
+                                        "display":  "Bimbo Mindwipe",
+                                        "file":  "07 Bimbo Mindwipe.mp3",
+                                        "blob":  "4ec9253c219e187f.mp3",
+                                        "size":  5850894,
+                                        "sessionNo":  7,
+                                        "lengthMin":  3.5
+                                    },
+                                    {
+                                        "order":  8,
+                                        "name":  "Bimbo Amnesia",
+                                        "display":  "Bimbo Amnesia",
+                                        "file":  "08 Bimbo Amnesia.mp3",
+                                        "blob":  "c9cdc059fabdfd62.mp3",
+                                        "size":  20004567,
+                                        "sessionNo":  8,
+                                        "lengthMin":  12.1
+                                    },
+                                    {
+                                        "order":  9,
+                                        "name":  "Bimbo Protection",
+                                        "display":  "Bimbo Protection",
+                                        "file":  "09 Bimbo Protection.mp3",
+                                        "blob":  "4970b3f69e7a7f38.mp3",
+                                        "size":  14410099,
+                                        "sessionNo":  9,
+                                        "lengthMin":  8.7
+                                    },
+                                    {
+                                        "order":  10,
+                                        "name":  "Bimbo Addiction",
+                                        "display":  "Bimbo Addiction",
+                                        "file":  "10 Bimbo Addiction.mp3",
+                                        "blob":  "6ac293cd1398cda0.mp3",
+                                        "size":  16704626,
+                                        "sessionNo":  10,
+                                        "lengthMin":  10
+                                    },
+                                    {
+                                        "order":  11,
+                                        "name":  "Bimbo Drift",
+                                        "display":  "Bimbo Drift",
+                                        "file":  "11 Bimbo Drift.mp3",
+                                        "blob":  "cb44aa7c4b9d4934.mp3",
+                                        "size":  8528515,
+                                        "sessionNo":  11,
+                                        "lengthMin":  5.1
+                                    }
+                                ],
+                     "durationMin":  108
+                 },
+                 {
+                     "dayIndex":  20,
+                     "folder":  "Day 20",
+                     "title":  "",
+                     "available":  true,
+                     "tracks":  [
+                                    {
+                                        "order":  1,
+                                        "name":  "Rapid Induction",
+                                        "display":  "Rapid Induction",
+                                        "file":  "01 Rapid Induction.mp3",
+                                        "blob":  "72c9dcf8785c269d.mp3",
+                                        "size":  3581627,
+                                        "sessionNo":  1,
+                                        "lengthMin":  2.7
+                                    },
+                                    {
+                                        "order":  2,
+                                        "name":  "Bambi Takeover",
+                                        "display":  "Bambi Takeover",
+                                        "file":  "02 Bambi Takeover.mp3",
+                                        "blob":  "f2f59028994a5605.mp3",
+                                        "size":  17515202,
+                                        "sessionNo":  2,
+                                        "lengthMin":  10.4
+                                    },
+                                    {
+                                        "order":  3,
+                                        "name":  "Bimbo Relaxation",
+                                        "display":  "Bimbo Relaxation",
+                                        "file":  "03 Bimbo Relaxation.mp3",
+                                        "blob":  "48feacdadc81cb97.mp3",
+                                        "size":  6758072,
+                                        "sessionNo":  3,
+                                        "lengthMin":  4.2
+                                    },
+                                    {
+                                        "order":  4,
+                                        "name":  "Bimbo Tranquility",
+                                        "display":  "Bimbo Tranquility",
+                                        "file":  "04 Bimbo Tranquility.mp3",
+                                        "blob":  "e50bc4ad54db0ddb.mp3",
+                                        "size":  9774262,
+                                        "sessionNo":  4,
+                                        "lengthMin":  6
+                                    },
+                                    {
+                                        "order":  5,
+                                        "name":  "Mentally Platinum Blonde",
+                                        "display":  "Mentally Platinum Blonde",
+                                        "file":  "05 Mentally Platinum Blonde.mp3",
+                                        "blob":  "f38ac064d79f7815.mp3",
+                                        "size":  28020762,
+                                        "sessionNo":  5,
+                                        "lengthMin":  15.7
+                                    },
+                                    {
+                                        "order":  6,
+                                        "name":  "Bimbo Slumber",
+                                        "display":  "Bimbo Slumber",
+                                        "file":  "06 Bimbo Slumber.mp3",
+                                        "blob":  "a9a11a503e80f0b2.mp3",
+                                        "size":  9124866,
+                                        "sessionNo":  6,
+                                        "lengthMin":  5.5
+                                    },
+                                    {
+                                        "order":  7,
+                                        "name":  "Bimbo Mindwipe",
+                                        "display":  "Bimbo Mindwipe",
+                                        "file":  "07 Bimbo Mindwipe.mp3",
+                                        "blob":  "4ec9253c219e187f.mp3",
+                                        "size":  5850894,
+                                        "sessionNo":  7,
+                                        "lengthMin":  3.5
+                                    },
+                                    {
+                                        "order":  8,
+                                        "name":  "Bimbo Amnesia",
+                                        "display":  "Bimbo Amnesia",
+                                        "file":  "08 Bimbo Amnesia.mp3",
+                                        "blob":  "c9cdc059fabdfd62.mp3",
+                                        "size":  20004567,
+                                        "sessionNo":  8,
+                                        "lengthMin":  12.1
+                                    },
+                                    {
+                                        "order":  9,
+                                        "name":  "Bimbo Protection",
+                                        "display":  "Bimbo Protection",
+                                        "file":  "09 Bimbo Protection.mp3",
+                                        "blob":  "4970b3f69e7a7f38.mp3",
+                                        "size":  14410099,
+                                        "sessionNo":  9,
+                                        "lengthMin":  8.7
+                                    },
+                                    {
+                                        "order":  10,
+                                        "name":  "Bimbo Addiction",
+                                        "display":  "Bimbo Addiction",
+                                        "file":  "10 Bimbo Addiction.mp3",
+                                        "blob":  "6ac293cd1398cda0.mp3",
+                                        "size":  16704626,
+                                        "sessionNo":  10,
+                                        "lengthMin":  10
+                                    },
+                                    {
+                                        "order":  11,
+                                        "name":  "Bimbo Drift",
+                                        "display":  "Bimbo Drift",
+                                        "file":  "11 Bimbo Drift.mp3",
+                                        "blob":  "cb44aa7c4b9d4934.mp3",
+                                        "size":  8528515,
+                                        "sessionNo":  11,
+                                        "lengthMin":  5.1
+                                    },
+                                    {
+                                        "order":  12,
+                                        "name":  "Sleepygirl Salon",
+                                        "display":  "Sleepygirl Salon",
+                                        "file":  "12 Sleepygirl Salon.mp3",
+                                        "blob":  "e171aadc410f508d.mp3",
+                                        "size":  20435502,
+                                        "sessionNo":  12,
+                                        "lengthMin":  11.7
+                                    },
+                                    {
+                                        "order":  13,
+                                        "name":  "Automatic Airhead",
+                                        "display":  "Automatic Airhead",
+                                        "file":  "13 Automatic Airhead.mp3",
+                                        "blob":  "4a97e89fed758804.mp3",
+                                        "size":  28128109,
+                                        "sessionNo":  13,
+                                        "lengthMin":  15.9
+                                    },
+                                    {
+                                        "order":  14,
+                                        "name":  "Superficial Basic Bitch",
+                                        "display":  "Superficial Basic Bitch",
+                                        "file":  "14 Superficial Basic Bitch.mp3",
+                                        "blob":  "6a880101cf6f9409.mp3",
+                                        "size":  57911699,
+                                        "sessionNo":  14,
+                                        "lengthMin":  32
+                                    },
+                                    {
+                                        "order":  15,
+                                        "name":  "Life Control Total Doll",
+                                        "display":  "Life Control Total Doll",
+                                        "file":  "15 Life Control Total Doll.mp3",
+                                        "blob":  "cbae0b36d2a6713f.mp3",
+                                        "size":  53727613,
+                                        "sessionNo":  15,
+                                        "lengthMin":  30.2
+                                    },
+                                    {
+                                        "order":  16,
+                                        "name":  "Bambi Diet",
+                                        "display":  "Bambi Diet",
+                                        "file":  "16 Bambi Diet.mp3",
+                                        "blob":  "c10fd9bf165ac79c.mp3",
+                                        "size":  26620163,
+                                        "sessionNo":  16,
+                                        "lengthMin":  11.1
+                                    },
+                                    {
+                                        "order":  17,
+                                        "name":  "Makeover Awakener",
+                                        "display":  "Makeover Awakener",
+                                        "file":  "17 Makeover Awakener.mp3",
+                                        "blob":  "2872fb2dcecdef55.mp3",
+                                        "size":  9521134,
+                                        "sessionNo":  17,
+                                        "lengthMin":  5.5
+                                    }
+                                ],
+                     "durationMin":  190
+                 }
+             ],
+    "uniqueBlobs":  30,
+    "uniqueBytes":  684480646
+}

@@ -1,0 +1,27 @@
+# 构建产物
+build/
+build-*/
+.gradle/
+.kotlin/
+*.apk
+*.aab
+dist/
+
+# 本地资源原料（音频 / 壁纸，不进仓库）
+app/src/media/
+
+# 不要提交签名密钥
+keystore/
+*.keystore
+*.jks
+*.p12
+
+# 用户自备的触发提示音（版权素材不进仓库）
+app/src/main/assets/triggers/*.mp3
+
+# 临时文件
+.tmp/
+*.log
+local.properties
+.idea/
+.DS_Store

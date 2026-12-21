@@ -1,0 +1,405 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <!-- 下载/解压用的前台服务。Android 14+ 声明了 foregroundServiceType
+         就必须有对应的这条权限，否则 startForeground 直接抛异常。 -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+
+    <!-- 全控档：「手机制服」换壁纸。换之前会先存原图，结束时还原。 -->
+    <uses-permission android:name="android.permission.SET_WALLPAPER" />
+
+    <!-- 全控档·手机制服：切系统通知音 / 来电铃声。特殊权限，由安装脚本用 adb 授权。 -->
+    <uses-permission android:name="android.permission.WRITE_SETTINGS" />
+    <!-- 清理旧版（含早期英文包 com.local.bambi.en）留在媒体库里的 bambi-* 提示音：
+         没有它，App 只能看到自己插入的媒体行，卸载后残留的英文铃声会认不出来、清不掉。 -->
+    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
+    <uses-permission
+        android:name="android.permission.READ_EXTERNAL_STORAGE"
+        android:maxSdkVersion="32" />
+
+    <!-- 全控档·限制应用：拦截页要能从无障碍服务里拉起来。
+         无障碍服务在 Android 10+ 不算"前台"，后台启动 Activity 会被系统拦掉；
+         持有 SYSTEM_ALERT_WINDOW 是官方豁免项之一，所以必须声明它。
+         小米还要在系统里打开「后台弹出界面」，否则系统会接收跳转但不显示页面，
+         那种情况会把人退回桌面并发通知说明原因（见 BambiAccessibilityService）。 -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <!-- 用量访问：无障碍被关掉时用来继续识别前台应用 -->
+    <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS"
+        tools:ignore="ProtectedPermissions" />
+
+    <!-- 锁打卡：拍一张戴锁照片交给 AI 判定。 -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature
+        android:name="android.hardware.camera"
+        android:required="false" />
+
+    <!-- 郊狼（DG-LAB Coyote 3.0）蓝牙。只连自己的设备，不用于定位。 -->
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
+    <uses-permission
+        android:name="android.permission.BLUETOOTH_SCAN"
+        android:usesPermissionFlags="neverForLocation" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <!-- 全控档：静音通知。ACCESS_NOTIFICATION_POLICY 是特殊权限，
+         只能跳系统设置页让玩家自己给，没有弹窗能直接要。 -->
+    <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
+
+    <!-- 全控档要列出"可被扣住的 App"。Android 11+ 不声明这一段就查不到启动器应用。 -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
+
+    <!-- 音频是联网下载的（完整包内置音频时这条用不上，但瘦包必须有）。
+         少这条的报错是 Android 内置 OkHttp 抛的
+         "Permission denied (missing INTERNET permission?)"，很容易误判成网络问题。 -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- 项圈：无线调试的 mDNS 发现 / 配对需要本地网络 / 附近设备权限。
+         Android 16+ 需要 NEARBY_WIFI_DEVICES；Android 17+ 需要 ACCESS_LOCAL_NETWORK（参考 ShizukuX LocalNetworkPermission）。 -->
+    <uses-permission
+        android:name="android.permission.NEARBY_WIFI_DEVICES"
+        android:usesPermissionFlags="neverForLocation" />
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
+
+    <!-- 地图定位。地图本身是程序生成的离线图，但"我在哪"是真的。 -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+
+    <application
+        android:name=".BambiApp"
+        android:allowBackup="false"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:localeConfig="@xml/locales_config"
+        android:supportsRtl="true"
+        android:usesCleartextTraffic="false"
+        android:theme="@style/Theme.Bambi">
+
+        <!-- 主界面本体不挂启动器入口：图标/名称靠下面两个 alias 切换。 -->
+        <activity
+            android:name=".ui.MainActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode"
+            android:theme="@style/Theme.Bambi" />
+
+        <!--
+          被限制的应用遮罩页。
+          无障碍服务检测到前台切到受限包时拉起它，在那里显示当日放行码的输入框。
+          不进最近任务、不显示标题栏，专门做"挡住一下"这件事。
+        -->
+        <activity
+            android:name=".ui.BlockedAppActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:launchMode="singleTop"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|uiMode"
+            android:theme="@style/Theme.Bambi" />
+
+        <!-- 锁打卡拍照：把缓存目录里的临时照片暴露给系统相机写。 -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
+
+        <!-- 普通状态的桌面入口：名字 bambi、原图标。 -->
+        <activity-alias
+            android:name=".ui.LauncherNormal"
+            android:targetActivity=".ui.MainActivity"
+            android:enabled="true"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher"
+            android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <!-- ===== 制服态的三个桌面入口 =====
+             名字/图标反映实时状态，由 LauncherState 切换（只在 App 在后台时切）。
+               待调教 = 穿着制服、没在播放           （项圈）
+               使用中 = 穿着制服、正在播放           （口球）
+               已调教 = 穿着制服、锁定期内今天已听完 （镣铐）  -->
+        <activity-alias
+            android:name=".ui.LauncherUniformIdle"
+            android:targetActivity=".ui.MainActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_uniform_idle"
+            android:label="@string/app_name_uniform_idle">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".ui.LauncherUniformUsing"
+            android:targetActivity=".ui.MainActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_uniform_using"
+            android:label="@string/app_name_uniform_using">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".ui.LauncherUniformDone"
+            android:targetActivity=".ui.MainActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_uniform_done"
+            android:label="@string/app_name_uniform_done">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".ui.LauncherUniformSlutIdle"
+            android:targetActivity=".ui.MainActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_uniform_idle"
+            android:label="@string/app_name_uniform_slut_idle">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".ui.LauncherUniformSlutUsing"
+            android:targetActivity=".ui.MainActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_uniform_using"
+            android:label="@string/app_name_uniform_slut_using">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".ui.LauncherUniformSlutDone"
+            android:targetActivity=".ui.MainActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_uniform_done"
+            android:label="@string/app_name_uniform_slut_done">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".ui.LauncherUniformUrinalIdle"
+            android:targetActivity=".ui.MainActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_uniform_idle"
+            android:label="@string/app_name_uniform_urinal_idle">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".ui.LauncherUniformUrinalUsing"
+            android:targetActivity=".ui.MainActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_uniform_using"
+            android:label="@string/app_name_uniform_urinal_using">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".ui.LauncherUniformUrinalDone"
+            android:targetActivity=".ui.MainActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_uniform_done"
+            android:label="@string/app_name_uniform_urinal_done">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".ui.LauncherUniformSlaveIdle"
+            android:targetActivity=".ui.MainActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_uniform_idle"
+            android:label="@string/app_name_uniform_slave_idle">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".ui.LauncherUniformSlaveUsing"
+            android:targetActivity=".ui.MainActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_uniform_using"
+            android:label="@string/app_name_uniform_slave_using">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".ui.LauncherUniformSlaveDone"
+            android:targetActivity=".ui.MainActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_uniform_done"
+            android:label="@string/app_name_uniform_slave_done">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <!-- 锁屏全屏提醒落地页 -->
+        <activity
+            android:name=".ui.ReminderActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleInstance"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true"
+            android:theme="@style/Theme.Bambi" />
+
+        <service
+            android:name=".player.PlaybackService"
+            android:stopWithTask="false"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
+
+        <!--
+            沉浸模式的可选增强：只用来判断前台是哪个 App。
+
+            它只申请"看到前台包名"这一项能力，不读屏幕内容、不模拟点击、
+            不阻止用户离开（见 res/xml/accessibility_service_config.xml）。
+
+            没有它，沉浸模式的离开判定照样工作，只是精度退回"屏幕亮灭"。
+            permission=BIND_ACCESSIBILITY_SERVICE 是系统约定，缺了服务装不上。
+        -->
+        <service
+            android:name=".immersive.BambiAccessibilityService"
+            android:exported="true"
+            android:label="@string/a11y_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/accessibility_service_config" />
+        </service>
+
+        <receiver
+            android:name=".alarm.ReminderReceiver"
+            android:exported="false" />
+
+        <!-- 每天 00:00:05 换「今天的」制服壁纸（仅还穿着时；不需要精确闹钟权限） -->
+        <receiver
+            android:name=".immersive.UniformDayReceiver"
+            android:exported="false" />
+
+        <!-- 原来的 UniformCommandReceiver（调试用、带硬编码 token、exported=true）已删除：
+             任何 App 只要反编译看到 token 就能改壁纸/铃声/桌面名字，不该进发布包。 -->
+
+        <receiver
+            android:name=".alarm.BootReceiver"
+            android:enabled="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.QUICKBOOT_POWERON" />
+            </intent-filter>
+        </receiver>
+
+        <!-- 「防卸载」开关用的设备管理员 / 设备所有者接收器。
+             设备所有者身份不靠界面点出来：由本机无线 ADB（Android 12+ 免清账号）或电脑 ADB 执行
+             dpm set-device-owner [user 0] com.local.bambi/com.local.bambi.admin.BambiDeviceAdminReceiver。 -->
+        <receiver
+            android:name=".admin.BambiDeviceAdminReceiver"
+            android:exported="true"
+            android:permission="android.permission.BIND_DEVICE_ADMIN">
+            <meta-data
+                android:name="android.app.device_admin"
+                android:resource="@xml/device_admin" />
+            <intent-filter>
+                <action android:name="android.app.action.DEVICE_ADMIN_ENABLED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- 桌面小组件 2x2：只显示状态 + 进度，点整体开始今天 -->
+        <receiver
+            android:name=".widget.BambiWidgetSmall"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_bambi_small_info" />
+        </receiver>
+
+        <!-- 桌面小组件 4x2：状态 + 进度条 + 播放/暂停。 -->
+        <receiver
+            android:name=".widget.BambiWidget"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.local.bambi.widget.TOGGLE" />
+                <action android:name="android.intent.action.CONFIGURATION_CHANGED" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_bambi_info" />
+        </receiver>
+
+    </application>
+
+</manifest>

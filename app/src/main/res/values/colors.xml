@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ic_launcher_background">#FF4D94</color>
+    <!-- 制服三态图标的底色。深色：银镣铐/亮球/暗红项圈都靠它衬出来。
+         普通 bambi 图标仍用上面的粉色。 -->
+    <color name="ic_uniform_background">#1B1622</color>
+    <!-- 窗口底色。必须跟 BambiTheme 的 background 一致，
+         否则任何没被不透明元素盖住的地方都会露出白底（之前底部那条白带就是这么来的）。 -->
+    <color name="app_background">#FFF5F8</color>
+
+    <!-- 桌面小组件配色（浅色）。深色版在 values-night/colors.xml 里覆盖。 -->
+    <color name="widget_card">#FFFFFFFF</color>
+    <color name="widget_card_stroke">#FFF7D6E2</color>
+    <color name="widget_title">#FF2E1520</color>
+    <color name="widget_sub">#FF8A6273</color>
+    <color name="widget_accent">#FFFF4D94</color>
+    <color name="widget_track">#FFFFE0EC</color>
+    <color name="widget_btn_bg">#FFFFE0EC</color>
+    <color name="widget_btn_icon">#FF2E1520</color>
+    <color name="widget_divider">#FFF7D6E2</color>
+    <!-- 学生证 4x3 小组件（深色版在 values-night/colors.xml） -->
+    <color name="widget_campus_accent_ink">#FFD42C72</color>
+    <color name="widget_campus_done">#FF1E9E69</color>
+    <color name="widget_campus_meta">#FF967283</color>
+    <color name="widget_campus_status_idle">#FF7C4F63</color>
+    <color name="widget_campus_status_playing">#FFC92669</color>
+    <color name="widget_campus_status_done">#FF167F53</color>
+    <color name="widget_campus_dot_idle">#FFC4A8B5</color>
+    <color name="widget_campus_avatar_border">#FFF2CAD9</color>
+    <color name="widget_campus_collar_none">#FF9A7887</color>
+    <color name="widget_campus_collar_active">#FFFF4D94</color>
+    <color name="widget_campus_collar_pill_bg">#FFFFF0F6</color>
+    <color name="widget_campus_collar_pill_stroke">#FFF6CFE0</color>
+    <color name="widget_campus_ctrl_idle_fill">#FFFFF1F6</color>
+    <color name="widget_campus_ctrl_idle_stroke">#FFF7C1D7</color>
+    <color name="widget_campus_play_start">#FFFF65A3</color>
+    <color name="widget_campus_play_end">#FFEC3A84</color>
+    <color name="widget_campus_ctrl_done_fill">#FFE7F7EF</color>
+    <color name="widget_campus_ctrl_done_stroke">#FFA7E1C7</color>
+    <color name="widget_campus_ctrl_empty_fill">#FFFAF5F8</color>
+    <color name="widget_campus_ctrl_empty_stroke">#FFDCBBC9</color>
+    <color name="widget_campus_ctrl_empty_icon">#FF9C7587</color>
+    <color name="widget_campus_nfc">#6B5D3346</color>
+    <color name="widget_campus_crest_fill">#FFFFE4EF</color>
+    <color name="widget_campus_crest_stroke">#FFE13D82</color>
+    <color name="widget_campus_crest_petal">#FFE13D82</color>
+    <color name="widget_campus_crest_center">#FFFFFFFF</color>
+    <color name="widget_campus_divider">#B8F7D6E2</color>
+</resources>

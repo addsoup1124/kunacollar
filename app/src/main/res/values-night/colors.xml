@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 深色模式下的小组件配色。布局和 drawable 只引用 @color/widget_*，
+     系统切深色时由资源系统自动选这一套，不用维护两份布局。 -->
+<resources>
+    <color name="widget_card">#FF1E1526</color>
+    <color name="widget_card_stroke">#FF3A2748</color>
+    <color name="widget_title">#FFF5E6EE</color>
+    <color name="widget_sub">#FFB79BAD</color>
+    <color name="widget_accent">#FFFF6FA8</color>
+    <color name="widget_track">#FF3A2748</color>
+    <color name="widget_btn_bg">#FF3A2748</color>
+    <color name="widget_btn_icon">#FFFF9EC9</color>
+    <color name="widget_divider">#FF3A2748</color>
+    <!-- 学生证 4x3 小组件（浅色版在 values/colors.xml） -->
+    <color name="widget_campus_accent_ink">#FFFF94BF</color>
+    <color name="widget_campus_done">#FF3AD191</color>
+    <color name="widget_campus_meta">#FF9E8199</color>
+    <color name="widget_campus_status_idle">#FFCCB0C4</color>
+    <color name="widget_campus_status_playing">#FFFF9BC2</color>
+    <color name="widget_campus_status_done">#FF56E0A6</color>
+    <color name="widget_campus_dot_idle">#FF7D647C</color>
+    <color name="widget_campus_avatar_border">#FF4A325C</color>
+    <color name="widget_campus_collar_none">#FF856B85</color>
+    <color name="widget_campus_collar_active">#FFFF6FA8</color>
+    <color name="widget_campus_collar_pill_bg">#29FF6FA8</color>
+    <color name="widget_campus_collar_pill_stroke">#57FF6FA8</color>
+    <color name="widget_campus_ctrl_idle_fill">#24FF6FA8</color>
+    <color name="widget_campus_ctrl_idle_stroke">#6BFF6FA8</color>
+    <color name="widget_campus_play_start">#FFFF82B5</color>
+    <color name="widget_campus_play_end">#FFE84E8E</color>
+    <color name="widget_campus_ctrl_done_fill">#FF18352B</color>
+    <color name="widget_campus_ctrl_done_stroke">#6B3AD191</color>
+    <color name="widget_campus_ctrl_empty_fill">#0AFFFFFF</color>
+    <color name="widget_campus_ctrl_empty_stroke">#FF59416B</color>
+    <color name="widget_campus_ctrl_empty_icon">#FFA1849A</color>
+    <color name="widget_campus_nfc">#66EED8E5</color>
+    <color name="widget_campus_crest_fill">#38FF6FA8</color>
+    <color name="widget_campus_crest_stroke">#FFFF82B5</color>
+    <color name="widget_campus_crest_petal">#FFFF82B5</color>
+    <color name="widget_campus_crest_center">#FF1E1526</color>
+    <color name="widget_campus_divider">#24FF6FA8</color>
+</resources>

@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 计时器：秒表。首页的定时停止按钮用。 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+
+    <!-- 表身 -->
+    <path
+        android:pathData="M12,6.5 a7.5,7.5 0 1,0 0,15 a7.5,7.5 0 1,0 0,-15"
+        android:strokeColor="#000000"
+        android:strokeWidth="1.8"
+        android:fillColor="#00000000" />
+
+    <!-- 顶上的按钮 -->
+    <path
+        android:fillColor="#000000"
+        android:pathData="M10.4,3.2 H13.6 V5.4 H10.4 Z" />
+
+    <!-- 指针 -->
+    <path
+        android:pathData="M12,10 V14 L14.8,15.6"
+        android:strokeColor="#000000"
+        android:strokeWidth="1.8"
+        android:fillColor="#00000000"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+
+</vector>

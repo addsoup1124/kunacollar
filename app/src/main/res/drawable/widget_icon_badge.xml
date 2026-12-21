@@ -1,0 +1,10 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<!--
+  浅色模式下图标不带任何底 —— 直接把物件放在白卡片上。
+  深色模式下由 drawable-night/widget_icon_badge.xml 提供深紫圆徽章，
+  因为像素图标的银色铆钉/黑橡胶在白底上会糊。
+-->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <solid android:color="#00000000" />
+</shape>

@@ -1,0 +1,29 @@
+pluginManagement {
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+    resolutionStrategy {
+        eachPlugin {
+            // 离线缓存里没有 org.jetbrains.kotlin.android 的 plugin marker，
+            // 直接把 plugin id 映射到实际的 gradle plugin 构件。
+            if (requested.id.id == "org.jetbrains.kotlin.android") {
+                useModule("org.jetbrains.kotlin:kotlin-gradle-plugin:${requested.version}")
+            }
+        }
+    }
+}
+
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.PREFER_SETTINGS)
+    repositories {
+        google()
+        mavenCentral()
+        // 无线 ADB 库（libadb-android / spake2-android / bcprov）的本地 Maven 副本。
+        maven { url = uri("$rootDir/libs-repo") }
+    }
+}
+
+rootProject.name = "bambi-reminder"
+include(":app")

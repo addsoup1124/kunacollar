@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 学生证小组件底栏称号：LV.1..LV.6；更高等级沿用最后一项 -->
+    <string-array name="widget_role_titles">
+        <item>见习奴隶</item>
+        <item>淫娃</item>
+        <item>荡妇</item>
+        <item>母狗</item>
+        <item>便器</item>
+        <item>性奴</item>
+    </string-array>
+</resources>

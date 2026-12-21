@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  列表循环。
+  圆弧半径 7.5，线宽 1.5（上一版 1.9 太粗，在 26dp 下显得很重）。
+  箭头也相应收小，跟线宽配得上。
+
+  这个环和 ic_repeat_one 里的环必须逐字一致，切模式时外轮廓才不会动。
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+
+    <path
+        android:pathData="M16.30,5.86 A7.5,7.5 0 1 1 7.70,5.86"
+        android:strokeColor="#000000"
+        android:strokeWidth="1.5"
+        android:fillColor="#00000000"
+        android:strokeLineCap="round" />
+
+    <path
+        android:fillColor="#000000"
+        android:pathData="M9.99,4.25 L8.79,7.42 L6.61,4.30 Z" />
+
+</vector>

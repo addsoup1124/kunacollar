@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Bambi" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <!-- 窗口底色跟 BambiTheme 的 background 对齐。
+             之前这里是 @android:color/white，凡是没被不透明元素盖住的地方都会露白，
+             悬浮导航栏下面那条白带就是这么来的。 -->
+        <item name="android:windowBackground">@color/app_background</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+</resources>

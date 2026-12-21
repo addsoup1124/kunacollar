@@ -1,0 +1,1512 @@
+{
+ "id": "20day",
+ "name": "20 天计划",
+ "description": "Bambi Sleep 二十天接管计划（旧系列，官方已标 Outdated）",
+ "installed": true,
+ "totalFiles": 132,
+ "totalBytes": 2381729215,
+ "days": [
+  {
+   "dayIndex": 1,
+   "folder": "DAYS1",
+   "title": "DEEP",
+   "available": true,
+   "tracks": [
+    {
+     "order": 1,
+     "name": "Bubble Induction",
+     "display": "Bubble Induction",
+     "file": "1.mp3",
+     "blob": "664a2332eabf9652.mp3",
+     "size": 26570124,
+     "sessionNo": 1,
+     "lengthMin": 19.5
+    },
+    {
+     "order": 2,
+     "name": "Bubble Acceptance",
+     "display": "Bubble Acceptance",
+     "file": "2.mp3",
+     "blob": "a515f01692e8fda1.mp3",
+     "size": 45141666,
+     "sessionNo": 2,
+     "lengthMin": 33.2
+    },
+    {
+     "order": 3,
+     "name": "Bambi Named and Drained",
+     "display": "Bambi Named and Drained",
+     "file": "3.mp3",
+     "blob": "79802f89d8d1eacc.mp3",
+     "size": 24257793,
+     "sessionNo": 3,
+     "lengthMin": 18.0
+    },
+    {
+     "order": 4,
+     "name": "Bambi IQ Lock",
+     "display": "Bambi IQ Lock",
+     "file": "4.mp3",
+     "blob": "37f35ea74512b50b.mp3",
+     "size": 19054700,
+     "sessionNo": 4,
+     "lengthMin": 14.1
+    },
+    {
+     "order": 5,
+     "name": "Bambi Awakens",
+     "display": "Bambi Awakens",
+     "file": "10.mp3",
+     "blob": "9b3e607425fa2e0f.mp3",
+     "size": 15095016,
+     "sessionNo": 10,
+     "lengthMin": 11.1
+    }
+   ],
+   "durationMin": 96
+  },
+  {
+   "dayIndex": 2,
+   "folder": "DAYS2",
+   "title": "DEEP",
+   "available": true,
+   "tracks": [
+    {
+     "order": 1,
+     "name": "Bubble Induction",
+     "display": "Bubble Induction",
+     "file": "1.mp3",
+     "blob": "664a2332eabf9652.mp3",
+     "size": 26570124,
+     "sessionNo": 1,
+     "lengthMin": 19.5
+    },
+    {
+     "order": 2,
+     "name": "Bubble Acceptance",
+     "display": "Bubble Acceptance",
+     "file": "2.mp3",
+     "blob": "a515f01692e8fda1.mp3",
+     "size": 45141666,
+     "sessionNo": 2,
+     "lengthMin": 33.2
+    },
+    {
+     "order": 3,
+     "name": "Bambi Named and Drained",
+     "display": "Bambi Named and Drained",
+     "file": "3.mp3",
+     "blob": "79802f89d8d1eacc.mp3",
+     "size": 24257793,
+     "sessionNo": 3,
+     "lengthMin": 18.0
+    },
+    {
+     "order": 4,
+     "name": "Bambi Body Lock",
+     "display": "Bambi Body Lock",
+     "file": "5.mp3",
+     "blob": "42389228c9b61074.mp3",
+     "size": 24645701,
+     "sessionNo": 5,
+     "lengthMin": 18.0
+    },
+    {
+     "order": 5,
+     "name": "Bambi Awakens",
+     "display": "Bambi Awakens",
+     "file": "10.mp3",
+     "blob": "9b3e607425fa2e0f.mp3",
+     "size": 15095016,
+     "sessionNo": 10,
+     "lengthMin": 11.1
+    }
+   ],
+   "durationMin": 100
+  },
+  {
+   "dayIndex": 3,
+   "folder": "DAYS3",
+   "title": "DEEP",
+   "available": true,
+   "tracks": [
+    {
+     "order": 1,
+     "name": "Bubble Induction",
+     "display": "Bubble Induction",
+     "file": "1.mp3",
+     "blob": "664a2332eabf9652.mp3",
+     "size": 26570124,
+     "sessionNo": 1,
+     "lengthMin": 19.5
+    },
+    {
+     "order": 2,
+     "name": "Bubble Acceptance",
+     "display": "Bubble Acceptance",
+     "file": "2.mp3",
+     "blob": "a515f01692e8fda1.mp3",
+     "size": 45141666,
+     "sessionNo": 2,
+     "lengthMin": 33.2
+    },
+    {
+     "order": 3,
+     "name": "Bambi Named and Drained",
+     "display": "Bambi Named and Drained",
+     "file": "3.mp3",
+     "blob": "79802f89d8d1eacc.mp3",
+     "size": 24257793,
+     "sessionNo": 3,
+     "lengthMin": 18.0
+    },
+    {
+     "order": 4,
+     "name": "Bambi Attitude Lock",
+     "display": "Bambi Attitude Lock",
+     "file": "6.mp3",
+     "blob": "3c89fa54e6b1f0d6.mp3",
+     "size": 22055149,
+     "sessionNo": 6,
+     "lengthMin": 16.2
+    },
+    {
+     "order": 5,
+     "name": "Bambi Awakens",
+     "display": "Bambi Awakens",
+     "file": "10.mp3",
+     "blob": "9b3e607425fa2e0f.mp3",
+     "size": 15095016,
+     "sessionNo": 10,
+     "lengthMin": 11.1
+    }
+   ],
+   "durationMin": 98
+  },
+  {
+   "dayIndex": 4,
+   "folder": "DAYS4",
+   "title": "DEEPER",
+   "available": true,
+   "tracks": [
+    {
+     "order": 1,
+     "name": "Rapid Induction",
+     "display": "Rapid Induction",
+     "file": "0.mp3",
+     "blob": "35703cf0c1d5c37f.mp3",
+     "size": 3879939,
+     "sessionNo": 0,
+     "lengthMin": 2.8
+    },
+    {
+     "order": 2,
+     "name": "Bubble Acceptance",
+     "display": "Bubble Acceptance",
+     "file": "2.mp3",
+     "blob": "a515f01692e8fda1.mp3",
+     "size": 45141666,
+     "sessionNo": 2,
+     "lengthMin": 33.2
+    },
+    {
+     "order": 3,
+     "name": "Bambi Named and Drained",
+     "display": "Bambi Named and Drained",
+     "file": "3.mp3",
+     "blob": "79802f89d8d1eacc.mp3",
+     "size": 24257793,
+     "sessionNo": 3,
+     "lengthMin": 18.0
+    },
+    {
+     "order": 4,
+     "name": "Bambi IQ Lock",
+     "display": "Bambi IQ Lock",
+     "file": "4.mp3",
+     "blob": "37f35ea74512b50b.mp3",
+     "size": 19054700,
+     "sessionNo": 4,
+     "lengthMin": 14.1
+    },
+    {
+     "order": 5,
+     "name": "Bambi Uniformed",
+     "display": "Bambi Uniformed",
+     "file": "7.mp3",
+     "blob": "03ce594fcea1ddba.mp3",
+     "size": 24338105,
+     "sessionNo": 7,
+     "lengthMin": 17.7
+    },
+    {
+     "order": 6,
+     "name": "Bambi Awakens",
+     "display": "Bambi Awakens",
+     "file": "10.mp3",
+     "blob": "9b3e607425fa2e0f.mp3",
+     "size": 15095016,
+     "sessionNo": 10,
+     "lengthMin": 11.1
+    }
+   ],
+   "durationMin": 97
+  },
+  {
+   "dayIndex": 5,
+   "folder": "DAYS5",
+   "title": "DEEPER",
+   "available": true,
+   "tracks": [
+    {
+     "order": 1,
+     "name": "Rapid Induction",
+     "display": "Rapid Induction",
+     "file": "0.mp3",
+     "blob": "35703cf0c1d5c37f.mp3",
+     "size": 3879939,
+     "sessionNo": 0,
+     "lengthMin": 2.8
+    },
+    {
+     "order": 2,
+     "name": "Bubble Acceptance",
+     "display": "Bubble Acceptance",
+     "file": "2.mp3",
+     "blob": "a515f01692e8fda1.mp3",
+     "size": 45141666,
+     "sessionNo": 2,
+     "lengthMin": 33.2
+    },
+    {
+     "order": 3,
+     "name": "Bambi Named and Drained",
+     "display": "Bambi Named and Drained",
+     "file": "3.mp3",
+     "blob": "79802f89d8d1eacc.mp3",
+     "size": 24257793,
+     "sessionNo": 3,
+     "lengthMin": 18.0
+    },
+    {
+     "order": 4,
+     "name": "Bambi Body Lock",
+     "display": "Bambi Body Lock",
+     "file": "5.mp3",
+     "blob": "42389228c9b61074.mp3",
+     "size": 24645701,
+     "sessionNo": 5,
+     "lengthMin": 18.0
+    },
+    {
+     "order": 5,
+     "name": "Bambi Takeover",
+     "display": "Bambi Takeover",
+     "file": "8.mp3",
+     "blob": "08b8f342338df4bf.mp3",
+     "size": 17402897,
+     "sessionNo": 8,
+     "lengthMin": 12.7
+    },
+    {
+     "order": 6,
+     "name": "Bambi Awakens",
+     "display": "Bambi Awakens",
+     "file": "10.mp3",
+     "blob": "9b3e607425fa2e0f.mp3",
+     "size": 15095016,
+     "sessionNo": 10,
+     "lengthMin": 11.1
+    }
+   ],
+   "durationMin": 96
+  },
+  {
+   "dayIndex": 6,
+   "folder": "DAYS6",
+   "title": "DEEPER",
+   "available": true,
+   "tracks": [
+    {
+     "order": 1,
+     "name": "Rapid Induction",
+     "display": "Rapid Induction",
+     "file": "0.mp3",
+     "blob": "35703cf0c1d5c37f.mp3",
+     "size": 3879939,
+     "sessionNo": 0,
+     "lengthMin": 2.8
+    },
+    {
+     "order": 2,
+     "name": "Bubble Acceptance",
+     "display": "Bubble Acceptance",
+     "file": "2.mp3",
+     "blob": "a515f01692e8fda1.mp3",
+     "size": 45141666,
+     "sessionNo": 2,
+     "lengthMin": 33.2
+    },
+    {
+     "order": 3,
+     "name": "Bambi Named and Drained",
+     "display": "Bambi Named and Drained",
+     "file": "3.mp3",
+     "blob": "79802f89d8d1eacc.mp3",
+     "size": 24257793,
+     "sessionNo": 3,
+     "lengthMin": 18.0
+    },
+    {
+     "order": 4,
+     "name": "Bambi Attitude Lock",
+     "display": "Bambi Attitude Lock",
+     "file": "6.mp3",
+     "blob": "3c89fa54e6b1f0d6.mp3",
+     "size": 22055149,
+     "sessionNo": 6,
+     "lengthMin": 16.2
+    },
+    {
+     "order": 5,
+     "name": "Bambi Cockslut",
+     "display": "Bambi Cockslut",
+     "file": "9.mp3",
+     "blob": "a7ba615816e9b2da.mp3",
+     "size": 28552502,
+     "sessionNo": 9,
+     "lengthMin": 20.3
+    },
+    {
+     "order": 6,
+     "name": "Bambi Awakens",
+     "display": "Bambi Awakens",
+     "file": "10.mp3",
+     "blob": "9b3e607425fa2e0f.mp3",
+     "size": 15095016,
+     "sessionNo": 10,
+     "lengthMin": 11.1
+    }
+   ],
+   "durationMin": 102
+  },
+  {
+   "dayIndex": 7,
+   "folder": "DAYS7",
+   "title": "DEEPEST",
+   "available": true,
+   "tracks": [
+    {
+     "order": 1,
+     "name": "Rapid Induction",
+     "display": "Rapid Induction",
+     "file": "0.mp3",
+     "blob": "35703cf0c1d5c37f.mp3",
+     "size": 3879939,
+     "sessionNo": 0,
+     "lengthMin": 2.8
+    },
+    {
+     "order": 2,
+     "name": "Bambi Named and Drained",
+     "display": "Bambi Named and Drained",
+     "file": "3.mp3",
+     "blob": "79802f89d8d1eacc.mp3",
+     "size": 24257793,
+     "sessionNo": 3,
+     "lengthMin": 18.0
+    },
+    {
+     "order": 3,
+     "name": "Bambi IQ Lock",
+     "display": "Bambi IQ Lock",
+     "file": "4.mp3",
+     "blob": "37f35ea74512b50b.mp3",
+     "size": 19054700,
+     "sessionNo": 4,
+     "lengthMin": 14.1
+    },
+    {
+     "order": 4,
+     "name": "Bambi Body Lock",
+     "display": "Bambi Body Lock",
+     "file": "5.mp3",
+     "blob": "42389228c9b61074.mp3",
+     "size": 24645701,
+     "sessionNo": 5,
+     "lengthMin": 18.0
+    },
+    {
+     "order": 5,
+     "name": "Bambi Attitude Lock",
+     "display": "Bambi Attitude Lock",
+     "file": "6.mp3",
+     "blob": "3c89fa54e6b1f0d6.mp3",
+     "size": 22055149,
+     "sessionNo": 6,
+     "lengthMin": 16.2
+    },
+    {
+     "order": 6,
+     "name": "Bambi Cockslut",
+     "display": "Bambi Cockslut",
+     "file": "9.mp3",
+     "blob": "a7ba615816e9b2da.mp3",
+     "size": 28552502,
+     "sessionNo": 9,
+     "lengthMin": 20.3
+    },
+    {
+     "order": 7,
+     "name": "Bambi Awakens",
+     "display": "Bambi Awakens",
+     "file": "10.mp3",
+     "blob": "9b3e607425fa2e0f.mp3",
+     "size": 15095016,
+     "sessionNo": 10,
+     "lengthMin": 11.1
+    }
+   ],
+   "durationMin": 101
+  },
+  {
+   "dayIndex": 8,
+   "folder": "DAYS8",
+   "title": "DEEPEST",
+   "available": true,
+   "tracks": [
+    {
+     "order": 1,
+     "name": "Rapid Induction",
+     "display": "Rapid Induction",
+     "file": "0.mp3",
+     "blob": "35703cf0c1d5c37f.mp3",
+     "size": 3879939,
+     "sessionNo": 0,
+     "lengthMin": 2.8
+    },
+    {
+     "order": 2,
+     "name": "Bambi Named and Drained",
+     "display": "Bambi Named and Drained",
+     "file": "3.mp3",
+     "blob": "79802f89d8d1eacc.mp3",
+     "size": 24257793,
+     "sessionNo": 3,
+     "lengthMin": 18.0
+    },
+    {
+     "order": 3,
+     "name": "Bambi Attitude Lock",
+     "display": "Bambi Attitude Lock",
+     "file": "6.mp3",
+     "blob": "3c89fa54e6b1f0d6.mp3",
+     "size": 22055149,
+     "sessionNo": 6,
+     "lengthMin": 16.2
+    },
+    {
+     "order": 4,
+     "name": "Bambi Uniformed",
+     "display": "Bambi Uniformed",
+     "file": "7.mp3",
+     "blob": "03ce594fcea1ddba.mp3",
+     "size": 24338105,
+     "sessionNo": 7,
+     "lengthMin": 17.7
+    },
+    {
+     "order": 5,
+     "name": "Bambi Takeover",
+     "display": "Bambi Takeover",
+     "file": "8.mp3",
+     "blob": "08b8f342338df4bf.mp3",
+     "size": 17402897,
+     "sessionNo": 8,
+     "lengthMin": 12.7
+    },
+    {
+     "order": 6,
+     "name": "Bambi Cockslut",
+     "display": "Bambi Cockslut",
+     "file": "9.mp3",
+     "blob": "a7ba615816e9b2da.mp3",
+     "size": 28552502,
+     "sessionNo": 9,
+     "lengthMin": 20.3
+    },
+    {
+     "order": 7,
+     "name": "Bambi Awakens",
+     "display": "Bambi Awakens",
+     "file": "10.mp3",
+     "blob": "9b3e607425fa2e0f.mp3",
+     "size": 15095016,
+     "sessionNo": 10,
+     "lengthMin": 11.1
+    }
+   ],
+   "durationMin": 99
+  },
+  {
+   "dayIndex": 9,
+   "folder": "DAYS9",
+   "title": "GIGGLY",
+   "available": true,
+   "tracks": [
+    {
+     "order": 1,
+     "name": "Control Loop: Barbie",
+     "display": "Control Loop: Barbie",
+     "file": "1-2.12 Control Loop：Barbie.mp3",
+     "blob": "c2978791004ff32e.mp3",
+     "size": 8533959,
+     "sessionNo": 0,
+     "lengthMin": 8.9
+    },
+    {
+     "order": 2,
+     "name": "Blank Mindless Doll",
+     "display": "Blank Mindless Doll",
+     "file": "2-2.0-1Blank Mindless Doll.mp3",
+     "blob": "05a73a71ef8e596c.mp3",
+     "size": 24266120,
+     "sessionNo": 1,
+     "lengthMin": 17.7
+    },
+    {
+     "order": 3,
+     "name": "Cock Dumb Hole",
+     "display": "Cock Dumb Hole",
+     "file": "3-2.0-2Cock Dumb Hole.mp3",
+     "blob": "b619b56ef7c0e9a0.mp3",
+     "size": 12257704,
+     "sessionNo": 2,
+     "lengthMin": 9.1
+    },
+    {
+     "order": 4,
+     "name": "Bimbo GiggleTime",
+     "display": "Bimbo GiggleTime",
+     "file": "4-2.2-1Bimbo Giggletime.mp3",
+     "blob": "a98cafaa1f54041b.mp3",
+     "size": 22317999,
+     "sessionNo": 1,
+     "lengthMin": 17.0
+    },
+    {
+     "order": 5,
+     "name": "Bimbo Drift",
+     "display": "Bimbo Drift",
+     "file": "5-2.0-5Bimbo Drift.mp3",
+     "blob": "0e3fa89867e0399e.mp3",
+     "size": 4903302,
+     "sessionNo": 5,
+     "lengthMin": 3.6
+    }
+   ],
+   "durationMin": 56
+  },
+  {
+   "dayIndex": 10,
+   "folder": "DAYS10",
+   "title": "GIGGLY",
+   "available": true,
+   "tracks": [
+    {
+     "order": 1,
+     "name": "Control Loop: Bimbo",
+     "display": "Control Loop: Bimbo",
+     "file": "1-2.12 Control Loop：Bimbo.mp3",
+     "blob": "52dfefa9a4b5cb41.mp3",
+     "size": 5385473,
+     "sessionNo": 0,
+     "lengthMin": 5.6
+    },
+    {
+     "order": 2,
+     "name": "Blank Mindless Doll",
+     "display": "Blank Mindless Doll",
+     "file": "2-2.0-1Blank Mindless Doll.mp3",
+     "blob": "05a73a71ef8e596c.mp3",
+     "size": 24266120,
+     "sessionNo": 1,
+     "lengthMin": 17.7
+    },
+    {
+     "order": 3,
+     "name": "Uniform Slut Puppet",
+     "display": "Uniform Slut Puppet",
+     "file": "3-2.0-3Uniform Slut Puppet.mp3",
+     "blob": "56ed77a4db167096.mp3",
+     "size": 13152462,
+     "sessionNo": 3,
+     "lengthMin": 9.7
+    },
+    {
+     "order": 4,
+     "name": "Mindlocked Cock Zombie",
+     "display": "Mindlocked Cock Zombie",
+     "file": "4-2.2-2Mindlocked Cock Zombie.mp3",
+     "blob": "b897f5fe58e0a1a4.mp3",
+     "size": 27144185,
+     "sessionNo": 2,
+     "lengthMin": 19.7
+    },
+    {
+     "order": 5,
+     "name": "Bimbo Drift",
+     "display": "Bimbo Drift",
+     "file": "5-2.0-5Bimbo Drift.mp3",
+     "blob": "0e3fa89867e0399e.mp3",
+     "size": 4903302,
+     "sessionNo": 5,
+     "lengthMin": 3.6
+    }
+   ],
+   "durationMin": 56
+  },
+  {
+   "dayIndex": 11,
+   "folder": "DAYS11",
+   "title": "PLASTIC",
+   "available": true,
+   "tracks": [
+    {
+     "order": 1,
+     "name": "Blank Mindless Doll",
+     "display": "Blank Mindless Doll",
+     "file": "1-2.0-1Blank Mindless Doll.mp3",
+     "blob": "05a73a71ef8e596c.mp3",
+     "size": 24266120,
+     "sessionNo": 1,
+     "lengthMin": 17.7
+    },
+    {
+     "order": 2,
+     "name": "Fake Plastic Fuckpuppet",
+     "display": "Fake Plastic Fuckpuppet",
+     "file": "2-2.3-1Fake Plastic Fuckpuppet.mp3",
+     "blob": "175723479892d7a6.mp3",
+     "size": 23933730,
+     "sessionNo": 1,
+     "lengthMin": 17.7
+    },
+    {
+     "order": 3,
+     "name": "Vain Horny Happy",
+     "display": "Vain Horny Happy",
+     "file": "3-2.0-4Vain Horny Happy.mp3",
+     "blob": "dd61743db0bd4d97.mp3",
+     "size": 14940330,
+     "sessionNo": 4,
+     "lengthMin": 11.0
+    },
+    {
+     "order": 4,
+     "name": "Bimbo Drift",
+     "display": "Bimbo Drift",
+     "file": "4-2.0-5Bimbo Drift.mp3",
+     "blob": "0e3fa89867e0399e.mp3",
+     "size": 4903302,
+     "sessionNo": 5,
+     "lengthMin": 3.6
+    }
+   ],
+   "durationMin": 50
+  },
+  {
+   "dayIndex": 12,
+   "folder": "DAYS12",
+   "title": "PLASTIC",
+   "available": true,
+   "tracks": [
+    {
+     "order": 1,
+     "name": "Blank Mindless Doll",
+     "display": "Blank Mindless Doll",
+     "file": "1-2.0-1Blank Mindless Doll.mp3",
+     "blob": "05a73a71ef8e596c.mp3",
+     "size": 24266120,
+     "sessionNo": 1,
+     "lengthMin": 17.7
+    },
+    {
+     "order": 2,
+     "name": "Cock Dumb Hole",
+     "display": "Cock Dumb Hole",
+     "file": "2-2.0-2Cock Dumb Hole.mp3",
+     "blob": "b619b56ef7c0e9a0.mp3",
+     "size": 12257704,
+     "sessionNo": 2,
+     "lengthMin": 9.1
+    },
+    {
+     "order": 3,
+     "name": "Designer Pleasure Puppet",
+     "display": "Designer Pleasure Puppet",
+     "file": "3-2.3-2Designer Pleasure Puppet.mp3",
+     "blob": "8b6d987871a37a2a.mp3",
+     "size": 24760918,
+     "sessionNo": 2,
+     "lengthMin": 18.4
+    },
+    {
+     "order": 4,
+     "name": "Bambi Awakens",
+     "display": "Bambi Awakens",
+     "file": "10.mp3",
+     "blob": "9b3e607425fa2e0f.mp3",
+     "size": 15095016,
+     "sessionNo": 10,
+     "lengthMin": 11.1
+    }
+   ],
+   "durationMin": 56
+  },
+  {
+   "dayIndex": 13,
+   "folder": "DAYS13",
+   "title": "PLASTIC",
+   "available": true,
+   "tracks": [
+    {
+     "order": 1,
+     "name": "Bimbo Drone",
+     "display": "Bimbo Drone",
+     "file": "0 嗡嗡声.mp3",
+     "blob": "4ebec900d6d8f550.mp3",
+     "size": 2783383,
+     "sessionNo": 0,
+     "lengthMin": 2.0
+    },
+    {
+     "order": 2,
+     "name": "Bimbo Fuckpuppet Oblivion",
+     "display": "Bimbo Fuckpuppet Oblivion",
+     "file": "1-2.3-3Bimbo Fuckpuppet Oblivion.mp3",
+     "blob": "82275b7213df5656.mp3",
+     "size": 53508204,
+     "sessionNo": 3,
+     "lengthMin": 38.4
+    },
+    {
+     "order": 3,
+     "name": "Uniform Slut Puppet",
+     "display": "Uniform Slut Puppet",
+     "file": "2-2.0-3Uniform Slut Puppet.mp3",
+     "blob": "56ed77a4db167096.mp3",
+     "size": 13152462,
+     "sessionNo": 3,
+     "lengthMin": 9.7
+    },
+    {
+     "order": 4,
+     "name": "Vain Horny Happy",
+     "display": "Vain Horny Happy",
+     "file": "3-2.0-4Vain Horny Happy.mp3",
+     "blob": "dd61743db0bd4d97.mp3",
+     "size": 14940330,
+     "sessionNo": 4,
+     "lengthMin": 11.0
+    },
+    {
+     "order": 5,
+     "name": "Bimbo Drift",
+     "display": "Bimbo Drift",
+     "file": "4-2.0-5Bimbo Drift.mp3",
+     "blob": "0e3fa89867e0399e.mp3",
+     "size": 4903302,
+     "sessionNo": 5,
+     "lengthMin": 3.6
+    }
+   ],
+   "durationMin": 65
+  },
+  {
+   "dayIndex": 14,
+   "folder": "DAYS14",
+   "title": "PLEASURE",
+   "available": true,
+   "tracks": [
+    {
+     "order": 1,
+     "name": "Bimbo Drone",
+     "display": "Bimbo Drone",
+     "file": "0 嗡嗡声.mp3",
+     "blob": "4ebec900d6d8f550.mp3",
+     "size": 2783383,
+     "sessionNo": 0,
+     "lengthMin": 2.0
+    },
+    {
+     "order": 2,
+     "name": "Bimbo Relaxation",
+     "display": "Bimbo Relaxation",
+     "file": "1 放松.mp3",
+     "blob": "783e8d7bd81e218a.mp3",
+     "size": 5765269,
+     "sessionNo": 1,
+     "lengthMin": 4.2
+    },
+    {
+     "order": 3,
+     "name": "Bimbo Tranquility",
+     "display": "Bimbo Tranquility",
+     "file": "2-4 宁静.mp3",
+     "blob": "7e486d58685f50cb.mp3",
+     "size": 7840213,
+     "sessionNo": 4,
+     "lengthMin": 5.8
+    },
+    {
+     "order": 4,
+     "name": "Cock Dumb Hole",
+     "display": "Cock Dumb Hole",
+     "file": "3-2.0-2Cock Dumb Hole.mp3",
+     "blob": "b619b56ef7c0e9a0.mp3",
+     "size": 12257704,
+     "sessionNo": 2,
+     "lengthMin": 9.1
+    },
+    {
+     "order": 5,
+     "name": "Bimbo Servitude",
+     "display": "Bimbo Servitude",
+     "file": "4-7 奴役.mp3",
+     "blob": "5fd826b72df4c9f3.mp3",
+     "size": 13991016,
+     "sessionNo": 7,
+     "lengthMin": 10.1
+    },
+    {
+     "order": 6,
+     "name": "Bimbo Slumber",
+     "display": "Bimbo Slumber",
+     "file": "5-3 深度睡眠.mp3",
+     "blob": "bd4b484ec755568e.mp3",
+     "size": 7779541,
+     "sessionNo": 3,
+     "lengthMin": 5.8
+    },
+    {
+     "order": 7,
+     "name": "Blowup Pleasure Toy",
+     "display": "Blowup Pleasure Toy",
+     "file": "6-2.1-1Blowup Pleasure Toy.mp3",
+     "blob": "dc2fbafe8deedfeb.mp3",
+     "size": 29702010,
+     "sessionNo": 1,
+     "lengthMin": 21.9
+    },
+    {
+     "order": 8,
+     "name": "Bimbo Amnesia",
+     "display": "Bimbo Amnesia",
+     "file": "7-9 失忆症.mp3",
+     "blob": "ac7e435509e0cb8d.mp3",
+     "size": 18385310,
+     "sessionNo": 9,
+     "lengthMin": 13.7
+    },
+    {
+     "order": 9,
+     "name": "Bimbo Drift",
+     "display": "Bimbo Drift",
+     "file": "8-2.0-5Bimbo Drift.mp3",
+     "blob": "0e3fa89867e0399e.mp3",
+     "size": 4903302,
+     "sessionNo": 5,
+     "lengthMin": 3.6
+    }
+   ],
+   "durationMin": 76
+  },
+  {
+   "dayIndex": 15,
+   "folder": "DAYS15",
+   "title": "PLEASURE",
+   "available": true,
+   "tracks": [
+    {
+     "order": 1,
+     "name": "Bimbo Drone",
+     "display": "Bimbo Drone",
+     "file": "0 嗡嗡声.mp3",
+     "blob": "4ebec900d6d8f550.mp3",
+     "size": 2783383,
+     "sessionNo": 0,
+     "lengthMin": 2.0
+    },
+    {
+     "order": 2,
+     "name": "Bimbo Relaxation",
+     "display": "Bimbo Relaxation",
+     "file": "1 放松.mp3",
+     "blob": "783e8d7bd81e218a.mp3",
+     "size": 5765269,
+     "sessionNo": 1,
+     "lengthMin": 4.2
+    },
+    {
+     "order": 3,
+     "name": "Bimbo Mindwipe",
+     "display": "Bimbo Mindwipe",
+     "file": "2 沉睡.mp3",
+     "blob": "f9587ce11848743b.mp3",
+     "size": 5106950,
+     "sessionNo": 2,
+     "lengthMin": 3.7
+    },
+    {
+     "order": 4,
+     "name": "Bimbo Pride",
+     "display": "Bimbo Pride",
+     "file": "3-5 服从.mp3",
+     "blob": "34d31d00cb93a8dc.mp3",
+     "size": 10848223,
+     "sessionNo": 5,
+     "lengthMin": 8.1
+    },
+    {
+     "order": 5,
+     "name": "Uniform Slut Puppet",
+     "display": "Uniform Slut Puppet",
+     "file": "4-2.0-3Uniform Slut Puppet.mp3",
+     "blob": "56ed77a4db167096.mp3",
+     "size": 13152462,
+     "sessionNo": 3,
+     "lengthMin": 9.7
+    },
+    {
+     "order": 6,
+     "name": "Bimbo Addiction",
+     "display": "Bimbo Addiction",
+     "file": "5-8 上瘾.mp3",
+     "blob": "512d82d1b62db5e0.mp3",
+     "size": 14450440,
+     "sessionNo": 8,
+     "lengthMin": 10.7
+    },
+    {
+     "order": 7,
+     "name": "Bimbo Slumber",
+     "display": "Bimbo Slumber",
+     "file": "6-3 深度睡眠.mp3",
+     "blob": "bd4b484ec755568e.mp3",
+     "size": 7779541,
+     "sessionNo": 3,
+     "lengthMin": 5.8
+    },
+    {
+     "order": 8,
+     "name": "Perfect Bimbo Maid",
+     "display": "Perfect Bimbo Maid",
+     "file": "7-2.1-2Perfect Bimbo Maid.mp3",
+     "blob": "02a52ec0edd45aac.mp3",
+     "size": 28018228,
+     "sessionNo": 2,
+     "lengthMin": 20.8
+    },
+    {
+     "order": 9,
+     "name": "Bimbo Protection",
+     "display": "Bimbo Protection",
+     "file": "8-10 保护.mp3",
+     "blob": "a7b9c7bba1a693f6.mp3",
+     "size": 12771314,
+     "sessionNo": 10,
+     "lengthMin": 9.5
+    },
+    {
+     "order": 10,
+     "name": "Bimbo Drift",
+     "display": "Bimbo Drift",
+     "file": "9-2.0-5Bimbo Drift.mp3",
+     "blob": "0e3fa89867e0399e.mp3",
+     "size": 4903302,
+     "sessionNo": 5,
+     "lengthMin": 3.6
+    }
+   ],
+   "durationMin": 78
+  },
+  {
+   "dayIndex": 16,
+   "folder": "DAYS16",
+   "title": "PLEASURE",
+   "available": true,
+   "tracks": [
+    {
+     "order": 1,
+     "name": "Bimbo Drone",
+     "display": "Bimbo Drone",
+     "file": "0 嗡嗡声.mp3",
+     "blob": "4ebec900d6d8f550.mp3",
+     "size": 2783383,
+     "sessionNo": 0,
+     "lengthMin": 2.0
+    },
+    {
+     "order": 2,
+     "name": "Bimbo Relaxation",
+     "display": "Bimbo Relaxation",
+     "file": "1 放松.mp3",
+     "blob": "783e8d7bd81e218a.mp3",
+     "size": 5765269,
+     "sessionNo": 1,
+     "lengthMin": 4.2
+    },
+    {
+     "order": 3,
+     "name": "Bimbo Mindwipe",
+     "display": "Bimbo Mindwipe",
+     "file": "2 沉睡.mp3",
+     "blob": "f9587ce11848743b.mp3",
+     "size": 5106950,
+     "sessionNo": 2,
+     "lengthMin": 3.7
+    },
+    {
+     "order": 4,
+     "name": "Bimbo Pleasure",
+     "display": "Bimbo Pleasure",
+     "file": "3-6 的快乐.mp3",
+     "blob": "c1856ac0213d221c.mp3",
+     "size": 11613571,
+     "sessionNo": 6,
+     "lengthMin": 8.4
+    },
+    {
+     "order": 5,
+     "name": "Vain Horny Happy",
+     "display": "Vain Horny Happy",
+     "file": "4-2.0-4Vain Horny Happy.mp3",
+     "blob": "dd61743db0bd4d97.mp3",
+     "size": 14940330,
+     "sessionNo": 4,
+     "lengthMin": 11.0
+    },
+    {
+     "order": 6,
+     "name": "Bimbo Servitude",
+     "display": "Bimbo Servitude",
+     "file": "5-7 奴役.mp3",
+     "blob": "5fd826b72df4c9f3.mp3",
+     "size": 13991016,
+     "sessionNo": 7,
+     "lengthMin": 10.1
+    },
+    {
+     "order": 7,
+     "name": "Bimbo Slumber",
+     "display": "Bimbo Slumber",
+     "file": "6-3 深度睡眠.mp3",
+     "blob": "bd4b484ec755568e.mp3",
+     "size": 7779541,
+     "sessionNo": 3,
+     "lengthMin": 5.8
+    },
+    {
+     "order": 8,
+     "name": "Restrained and Milked",
+     "display": "Restrained and Milked",
+     "file": "7-2.1-3Restrained and Milked.mp3",
+     "blob": "7a79bacd7d1df30a.mp3",
+     "size": 30164942,
+     "sessionNo": 3,
+     "lengthMin": 21.8
+    },
+    {
+     "order": 9,
+     "name": "Bimbo Amnesia",
+     "display": "Bimbo Amnesia",
+     "file": "8-9 失忆症.mp3",
+     "blob": "ac7e435509e0cb8d.mp3",
+     "size": 18385310,
+     "sessionNo": 9,
+     "lengthMin": 13.7
+    },
+    {
+     "order": 10,
+     "name": "Bimbo Drift",
+     "display": "Bimbo Drift",
+     "file": "9-2.0-5Bimbo Drift.mp3",
+     "blob": "0e3fa89867e0399e.mp3",
+     "size": 4903302,
+     "sessionNo": 5,
+     "lengthMin": 3.6
+    }
+   ],
+   "durationMin": 84
+  },
+  {
+   "dayIndex": 17,
+   "folder": "DAYS17",
+   "title": "FUCKPUPpet",
+   "available": true,
+   "tracks": [
+    {
+     "order": 1,
+     "name": "Bimbo Drone",
+     "display": "Bimbo Drone",
+     "file": "0 嗡嗡声.mp3",
+     "blob": "4ebec900d6d8f550.mp3",
+     "size": 2783383,
+     "sessionNo": 0,
+     "lengthMin": 2.0
+    },
+    {
+     "order": 2,
+     "name": "Bimbo Slumber",
+     "display": "Bimbo Slumber",
+     "file": "1-3 深度睡眠.mp3",
+     "blob": "bd4b484ec755568e.mp3",
+     "size": 7779541,
+     "sessionNo": 3,
+     "lengthMin": 5.8
+    },
+    {
+     "order": 3,
+     "name": "Bimbo Tranquility",
+     "display": "Bimbo Tranquility",
+     "file": "2-4 宁静.mp3",
+     "blob": "7e486d58685f50cb.mp3",
+     "size": 7840213,
+     "sessionNo": 4,
+     "lengthMin": 5.8
+    },
+    {
+     "order": 4,
+     "name": "Fake Plastic Fuckpuppet",
+     "display": "Fake Plastic Fuckpuppet",
+     "file": "3-2.3-1Fake Plastic Fuckpuppet.mp3",
+     "blob": "175723479892d7a6.mp3",
+     "size": 23933730,
+     "sessionNo": 1,
+     "lengthMin": 17.7
+    },
+    {
+     "order": 5,
+     "name": "Bimbo Addiction",
+     "display": "Bimbo Addiction",
+     "file": "4-8 上瘾.mp3",
+     "blob": "512d82d1b62db5e0.mp3",
+     "size": 14450440,
+     "sessionNo": 8,
+     "lengthMin": 10.7
+    },
+    {
+     "order": 6,
+     "name": "Bimbo Pride",
+     "display": "Bimbo Pride",
+     "file": "5 服从.mp3",
+     "blob": "34d31d00cb93a8dc.mp3",
+     "size": 10848223,
+     "sessionNo": 5,
+     "lengthMin": 8.1
+    },
+    {
+     "order": 7,
+     "name": "Bimbo GiggleTime",
+     "display": "Bimbo GiggleTime",
+     "file": "6-2.2-1Bimbo Giggletime.mp3",
+     "blob": "a98cafaa1f54041b.mp3",
+     "size": 22317999,
+     "sessionNo": 1,
+     "lengthMin": 17.0
+    },
+    {
+     "order": 8,
+     "name": "Bimbo Amnesia",
+     "display": "Bimbo Amnesia",
+     "file": "9 失忆症.mp3",
+     "blob": "ac7e435509e0cb8d.mp3",
+     "size": 18385310,
+     "sessionNo": 9,
+     "lengthMin": 13.7
+    },
+    {
+     "order": 9,
+     "name": "Bambi Awakens",
+     "display": "Bambi Awakens",
+     "file": "10.mp3",
+     "blob": "9b3e607425fa2e0f.mp3",
+     "size": 15095016,
+     "sessionNo": 10,
+     "lengthMin": 11.1
+    }
+   ],
+   "durationMin": 92
+  },
+  {
+   "dayIndex": 18,
+   "folder": "DAYS18",
+   "title": "FUCKPUPpet",
+   "available": true,
+   "tracks": [
+    {
+     "order": 1,
+     "name": "Bimbo Drone",
+     "display": "Bimbo Drone",
+     "file": "0 嗡嗡声.mp3",
+     "blob": "4ebec900d6d8f550.mp3",
+     "size": 2783383,
+     "sessionNo": 0,
+     "lengthMin": 2.0
+    },
+    {
+     "order": 2,
+     "name": "Bimbo Slumber",
+     "display": "Bimbo Slumber",
+     "file": "1-3 深度睡眠.mp3",
+     "blob": "bd4b484ec755568e.mp3",
+     "size": 7779541,
+     "sessionNo": 3,
+     "lengthMin": 5.8
+    },
+    {
+     "order": 3,
+     "name": "Bimbo Tranquility",
+     "display": "Bimbo Tranquility",
+     "file": "2.0-5Bimbo Drift.mp3",
+     "blob": "0e3fa89867e0399e.mp3",
+     "size": 4903302,
+     "sessionNo": 4,
+     "lengthMin": 3.6
+    },
+    {
+     "order": 4,
+     "name": "Designer Pleasure Puppet",
+     "display": "Designer Pleasure Puppet",
+     "file": "3-2.3-2Designer Pleasure Puppet.mp3",
+     "blob": "8b6d987871a37a2a.mp3",
+     "size": 24760918,
+     "sessionNo": 2,
+     "lengthMin": 18.4
+    },
+    {
+     "order": 5,
+     "name": "Bimbo Servitude",
+     "display": "Bimbo Servitude",
+     "file": "4-7 奴役.mp3",
+     "blob": "5fd826b72df4c9f3.mp3",
+     "size": 13991016,
+     "sessionNo": 7,
+     "lengthMin": 10.1
+    },
+    {
+     "order": 6,
+     "name": "Bimbo Pleasure",
+     "display": "Bimbo Pleasure",
+     "file": "5-6 的快乐.mp3",
+     "blob": "c1856ac0213d221c.mp3",
+     "size": 11613571,
+     "sessionNo": 6,
+     "lengthMin": 8.4
+    },
+    {
+     "order": 7,
+     "name": "Mindlocked Cock Zombie",
+     "display": "Mindlocked Cock Zombie",
+     "file": "6-2.2-2Mindlocked Cock Zombie.mp3",
+     "blob": "b897f5fe58e0a1a4.mp3",
+     "size": 27144185,
+     "sessionNo": 2,
+     "lengthMin": 19.7
+    },
+    {
+     "order": 8,
+     "name": "Bimbo Protection",
+     "display": "Bimbo Protection",
+     "file": "7-10 保护.mp3",
+     "blob": "a7b9c7bba1a693f6.mp3",
+     "size": 12771314,
+     "sessionNo": 10,
+     "lengthMin": 9.5
+    },
+    {
+     "order": 9,
+     "name": "Bimbo Drift",
+     "display": "Bimbo Drift",
+     "file": "8-2-4 宁静.mp3",
+     "blob": "7e486d58685f50cb.mp3",
+     "size": 7840213,
+     "sessionNo": 5,
+     "lengthMin": 5.8
+    }
+   ],
+   "durationMin": 83
+  },
+  {
+   "dayIndex": 19,
+   "folder": "DAYS19",
+   "title": "FUCKPUPpet",
+   "available": true,
+   "tracks": [
+    {
+     "order": 1,
+     "name": "Blank Mindless Doll",
+     "display": "Blank Mindless Doll",
+     "file": "1-2.0-1Blank Mindless Doll.mp3",
+     "blob": "05a73a71ef8e596c.mp3",
+     "size": 24266120,
+     "sessionNo": 1,
+     "lengthMin": 17.7
+    },
+    {
+     "order": 2,
+     "name": "Vain Horny Happy",
+     "display": "Vain Horny Happy",
+     "file": "2-2.0-4Vain Horny Happy.mp3",
+     "blob": "dd61743db0bd4d97.mp3",
+     "size": 14940330,
+     "sessionNo": 4,
+     "lengthMin": 11.0
+    },
+    {
+     "order": 3,
+     "name": "Bimbo Fuckpuppet Oblivion",
+     "display": "Bimbo Fuckpuppet Oblivion",
+     "file": "3-2.3-3Bimbo Fuckpuppet Oblivion.mp3",
+     "blob": "82275b7213df5656.mp3",
+     "size": 53508204,
+     "sessionNo": 3,
+     "lengthMin": 38.4
+    },
+    {
+     "order": 4,
+     "name": "Bimbo Mindwipe",
+     "display": "Bimbo Mindwipe",
+     "file": "4-2 沉睡.mp3",
+     "blob": "f9587ce11848743b.mp3",
+     "size": 5106950,
+     "sessionNo": 2,
+     "lengthMin": 3.7
+    },
+    {
+     "order": 5,
+     "name": "Cock Dumb Hole",
+     "display": "Cock Dumb Hole",
+     "file": "5-2.0-2Cock Dumb Hole.mp3",
+     "blob": "b619b56ef7c0e9a0.mp3",
+     "size": 12257704,
+     "sessionNo": 2,
+     "lengthMin": 9.1
+    },
+    {
+     "order": 6,
+     "name": "Bimbo GiggleTime",
+     "display": "Bimbo GiggleTime",
+     "file": "6-2.2-1Bimbo Giggletime.mp3",
+     "blob": "a98cafaa1f54041b.mp3",
+     "size": 22317999,
+     "sessionNo": 1,
+     "lengthMin": 17.0
+    },
+    {
+     "order": 7,
+     "name": "Bimbo Amnesia",
+     "display": "Bimbo Amnesia",
+     "file": "7-9 失忆症.mp3",
+     "blob": "ac7e435509e0cb8d.mp3",
+     "size": 18385310,
+     "sessionNo": 9,
+     "lengthMin": 13.7
+    },
+    {
+     "order": 8,
+     "name": "Bimbo Protection",
+     "display": "Bimbo Protection",
+     "file": "8-10 保护.mp3",
+     "blob": "a7b9c7bba1a693f6.mp3",
+     "size": 12771314,
+     "sessionNo": 10,
+     "lengthMin": 9.5
+    },
+    {
+     "order": 9,
+     "name": "Bimbo Drift",
+     "display": "Bimbo Drift",
+     "file": "9-2.0-5Bimbo Drift.mp3",
+     "blob": "0e3fa89867e0399e.mp3",
+     "size": 4903302,
+     "sessionNo": 5,
+     "lengthMin": 3.6
+    }
+   ],
+   "durationMin": 124
+  },
+  {
+   "dayIndex": 20,
+   "folder": "DAYS20",
+   "title": "BIMBO",
+   "available": true,
+   "tracks": [
+    {
+     "order": 1,
+     "name": "Sleepygirl Salon",
+     "display": "Sleepygirl Salon",
+     "file": "01 Sleepygirl Salon.mp3",
+     "blob": "e171aadc410f508d.mp3",
+     "size": 20435502,
+     "sessionNo": 1,
+     "lengthMin": 11.7
+    },
+    {
+     "order": 2,
+     "name": "Mentally Platinum Blonde",
+     "display": "Mentally Platinum Blonde",
+     "file": "02 Mentally Platinum Blonde.mp3",
+     "blob": "f38ac064d79f7815.mp3",
+     "size": 28020762,
+     "sessionNo": 2,
+     "lengthMin": 15.7
+    },
+    {
+     "order": 3,
+     "name": "Automatic Airhead",
+     "display": "Automatic Airhead",
+     "file": "03 Automatic Airhead.mp3",
+     "blob": "4a97e89fed758804.mp3",
+     "size": 28128109,
+     "sessionNo": 3,
+     "lengthMin": 15.9
+    },
+    {
+     "order": 4,
+     "name": "Superficial Basic Bitch",
+     "display": "Superficial Basic Bitch",
+     "file": "04 Superficial Basic Bitch.mp3",
+     "blob": "6a880101cf6f9409.mp3",
+     "size": 57911699,
+     "sessionNo": 4,
+     "lengthMin": 32.0
+    },
+    {
+     "order": 5,
+     "name": "Life Control Total Doll",
+     "display": "Life Control Total Doll",
+     "file": "05 Life Control Total Doll.mp3",
+     "blob": "cbae0b36d2a6713f.mp3",
+     "size": 53727613,
+     "sessionNo": 5,
+     "lengthMin": 30.2
+    },
+    {
+     "order": 6,
+     "name": "Makeover Awakener",
+     "display": "Makeover Awakener",
+     "file": "07 Makeover Awakener.mp3",
+     "blob": "2872fb2dcecdef55.mp3",
+     "size": 9521134,
+     "sessionNo": 6,
+     "lengthMin": 5.5
+    }
+   ],
+   "durationMin": 111
+  }
+ ],
+ "uniqueBlobs": 43,
+ "uniqueBytes": 883063207
+}
