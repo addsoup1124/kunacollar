@@ -1,25 +1,37 @@
 # Bambi Reminder
 
-一个面向 Android 的本地音频播放器 / 日程提醒 / 打卡与自我约束工具。项目用 Kotlin + Jetpack Compose 实现，数据保存在本地（SharedPreferences + JSON），不依赖后端服务。
+Android 本地音频播放器 / 日程提醒 / 打卡与自我约束工具。Kotlin + Jetpack Compose，数据保存在本机（SharedPreferences + JSON），没有后端服务。
 
-> **18+ 提示**：本项目的界面文案与使用场景围绕成人向催眠音频（Bambi Sleep 系列）设计，仓库中含有成人向文字。未成年人请勿使用。本项目与 Bambi Sleep 的原作者、版权方或任何官方站点没有关联。
+当前公开源码：**7.2.4（versionCode 9081）**。
+
+> **18+**：界面文案与使用场景围绕成人向催眠音频（Bambi Sleep 系列）设计，仓库中含有成人向文字。本项目与 Bambi Sleep 的原作者、版权方或官方站点没有关联。
 >
-> 仓库**不分发任何音频、壁纸或触发提示音素材**。使用本项目时，你需要自行准备拥有合法使用权的资源包（音频包 / 壁纸包）。
+> 本仓库只提供应用源码与构建所需的小体积文件：不包含任何音频、壁纸、触发提示音，也不包含签名密钥或测试入口。播放和手机制服所需的资源包需要使用者自行准备并拥有合法使用权。
 >
-> 本软件会使用无障碍服务、设备所有者 / Profile Owner（设备管理 API）来实现"项圈（防卸载）"、限制应用、手机制服等系统级功能。这些功能有真实副作用（例如标准模式会触发系统的私密空间 / 应用分身限制，项圈开启后应用不能直接卸载）。请先阅读代码和界面说明，确认理解后再启用。
+> 本软件会使用无障碍服务、设备所有者 / Profile Owner（设备管理 API）实现「项圈（防卸载）」、限制应用、手机制服等系统级功能。这些功能有真实副作用（例如标准模式会触发系统的私密空间 / 应用分身限制；项圈开启后应用不能直接卸载）。请先理解界面说明和源码行为，再决定是否启用。
 
 ## 功能
 
-- 本地音频播放、进度保存、轮次与打卡；支持导入自己的音频包与壁纸包（zip / `pack.json` 清单）
-- 20 天 / 9 天日程模板；可用资源包替换
-- 提醒与通知、桌面小组件、锁屏/桌面壁纸（手机制服）、系统铃声切换
-- 三档接管模式（沉浸 / 约束 / 支配，均为本地功能）：约束档播放期间锁定控制，支配档可叠加限制应用、暂静通知、手机制服等
-- 「锁打卡」拍照 + 可配置的视觉 API 判定（Key 只保存在本机）
-- 「项圈」：通过无线 ADB 配对完成设备所有者（DO）或主用户 Profile Owner（PO）激活，开启后阻止卸载；关闭有阶梯条件（累计收听时长）。**默认使用 PO（私密模式）**，对系统私密空间 / 应用分身影响最小
-- 诊断报告导出、导入失败诊断日志
-- 中文 / English / 日本語 界面（`BAMBI_EN=1` 构建英文包）
+- 本地音频播放、进度保存、轮次与打卡
+- 资源管理：导入音频包（zip + `pack.json` 清单或自动识别目录结构）与壁纸包（jpg / jpeg / png / webp）
+- 提醒与通知、桌面小组件
+- 三档接管模式（沉浸 / 约束 / 支配，均为本地实现）：约束档播放期间锁定控制，支配档可叠加限制应用、静音通知、手机制服等
+- 手机制服：桌面 / 锁屏壁纸、系统铃声（通知 / 来电 / 闹钟）切换
+- 郊狼（DG-LAB）联动（需要对应蓝牙硬件）
+- 「锁打卡」：拍照 + 可配置的视觉 API 判定，通过后才打卡；API Key 只保存在本机
+- 「项圈」：通过无线 ADB 配对激活设备所有者（标准模式 DO）或主用户 Profile Owner（私密模式 PO），开启后阻止卸载；关闭项圈有累计收听阶梯条件。**7.2.4 起默认使用 PO（私密模式）**，对系统私密空间 / 应用分身的影响最小
+- 诊断：导出 / 复制诊断报告，包含最近激活失败原文、导入失败记录、用户限制、网络 / 无线调试 / SIM 状态、权限体检和日志尾部
+- 界面语言：简体中文 / English / 日本語，可在设置里切换（论坛 / 地图 / 任务模块只有中文内容）
 
-> 部分功能（触发器音效、手机制服铃声等）依赖本仓库不包含的第三方音频片段，未提供时应用会正常运行但对应功能静默不生效；见 `app/src/main/assets/triggers/README.md`。
+> **日程不内置在 APK 里**：`app/src/plans/` 下的 JSON 只是给 `tools/make-packs.ps1` 用的打包模板，不参与 Gradle 资源挂载。新装应用没有课程，需要导入资源包（见下方「资源包」）。
+>
+> 部分功能（触发提示音、手机制服铃声等）依赖本仓库不包含的第三方音频片段；未提供时应用仍可正常构建和运行，对应功能静默不生效。需要自行准备的文件名见 [`app/src/main/assets/triggers/README.md`](app/src/main/assets/triggers/README.md)。
+
+## 环境要求
+
+- Android 8.0+（minSdk 26）；compileSdk / targetSdk 36
+- 项圈的自动激活（无线调试 + 配对码）需要 Android 11+、Wi-Fi / 以太网连接，以及无障碍服务
+- 构建：JDK 17、Android SDK platform 36、build-tools 36.1.0、Gradle 9.3.1（仓库带 wrapper）
 
 ## 仓库不包含
 
@@ -31,19 +43,15 @@
 
 ## 构建
 
-环境：
-
-- JDK 17
-- Android SDK：platform 36、build-tools 36.1.0
-- Gradle 9.3.1（如仓库带有 `gradlew` 可直接用；没有的话用同版本 Gradle）
-- 首次构建需要联网下载依赖（Gradle 插件、AndroidX / Compose、Kotlin 等）；`libs-repo/` 里有三个本地依赖（libadb、spake2、BouncyCastle）
-
 ```bash
-# 调试包（使用你自己的 ~/.android/debug.keystore）
-gradle :app:assembleDebug
+# 调试包（使用自己的 ~/.android/debug.keystore）
+./gradlew :app:assembleDebug
+
 # 无签名发布包（输出 app/build/outputs/apk/release/app-release-unsigned.apk）
-gradle :app:assembleRelease
+./gradlew :app:assembleRelease
 ```
+
+Windows 下可用 `gradlew.bat` 代替 `./gradlew`。首次构建需要联网下载 Gradle 发行版与依赖（AndroidX / Compose / Kotlin 等）；`libs-repo/` 里已放好三个本地依赖（libadb、spake2、BouncyCastle）。实际产物目录还受 `BAMBI_BUILD_DIR` 影响。
 
 要产出**已签名**的发布包，请使用自己的 keystore（仓库里没有、也不应提交任何 keystore）：
 
@@ -52,7 +60,7 @@ export BAMBI_RELEASE_STORE_FILE=/absolute/path/to/your-release.keystore
 export BAMBI_RELEASE_STORE_PASSWORD=...
 export BAMBI_RELEASE_KEY_ALIAS=...
 export BAMBI_RELEASE_KEY_PASSWORD=...
-gradle :app:assembleRelease
+./gradlew :app:assembleRelease
 ```
 
 也可以改用 Gradle 属性：`-Pbambi.release.storeFile=...`、`-Pbambi.release.storePassword=...`、`-Pbambi.release.keyAlias=...`、`-Pbambi.release.keyPassword=...`。
@@ -61,36 +69,41 @@ gradle :app:assembleRelease
 
 | 变量 | 作用 |
 |---|---|
-| `BAMBI_VERSION_CODE` / `BAMBI_VERSION_NAME` | 覆盖 versionCode / versionName |
+| `BAMBI_VERSION_CODE` / `BAMBI_VERSION_NAME` | 覆盖 versionCode / versionName（未设置时默认 159 / 5.85，见 `app/build.gradle`） |
 | `BAMBI_APP_ID` | 覆盖 applicationId（默认 `com.local.bambi`） |
-| `BAMBI_EN=1` | 英文构建（只挂英文日程与英文系统级文案） |
+| `BAMBI_EN=1` | 英文构建：默认界面为英文，并使用 `src/enSys` 的英文系统级文案（桌面名 / 无障碍名 / 小组件）。界面仍可在设置里切换语言 |
 | `BAMBI_IMPORT=0` | 关闭资源导入与课程编辑器入口 |
-| `BAMBI_BUILD_DIR` | 指定输出目录（默认 `app/build`） |
+| `BAMBI_BUILD_DIR` | 指定构建输出目录（默认 `app/build`） |
 
-离线构建（依赖已经在 Gradle 缓存中）可加 `--offline`；AGP 若找不到 aapt2，可用 `-Pandroid.aapt2FromMavenOverride=/path/to/android-sdk/build-tools/36.1.0/aapt2` 指向 SDK 自带版本。
+离线构建可加 `--offline`；若 AGP 找不到 aapt2，可用 `-Pandroid.aapt2FromMavenOverride=/path/to/android-sdk/build-tools/36.1.0/aapt2.exe` 指向 SDK 自带版本。
 
-> 公网用户请不要使用原项目的 release 签名证书；使用自己的证书签出的包与原有安装包签名不同，需要卸载旧包后才能安装（项圈开启时卸载会被系统拦截）。
+> 请使用你自己的签名证书，不要使用他人的 release 签名证书；更换证书后签名不同，需要先卸载旧版才能安装（项圈开启时卸载会被系统拦截）。
 
-## 资源包（可选）
+## 资源包
 
-应用不内置音频。资源包是 zip：音频包包含 `pack.json` + 音频文件（清单/自动识别），壁纸包包含 `pack.json` + `jpg/jpeg/png/webp`。生成脚本在 `tools/make-packs.ps1`（需要自己在 `app/src/media/` 下准备素材，按脚本里的目录约定放置；脚本不会附带任何素材）。
+应用不内置音频。资源包是 zip：
 
-在 App 内：设置 → 资源管理 → 导入音频包 / 导入壁纸包。
+- **音频包**：`pack.json` + 音频文件（支持 mp3 / m4a / aac / ogg / flac / wav；也可只用目录结构让应用自动识别）
+- **壁纸包**：`pack.json` + `jpg / jpeg / png / webp`
+- 生成脚本在 `tools/make-packs.ps1`，默认把本仓库的 `app/src/plans/*/assets/plans/*.json` 和你在 `app/src/media/` 下准备的素材打成 zip（素材不进仓库）；默认输出到 `dist/`
+- 在 App 内：设置 → 资源管理 → 导入音频包 / 导入壁纸包
+
+导入失败时，诊断报告（设置 → 系统 → 诊断）里的「资源包导入」段会带有最近一次失败原文与 `import-log.txt` 流水。
 
 ## 权限与系统功能说明
 
 - **无障碍服务**：用于识别前台应用并拦截受限应用、自动完成项圈激活的设置导航、读取系统配对码页面等。可在系统设置中随时关闭。
-- **设备所有者 / Profile Owner**：仅在你主动开启「项圈」并完成无线 ADB 配对后激活。标准模式（DO）会激活系统对私密空间和应用分身的限制；私密模式（PO）不会。源码默认选择私密模式。
+- **设备所有者 / Profile Owner**：仅在你主动开启「项圈」并完成无线 ADB 配对后激活。标准模式（DO）会触发系统对私密空间和应用分身的限制；私密模式（PO）不会。源码默认选择私密模式。
 - **卸载拦截**：开启项圈后，系统会阻止从设置或 ADB 卸载本应用（`setUninstallBlocked`）。关闭项圈需要满足应用内规定的条件。请只在明确了解其行为时使用。
-- **修改系统设置 / 通知使用权 / 悬浮窗 / 使用情况访问** 等：用于壁纸、铃声、勿扰、拦截页、前台识别等本地功能，均在应用内说明并由你自行授权。
+- **修改系统设置 / 通知使用权 / 悬浮窗 / 使用情况访问 / 相机 / 定位 / 蓝牙** 等：用于壁纸、铃声、勿扰、拦截页、前台识别、锁打卡、郊狼联动等本地功能，均在应用内说明并由你自行授权。
 
 ## 目录结构
 
 ```
 app/src/main/           主要源码与资源
 app/src/nohook/         项圈页附加钩子的空实现（无隐藏入口）
-app/src/plans/          日程模板 JSON（供资源包使用）
-app/src/enSys/          英文系统级资源覆盖
+app/src/plans/          资源包用的日程模板 JSON（不挂载进 APK）
+app/src/enSys/          英文系统级资源覆盖（BAMBI_EN=1 时挂载）
 libs-repo/              本地 Maven 依赖（libadb / spake2 / BouncyCastle）
 tools/                  ADB 修复脚本、资源包生成脚本、libadb 补丁、owner_shell 源码
 gradle/cached-forces.gradle  依赖版本对齐
