@@ -2,9 +2,11 @@
 
 > by kunasoup
 
-KunaCollar 是一个 Android 本地音频播放器 / 日程提醒 / 打卡与自我约束工具。Kotlin + Jetpack Compose，数据保存在本机（SharedPreferences + JSON），没有后端服务。
+KunaCollar 是一个 Android 本地音频播放器 / 日程提醒 / 打卡与自我约束工具。Kotlin + Jetpack Compose，数据保存在本机（SharedPreferences + JSON），没有开发者后端服务或账号；只有「锁打卡」在用户主动配置后会调用其自行选择的视觉 API。
 
 当前公开源码：**7.2.41（versionCode 9118）**。
+
+已签名的正式安装包、SHA-256 校验值与更新说明见 [GitHub Releases](https://github.com/addsoup1124/kunacollar/releases/latest)。资源包不随安装包提供。
 
 > **18+**：界面文案与使用场景围绕成人向催眠音频（Bambi Sleep 系列）设计，仓库中含有成人向文字。本项目与 Bambi Sleep 的原作者、版权方或官方站点没有关联。
 >
@@ -29,11 +31,29 @@ KunaCollar 是一个 Android 本地音频播放器 / 日程提醒 / 打卡与自
 >
 > 部分功能（触发提示音、手机制服铃声等）依赖本仓库不包含的第三方音频片段；未提供时应用仍可正常构建和运行，对应功能静默不生效。需要自行准备的文件名见 [`app/src/main/assets/triggers/README.md`](app/src/main/assets/triggers/README.md)。
 
+## 截图
+
+| 计划 | 设置 |
+|:--:|:--:|
+| ![计划页](assets/readme/home.png) | ![设置页](assets/readme/settings.png) |
+
+| 资源管理 | 接管 | 项圈 |
+|:--:|:--:|:--:|
+| ![资源管理](assets/readme/resources.png) | ![接管](assets/readme/takeover.png) | ![项圈](assets/readme/collar.png) |
+
+截图来自测试机中文界面，资源包与测试数据不在仓库中。
+
 ## 环境要求
 
 - Android 8.0+（minSdk 26）；compileSdk / targetSdk 36
 - 项圈的自动激活（无线调试 + 配对码）需要 Android 11+、Wi-Fi / 以太网连接，以及无障碍服务
 - 构建：JDK 17、Android SDK platform 36、build-tools 36.1.0、Gradle 9.3.1（仓库带 wrapper）
+
+## 安装包
+
+- 正式版 APK、更新说明和 SHA-256 校验值发布在 [GitHub Releases](https://github.com/addsoup1124/kunacollar/releases/latest)；Release 说明中同时列有 APK 签名证书 SHA-256。
+- 仓库源码不包含签名密钥；自行构建的包与正式包签名不同，不能直接覆盖安装。
+- 音频 / 壁纸资源包体积大且可能涉及第三方版权，不随 APK 发布，请自行准备并确认有合法使用权。
 
 ## 仓库不包含
 
@@ -100,6 +120,15 @@ export BAMBI_RELEASE_KEY_PASSWORD=...
 - **设备所有者 / Profile Owner**：仅在你主动开启「项圈」并完成无线 ADB 配对后激活。标准模式（DO）会触发系统对私密空间和应用分身的限制；私密模式（PO）不会。源码默认选择私密模式。
 - **卸载拦截**：开启项圈后，系统会阻止从设置或 ADB 卸载本应用（`setUninstallBlocked`）。关闭项圈需要满足应用内规定的条件。请只在明确了解其行为时使用。
 - **修改系统设置 / 通知使用权 / 悬浮窗 / 使用情况访问 / 相机 / 定位 / 蓝牙** 等：用于壁纸、铃声、勿扰、拦截页、前台识别、锁打卡、郊狼联动等本地功能，均在应用内说明并由你自行授权。
+- **系统「组织名称」显示**：项圈佩戴时会把 DO / PO 的 organization name 设为三语角色名（中文 `Bambi 的饲主` / English `Bambi's Keeper` / 日本語 `Bambi の飼い主`），部分系统界面可能以它替换「贵组织」字样；其余系统固定文案无法由 App 修改。
+- **兼容性**：项圈的自动激活依赖各厂商的系统设置页面结构与文案，主要针对小米 HyperOS 验证；其他 ROM 可能需要改用手动配对或电脑 ADB。
+
+## 数据与隐私
+
+- 课程、进度、设置、诊断数据保存在本机；没有开发者服务器、账号或遥测上传。
+- **锁打卡会把照片发送到用户配置的视觉 API 服务商**用于判定，照片会离开设备；API Key 保存在本机。请自行确认所选服务商的数据保留与隐私政策。
+- 诊断报告在设备本地生成，只有用户主动导出 / 分享时才离开设备；分享前请检查其中是否含有不愿公开的信息（例如最近激活失败原文、网络状态、日志尾部）。
+- 视觉 API 的 Key 目前保存在应用私有 SharedPreferences 中，未使用 Android Keystore；请仅在了解风险时配置。
 
 ## 目录结构
 
