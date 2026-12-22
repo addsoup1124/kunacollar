@@ -2,6 +2,7 @@ package com.local.bambi.lock
 
 import android.content.Context
 import android.os.SystemClock
+import com.local.bambi.data.CourseCodec
 import com.local.bambi.data.DataHealth
 import org.json.JSONArray
 import org.json.JSONObject
@@ -39,22 +40,14 @@ class LockStore(ctx: Context) {
     // ---------------- 当前会话 ----------------
 
     fun activeSession(): LockSession? {
-        val raw = sp.getString("active", null) ?: return null
-        return try {
-            val o = JSONObject(raw)
-            LockSession(
-                id = o.getLong("id"),
-                startedAt = o.getLong("startedAt"),
-                remainingAtSync = o.getLong("remainingAtSync"),
-                syncedAtElapsed = o.getLong("syncedAtElapsed"),
-                endAtWall = o.getLong("endAtWall"),
-                mode = o.getString("mode"),
-                code = o.optString("code", ""),
-                deviceId = o.optString("deviceId").takeIf { it.isNotBlank() },
-            )
-        } catch (t: Throwable) {
-            DataHealth.reportCorrupt(appCtx, "lock", "active", raw, t)
-            null
+        val raw = sp.getString("active", null)
+        return when (val parsed = LockCodec.parseSession(raw)) {
+            CourseCodec.Parsed.Missing -> null
+            is CourseCodec.Parsed.Ok -> parsed.value
+            is CourseCodec.Parsed.Corrupt -> {
+                DataHealth.reportCorrupt(appCtx, "lock", "active", raw ?: "", parsed.error)
+                null
+            }
         }
     }
 
@@ -98,16 +91,13 @@ class LockStore(ctx: Context) {
     // ---------------- 账本 ----------------
 
     fun events(): List<LockEvent> {
-        val arr = eventsArray()
-        return (0 until arr.length()).mapNotNull { i ->
-            arr.optJSONObject(i)?.let {
-                LockEvent(
-                    sessionId = it.optLong("sessionId"),
-                    at = it.optLong("at"),
-                    type = it.optString("type"),
-                    deltaMs = it.optLong("delta"),
-                    note = it.optString("note").takeIf { s -> s.isNotBlank() },
-                )
+        val raw = sp.getString("events", null)
+        return when (val parsed = LockCodec.parseEvents(raw)) {
+            CourseCodec.Parsed.Missing -> emptyList()
+            is CourseCodec.Parsed.Ok -> parsed.value
+            is CourseCodec.Parsed.Corrupt -> {
+                DataHealth.reportCorrupt(appCtx, "lock", "events", raw ?: "", parsed.error)
+                emptyList()
             }
         }
     }
@@ -125,12 +115,14 @@ class LockStore(ctx: Context) {
 
     /** 读事件账本；JSON 损坏时先备份原文（DataHealth），返回空数组不抛异常。 */
     private fun eventsArray(): JSONArray {
-        val raw = sp.getString("events", null) ?: return JSONArray()
-        return try {
-            JSONArray(raw)
-        } catch (t: Throwable) {
-            DataHealth.reportCorrupt(appCtx, "lock", "events", raw, t)
-            JSONArray()
+        val raw = sp.getString("events", null)
+        return when (val parsed = CourseCodec.parseArray(raw)) {
+            CourseCodec.Parsed.Missing -> JSONArray()
+            is CourseCodec.Parsed.Ok -> parsed.value
+            is CourseCodec.Parsed.Corrupt -> {
+                DataHealth.reportCorrupt(appCtx, "lock", "events", raw ?: "", parsed.error)
+                JSONArray()
+            }
         }
     }
 

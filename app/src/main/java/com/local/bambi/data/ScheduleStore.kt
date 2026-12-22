@@ -38,24 +38,15 @@ class ScheduleStore(ctx: Context) {
     private val sp = ctx.getSharedPreferences("schedules", Context.MODE_PRIVATE)
 
     fun all(): List<Reminder> {
-        val raw = sp.getString(KEY, null) ?: return default()
-        return try {
-            val arr = JSONArray(raw)
-            (0 until arr.length()).map { i ->
-                val o = arr.getJSONObject(i)
-                Reminder(
-                    id = o.optLong("id"),
-                    hour = o.optInt("hour"),
-                    minute = o.optInt("minute"),
-                    enabled = o.optBoolean("enabled", true),
-                    weekdaysMask = o.optInt("mask", 0b1111111),
-                    label = "",
-                )
+        val raw = sp.getString(KEY, null)
+        return when (val parsed = ScheduleCodec.parse(raw)) {
+            CourseCodec.Parsed.Missing -> default()
+            is CourseCodec.Parsed.Ok -> parsed.value
+            is CourseCodec.Parsed.Corrupt -> {
+                // 损坏的原文先备份；这里只返回默认列表，不 save——否则默认值会把现场覆盖掉。
+                DataHealth.reportCorrupt(appCtx, "schedules", KEY, raw ?: "", parsed.error)
+                defaultList()
             }
-        } catch (t: Throwable) {
-            // 损坏的原文先备份；这里只返回默认列表，不 save——否则默认值会把现场覆盖掉。
-            DataHealth.reportCorrupt(appCtx, "schedules", KEY, raw, t)
-            defaultList()
         }
     }
 
