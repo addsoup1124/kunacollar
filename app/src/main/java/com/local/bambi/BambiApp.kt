@@ -16,6 +16,8 @@ import com.local.bambi.map.MapStore
 import com.local.bambi.net.AudioStore
 import com.local.bambi.notify.ReminderNotifier
 import com.local.bambi.player.PlayerEngine
+import com.local.bambi.data.DataHealth
+import com.local.bambi.data.StartupHealth
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -160,12 +162,14 @@ class BambiApp : Application() {
     override fun onCreate() {
         super.onCreate()
         instance = this
+        StartupHealth.begin()
+        DataHealth.reset()
         // 发布包：collarStartupHook 是空实现（没有 files/unlock 后门）。
         // 测试包（src/testhook）：启动时检查 files/unlock，存在则释放 owner 并清关闭次数。
-        runCatching { com.local.bambi.ui.collarStartupHook(this) }
+        StartupHealth.step("collarStartupHook") { com.local.bambi.ui.collarStartupHook(this) }
         // 用户侧解除项圈只能走项圈页的关闭阶梯（后台累计收听时长）。
         // 让 CJK 字体选择与数字格式跟应用语言一致（§12.63）
-        runCatching { com.local.bambi.i18n.LocalePrefs.syncProcessLocale(this) }
+        StartupHealth.step("LocalePrefs.syncProcessLocale") { com.local.bambi.i18n.LocalePrefs.syncProcessLocale(this) }
 
         // 第一件事：装上崩溃捕获，后面任何一步炸了都能留下堆栈
         CrashLogger.install(this)
@@ -174,37 +178,37 @@ class BambiApp : Application() {
         reloadPlans()
 
         // 偏好要在任何播放之前读好：通知口气、沉浸模式都在别处被查询
-        runCatching { com.local.bambi.data.UiPrefs.load(this) }
-        runCatching { com.local.bambi.immersive.ImmersivePrefs.load(this) }
+        StartupHealth.step("UiPrefs.load") { com.local.bambi.data.UiPrefs.load(this) }
+        StartupHealth.step("ImmersivePrefs.load") { com.local.bambi.immersive.ImmersivePrefs.load(this) }
         // 常驻壁纸迁移：旧版单张 preset.jpg → 桌面/锁屏两张（幂等）。
         // 放在 LockTerm.load 之前：期内启动可能马上要穿/还原制服，别让旧格式拖到那时才迁。
-        runCatching { com.local.bambi.immersive.Uniform.migratePresets(this) }
+        StartupHealth.step("Uniform.migratePresets") { com.local.bambi.immersive.Uniform.migratePresets(this) }
         // 手机制服按天换壁纸：还穿着且跨天了就后台换成今天的，并补排明天零点的闹钟。
-        runCatching { com.local.bambi.immersive.Uniform.onAppForeground(this) }
+        StartupHealth.step("Uniform.onAppForeground") { com.local.bambi.immersive.Uniform.onAppForeground(this) }
         // 状态自愈：自由模式下不能停在支配档，否则启动会崩且已存盘
-        runCatching { com.local.bambi.immersive.ImmersivePrefs.sanitizeForFree(this, course.mode == com.local.bambi.data.CourseMode.FREE) }
+        StartupHealth.step("ImmersivePrefs.sanitizeForFree") { com.local.bambi.immersive.ImmersivePrefs.sanitizeForFree(this, course.mode == com.local.bambi.data.CourseMode.FREE) }
         // AI 接口配置（锁验证用）：读一次当前服务商，后面 ApiClient 直接用
-        runCatching { com.local.bambi.net.ApiPrefs.load(this) }
+        StartupHealth.step("ApiPrefs.load") { com.local.bambi.net.ApiPrefs.load(this) }
         // 上一次播放若被系统杀掉，「静音通知」设下的勿扰会残留在系统里，
         // 表现是手机一直没声音。启动时兜底还原一次。
-        runCatching { com.local.bambi.immersive.QuietHour.forceReset(this) }
-        runCatching { com.local.bambi.immersive.LockTerm.load(this) }
-        runCatching { com.local.bambi.immersive.ImmersiveSession.init(this) }
-        runCatching { com.local.bambi.immersive.Coyote.load(this) }
-        runCatching { com.local.bambi.immersive.Timeline.load(this) }
-        runCatching { com.local.bambi.immersive.Held.load(this) }
+        StartupHealth.step("QuietHour.forceReset") { com.local.bambi.immersive.QuietHour.forceReset(this) }
+        StartupHealth.step("LockTerm.load") { com.local.bambi.immersive.LockTerm.load(this) }
+        StartupHealth.step("ImmersiveSession.init") { com.local.bambi.immersive.ImmersiveSession.init(this) }
+        StartupHealth.step("Coyote.load") { com.local.bambi.immersive.Coyote.load(this) }
+        StartupHealth.step("Timeline.load") { com.local.bambi.immersive.Timeline.load(this) }
+        StartupHealth.step("Held.load") { com.local.bambi.immersive.Held.load(this) }
         // 无障碍之外的第二条执行通道：有「使用情况访问」时，服务被关也能继续拦
-        runCatching { com.local.bambi.immersive.LimitWatchdog.start(this) }
+        StartupHealth.step("LimitWatchdog.start") { com.local.bambi.immersive.LimitWatchdog.start(this) }
         // 方向锁定一旦变化就记一笔（时间/前台/播放/档位），用来查"用着用着被解锁"到底是谁干的
-        runCatching { com.local.bambi.immersive.RotationWatch.start(this) }
+        StartupHealth.step("RotationWatch.start") { com.local.bambi.immersive.RotationWatch.start(this) }
 
         // 铃声自愈：只有"制服没穿"时才检查 —— 穿着的时候系统铃声本来就该是制服片段。
         // 这处理的坏状态是：上次还原时缺权限/写失败，标志清了但系统铃声还挂着制服片段。
         // 制服此刻不该穿着、但铃声还挂着制服片段 → 尝试还原（缺权限会发通知，回来再试）
-        runCatching { com.local.bambi.immersive.Uniform.healPendingSound(this) }
+        StartupHealth.step("Uniform.healPendingSound") { com.local.bambi.immersive.Uniform.healPendingSound(this) }
         // 兜底：如果「锁打卡」现在根本不在生效状态（模块关了/档位不对/接口没配齐），
         // 但还留着"等验证"的挂起记录，就把它补成打卡清掉，避免那一天僵在未打卡。
-        runCatching {
+        StartupHealth.step("LockVerify.onGateDisabled") {
             if (!com.local.bambi.lock.LockVerify.gateActive(this)) {
                 com.local.bambi.lock.LockVerify.onGateDisabled(this)
             }
@@ -213,7 +217,7 @@ class BambiApp : Application() {
         // 一次性迁移：单曲进度键从「计划:天:序号」改成「计划:轮次:天:序号」之后，
         // 第 1 轮里旧键（没轮次的那批）读不到，表现为"当时中断的那天从第 1 首重来"。
         // 这里把旧键补成新键（只补缺的、不覆盖，且只做第 1 轮）。
-        runCatching {
+        StartupHealth.step("ProgressStore.migrateLegacyRoundKeys") {
             val ps = com.local.bambi.player.ProgressStore(this)
             var moved = 0
             plans.forEach { p ->
@@ -266,28 +270,28 @@ class BambiApp : Application() {
                 }
             }
         }
-        runCatching { com.local.bambi.notify.NotifyStores.load(this) }
+        StartupHealth.step("NotifyStores.load") { com.local.bambi.notify.NotifyStores.load(this) }
 
         // 偏好要在任何播放之前读好：通知口气、沉浸模式都在别处被查询
         // 全局累计收听时长（项圈门槛的依据）要在 PlayerEngine 之前初始化
-        runCatching { com.local.bambi.player.ListenLedger.init(this) }
+        StartupHealth.step("ListenLedger.init") { com.local.bambi.player.ListenLedger.init(this) }
         // 学生证 XP 的“终身完成轮次”：第一次升级时按已有轮次补种一次，之后只增不减
-        runCatching {
+        StartupHealth.step("ListenLedger.seedCompletedRounds") {
             val completed = plans.filter { it.id.isNotBlank() }
                 .sumOf { p -> (course(p.id).round - 1).coerceAtLeast(0) }
             com.local.bambi.player.ListenLedger.seedCompletedRounds(completed)
         }
         // 项圈状态：设备所有者身份下把本地状态补写进系统镜像（防清数据洗白）
-        runCatching { com.local.bambi.admin.Collar.sync(this) }
+        StartupHealth.step("Collar.sync") { com.local.bambi.admin.Collar.sync(this) }
 
-        runCatching { ReminderNotifier.ensureChannel(this) }
-        runCatching { AudioStore.init(this) }
-        runCatching { LocationSource.init(this) }
-        runCatching { MapStore.init(this) }
-        runCatching { PlayerEngine.init(this) }
-        runCatching { com.local.bambi.immersive.ImmersiveSession.init(this) }
+        StartupHealth.step("ReminderNotifier.ensureChannel") { ReminderNotifier.ensureChannel(this) }
+        StartupHealth.step("AudioStore.init") { AudioStore.init(this) }
+        StartupHealth.step("LocationSource.init") { LocationSource.init(this) }
+        StartupHealth.step("MapStore.init") { MapStore.init(this) }
+        StartupHealth.step("PlayerEngine.init") { PlayerEngine.init(this) }
+        StartupHealth.step("ImmersiveSession.init#2") { com.local.bambi.immersive.ImmersiveSession.init(this) }
         // 桌面名字状态机：启动时按真实状态对齐一次（应用可能上次被强杀）
-        runCatching { com.local.bambi.immersive.LauncherState.init(this) }
+        StartupHealth.step("LauncherState.init") { com.local.bambi.immersive.LauncherState.init(this) }
 
         // 播放时累计"实际听了多久"。引擎不认识计划和轮次，
         // 所以由这里给它一个键：计划:轮次。轮次变了键会跟着变。
@@ -375,13 +379,13 @@ class BambiApp : Application() {
                 .onFailure { DayFinishDiag.error(this@BambiApp, "ImmersiveSession.shutdown", it) }
         }
 
-        runCatching {
+        StartupHealth.step("LockModule.evaluate") {
             if (com.local.bambi.data.UiPrefs.showLock) chastity.evaluate()
             if (com.local.bambi.data.UiPrefs.showLock) chastity.evaluateMissedDays(course.checkIns().map { it.epochDay }.toSet())
         }
 
         // 闹钟是一次性的，每次冷启动都重排，避免链断掉
-        runCatching { AlarmScheduler.rescheduleAll(this) }
+        StartupHealth.step("AlarmScheduler.rescheduleAll") { AlarmScheduler.rescheduleAll(this) }
 
         // 上次通关的画面如果还没展示过（听的时候进程被回收了、或者手动标记的），
         // 这里补上。syncRoundComplete 自己会判要不要弹。

@@ -2,6 +2,7 @@ package com.local.bambi.lock
 
 import android.content.Context
 import android.os.SystemClock
+import com.local.bambi.data.DataHealth
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -32,13 +33,14 @@ data class LockEvent(
  */
 class LockStore(ctx: Context) {
 
+    private val appCtx = ctx.applicationContext
     private val sp = ctx.getSharedPreferences("lock", Context.MODE_PRIVATE)
 
     // ---------------- 当前会话 ----------------
 
     fun activeSession(): LockSession? {
         val raw = sp.getString("active", null) ?: return null
-        return runCatching {
+        return try {
             val o = JSONObject(raw)
             LockSession(
                 id = o.getLong("id"),
@@ -50,7 +52,10 @@ class LockStore(ctx: Context) {
                 code = o.optString("code", ""),
                 deviceId = o.optString("deviceId").takeIf { it.isNotBlank() },
             )
-        }.getOrNull()
+        } catch (t: Throwable) {
+            DataHealth.reportCorrupt(appCtx, "lock", "active", raw, t)
+            null
+        }
     }
 
     fun saveSession(s: LockSession) {
@@ -93,7 +98,7 @@ class LockStore(ctx: Context) {
     // ---------------- 账本 ----------------
 
     fun events(): List<LockEvent> {
-        val arr = runCatching { JSONArray(sp.getString("events", "[]")!!) }.getOrElse { JSONArray() }
+        val arr = eventsArray()
         return (0 until arr.length()).mapNotNull { i ->
             arr.optJSONObject(i)?.let {
                 LockEvent(
@@ -108,7 +113,7 @@ class LockStore(ctx: Context) {
     }
 
     fun addEvent(e: LockEvent) {
-        val arr = runCatching { JSONArray(sp.getString("events", "[]")!!) }.getOrElse { JSONArray() }
+        val arr = eventsArray()
         arr.put(
             JSONObject()
                 .put("sessionId", e.sessionId).put("at", e.at)
@@ -116,6 +121,17 @@ class LockStore(ctx: Context) {
                 .put("note", e.note ?: "")
         )
         sp.edit().putString("events", arr.toString()).apply()
+    }
+
+    /** 读事件账本；JSON 损坏时先备份原文（DataHealth），返回空数组不抛异常。 */
+    private fun eventsArray(): JSONArray {
+        val raw = sp.getString("events", null) ?: return JSONArray()
+        return try {
+            JSONArray(raw)
+        } catch (t: Throwable) {
+            DataHealth.reportCorrupt(appCtx, "lock", "events", raw, t)
+            JSONArray()
+        }
     }
 
     fun clearEvents() {

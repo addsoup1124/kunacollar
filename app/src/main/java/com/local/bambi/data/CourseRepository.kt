@@ -48,6 +48,7 @@ data class CheckIn(
  */
 class CourseRepository(ctx: Context, val planId: String) {
 
+    private val appCtx = ctx.applicationContext
     private val sp = ctx.getSharedPreferences("course3", Context.MODE_PRIVATE)
     private fun k(name: String) = "$planId/$name"
 
@@ -91,16 +92,18 @@ class CourseRepository(ctx: Context, val planId: String) {
      * 之前这里会强制写回 COURSE，等于把自由模式的用户踢回严格模式。
      */
     fun startNewRound() {
-        round += 1
+        synchronized(WRITE_LOCK) { round += 1 }
     }
 
     /** 只清这套课程的记录，别的课程和全局模式都不受影响 */
     fun resetAll() {
-        val e = sp.edit()
-        for (key in sp.all.keys) {
-            if (key.startsWith("$planId/")) e.remove(key)
+        synchronized(WRITE_LOCK) {
+            val e = sp.edit()
+            for (key in sp.all.keys) {
+                if (key.startsWith("$planId/")) e.remove(key)
+            }
+            e.apply()
         }
-        e.apply()
     }
 
     // ---------------- 完成记录 ----------------
@@ -116,29 +119,53 @@ class CourseRepository(ctx: Context, val planId: String) {
     }
 
     fun markDayCompleted(dayIndex: Int, auto: Boolean) {
-        if (isDayCompleted(dayIndex)) return
-        val m = doneMap()
-        m.put(
-            doneKey(dayIndex),
-            JSONObject().put("at", System.currentTimeMillis()).put("auto", auto)
-        )
-        sp.edit().putString(k("done"), m.toString()).apply()
+        synchronized(WRITE_LOCK) {
+            if (isDayCompleted(dayIndex)) return
+            val now = System.currentTimeMillis()
+            val m = doneMap()
+            m.put(
+                doneKey(dayIndex),
+                JSONObject().put("at", now).put("auto", auto)
+            )
 
-        val epochDay = LocalDay.today()
-        val arr = checkInArray()
-        arr.put(
-            JSONObject()
-                .put("round", round).put("day", dayIndex)
-                .put("epochDay", epochDay).put("at", System.currentTimeMillis()).put("auto", auto)
-        )
-        sp.edit().putString(k("checkins"), arr.toString()).apply()
+            val epochDay = LocalDay.today()
+            val arr = checkInArray()
+            arr.put(
+                JSONObject()
+                    .put("round", round).put("day", dayIndex)
+                    .put("epochDay", epochDay).put("at", now).put("auto", auto)
+            )
+            // done 与 checkins 必须在同一次 edit/commit 里写，避免只写成功一半。
+            val ok = sp.edit()
+                .putString(k("done"), m.toString())
+                .putString(k("checkins"), arr.toString())
+                .commit()
+            if (!ok) {
+                DataHealth.reportWriteFailed("course3", "${k("done")},${k("checkins")}", "SharedPreferences.commit() = false")
+            }
+        }
     }
 
-    private fun doneMap(): JSONObject =
-        runCatching { JSONObject(sp.getString(k("done"), "{}")!!) }.getOrElse { JSONObject() }
+    private fun doneMap(): JSONObject {
+        val raw = sp.getString(k("done"), null) ?: return JSONObject()
+        return try {
+            JSONObject(raw)
+        } catch (t: Throwable) {
+            // 原文先备份（DataHealth），这次先当空对象让界面能开；下一次写入不会丢证据。
+            DataHealth.reportCorrupt(appCtx, "course3", k("done"), raw, t)
+            JSONObject()
+        }
+    }
 
-    private fun checkInArray(): JSONArray =
-        runCatching { JSONArray(sp.getString(k("checkins"), "[]")!!) }.getOrElse { JSONArray() }
+    private fun checkInArray(): JSONArray {
+        val raw = sp.getString(k("checkins"), null) ?: return JSONArray()
+        return try {
+            JSONArray(raw)
+        } catch (t: Throwable) {
+            DataHealth.reportCorrupt(appCtx, "course3", k("checkins"), raw, t)
+            JSONArray()
+        }
+    }
 
     // ---------------- 解锁判定 ----------------
 
@@ -288,5 +315,8 @@ class CourseRepository(ctx: Context, val planId: String) {
     companion object {
         /** 全局解锁模式的存储键。⚠️ 不带 planId 前缀，两套课程共用。 */
         private const val KEY_MODE = "global/mode"
+
+        /** 跨实例共享的写锁：同一个课程的读取-修改-写回不能交错。 */
+        private val WRITE_LOCK = Any()
     }
 }

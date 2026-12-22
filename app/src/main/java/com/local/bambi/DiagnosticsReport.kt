@@ -15,7 +15,9 @@ import com.local.bambi.admin.DeviceOwnerAutoPilot
 import com.local.bambi.admin.Collar
 import com.local.bambi.admin.WirelessAdb
 import com.local.bambi.alarm.PermissionAudit
+import com.local.bambi.data.DataHealth
 import com.local.bambi.data.LocalDay
+import com.local.bambi.data.StartupHealth
 import com.local.bambi.immersive.BambiAccessibilityService
 import com.local.bambi.immersive.Held
 import com.local.bambi.immersive.ImmersivePrefs
@@ -49,6 +51,14 @@ object DiagnosticsReport {
         appendLine("版本: ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})  type=${BuildConfig.BUILD_TYPE}  enBuild=${BuildConfig.BAMBI_EN_BUILD}")
         appendLine("设备: ${Build.MANUFACTURER} ${Build.MODEL}; Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}); ABI=${Build.SUPPORTED_ABIS.joinToString()}")
         appendLine("系统语言: ${Locale.getDefault()}")
+        appendLine()
+
+        appendLine("== 启动健康 ==")
+        appendLine(StartupHealth.summary())
+        appendLine()
+
+        appendLine("== 数据健康 ==")
+        appendLine(DataHealth.summary())
         appendLine()
 
         appendLine("== 方向 ==")
