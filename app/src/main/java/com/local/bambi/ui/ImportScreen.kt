@@ -161,11 +161,21 @@ fun ImportScreen(
     }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-        if (uris.isEmpty()) onBack() else run(uris)
+        if (uris.isEmpty()) {
+            onBack()
+        } else {
+            PackImporter.takeReadPermission(ctx, uris)
+            run(uris)
+        }
     }
     // 鸿蒙 / 定制系统可能没有处理 OPEN_DOCUMENT 的选择器，或只认 */*；准备一个 GetContent 兜底。
     val singlePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        if (uri == null) onBack() else run(listOf(uri))
+        if (uri == null) {
+            onBack()
+        } else {
+            PackImporter.takeReadPermission(ctx, listOf(uri))
+            run(listOf(uri))
+        }
     }
 
     // 只在第一次组合时拉一次选择器

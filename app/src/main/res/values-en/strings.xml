@@ -924,7 +924,6 @@
                             <string name="au_need_nearby_perm">Allow the Nearby devices permission so the app can find and pair Wireless debugging, then try again.</string>
     <string name="res_no_file_picker">Cannot open the system file picker</string>
     <string name="res_no_file_picker_body">No system file picker is available (some HarmonyOS / customized systems restrict it). Install a file manager and try again, or transfer the file another way.</string>
-    <string name="res_del_wall_pack_title">Delete this wallpaper pack?</string>
     <string name="res_wall_disabled">Disabled</string>
     <string name="res_wall_pack_meta">%1$d images · %2$s</string>
     <string name="res_wall_enabled">Enabled</string>
@@ -938,7 +937,6 @@
     <string name="res_wall_single_added">Added to wallpaper pack “%1$s”</string>
     <string name="imp_err_wall_single_only">Only jpg / jpeg / png / webp images are supported</string>
     <string name="imp_err_wall_mixed">Pick either one wallpaper-pack zip or one or more images — don’t mix them.</string>
-    <string name="res_del_wall_pack_body">Only this wallpaper pack is removed; other packs stay available. If the phone uniform is active, it is restored first.</string>
     <string name="au_mode_caption">MODE</string>
     <string name="au_mode_short_standard">Std</string>
     <string name="au_mode_short_private">Priv</string>

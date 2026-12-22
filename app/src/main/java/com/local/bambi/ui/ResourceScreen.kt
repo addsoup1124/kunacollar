@@ -2,8 +2,6 @@ package com.local.bambi.ui
 
 import android.content.Context
 import android.net.Uri
-import android.os.Handler
-import android.os.Looper
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -38,7 +36,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,11 +51,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.local.bambi.R
 import com.local.bambi.immersive.Uniform
 import com.local.bambi.net.AudioStore
-import com.local.bambi.net.ImportDiag
 import com.local.bambi.net.PackImporter
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 /**
  * 资源管理（§12.34 / 规格 `docs/导入与资源管理-UI设计需求.md` §3.1）。
@@ -78,130 +71,30 @@ fun ResourcePage(
     onChanged: () -> Unit,
 ) {
     val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
+    val wallDataVersion = WallImportController.dataVersion
 
     val imported = remember(version) { runCatching { PackImporter.list(ctx) }.getOrDefault(emptyList()) }
     val bundled = AudioStore.hasBundled
-    val wallCount = remember(version) { Uniform.installedWallpaperCount(ctx) }
-    val builtinWalls = remember(version) { Uniform.builtinWallpaperCount(ctx) }
-    val wallBytes = remember(version) { Uniform.installedWallpaperBytes(ctx) }
-    val wallPacks = remember(version) { runCatching { PackImporter.listWallPacks(ctx) }.getOrDefault(emptyList()) }
+    val wallCount = remember(version, wallDataVersion) { Uniform.installedWallpaperCount(ctx) }
+    val builtinWalls = remember(version, wallDataVersion) { Uniform.builtinWallpaperCount(ctx) }
+    val wallBytes = remember(version, wallDataVersion) { Uniform.installedWallpaperBytes(ctx) }
+    val wallPacks = remember(version, wallDataVersion) { runCatching { PackImporter.listWallPacks(ctx) }.getOrDefault(emptyList()) }
     // 导入按钮的主/次样式只由「有没有安装过壁纸」决定，不随某个包的启用开关变色。
     val hasInstalledWalls = wallPacks.isNotEmpty() || wallCount > 0 || builtinWalls > 0
 
     // ---- 壁纸包导入状态 ----
-    var wallPicking by remember { mutableStateOf(false) }
-    var wallBusy by remember { mutableStateOf(false) }
-    var wallDone by remember { mutableStateOf(0) }
-    var wallTotal by remember { mutableStateOf(0) }
-    var wallMessage by remember { mutableStateOf<String?>(null) }
+    // 导入任务跑在 WallImportController 的进程级 scope 上，这里只读它的共享状态。
+    val wallBusy = WallImportController.busy
+    val wallDone = WallImportController.done
+    val wallTotal = WallImportController.total
+    val wallMessage = WallImportController.message
     // 选中的是零散图片（一张/多张）时先停下来，弹「加入哪个壁纸包 / 新建」的选择框。
     var wallPendingImages by remember { mutableStateOf<List<Uri>>(emptyList()) }
     var wallNewPackName by remember { mutableStateOf("") }
 
-    val main = Handler(Looper.getMainLooper())
-
-    fun runWallImport(uri: Uri) {
-        // 单张图片不是 zip（GetContent 回退入口可能走进来）：改成选包弹窗。
-        if (PackImporter.isWallpaperImageUri(ctx, uri)) {
-            wallPendingImages = listOf(uri)
-            wallNewPackName = ""
-            return
-        }
-        wallBusy = true
-        wallDone = 0
-        wallTotal = 0
-        wallMessage = null
-        val sourceName = runCatching {
-            PackImporter.displayName(ctx, uri) ?: uri.lastPathSegment ?: "input"
-        }.getOrDefault("input")
-        scope.launch {
-            val outcome = runCatching {
-                withContext(Dispatchers.IO) {
-                    // 老版本按原名存的图先迁移成内容寻址（同内容自动合并），只做一次，失败不影响使用
-                    runCatching { PackImporter.migrateWallpapersToHashed(ctx) }
-                    PackImporter.importWallpapers(
-                        ctx, uri,
-                        onProgress = { _, d, n ->
-                            main.post { wallDone = d; wallTotal = n }
-                        },
-                    )
-                }
-            }
-            wallBusy = false
-            val res = outcome.getOrElse { t ->
-                val brief = "${t.javaClass.simpleName}: ${t.message ?: ""}"
-                ImportDiag.failed(ctx, "uniform", sourceName, "wall", brief, t)
-                wallMessage = ctx.getString(R.string.imp_err_unexpected, brief.take(300))
-                return@launch
-            }
-            if (res.ok) {
-                ImportDiag.succeeded(
-                    ctx, "uniform", sourceName,
-                    "copied=${res.copied} skipped=${res.skipped} failed=${res.failed} " +
-                        "removed=${res.removed} bytes=${res.bytes} pack=${res.packKey}",
-                )
-            } else {
-                ImportDiag.failed(
-                    ctx, "uniform", sourceName, "wall",
-                    res.error ?: "wall import failed (no message)",
-                )
-            }
-            // 成功不额外提示：上面那一行「已安装 · N 张 · X MB」本身就是结果，
-            // 再报「新增几张 / 跳过几张重复」是给开发者看的，玩家不需要（2026-12-13 用户定）。
-            wallMessage = if (res.ok) null else (res.error ?: ctx.getString(R.string.imp_error))
-            if (res.ok) onChanged()
-        }
-    }
-
-    fun runWallImageImport(uris: List<Uri>, packKey: String?, packName: String?) {
-        wallBusy = true
-        wallDone = 0
-        wallTotal = uris.size
-        wallMessage = null
-        val sourceName = runCatching {
-            if (uris.size == 1) {
-                PackImporter.displayName(ctx, uris[0]) ?: uris[0].lastPathSegment ?: "input"
-            } else {
-                "${uris.size} images"
-            }
-        }.getOrDefault("input")
-        scope.launch {
-            val outcome = runCatching {
-                withContext(Dispatchers.IO) {
-                    PackImporter.importWallpaperImages(ctx, uris, packKey, packName)
-                }
-            }
-            wallBusy = false
-            val res = outcome.getOrElse { t ->
-                val brief = "${t.javaClass.simpleName}: ${t.message ?: ""}"
-                ImportDiag.failed(ctx, "uniform", sourceName, "wall", brief, t)
-                wallMessage = ctx.getString(R.string.imp_err_unexpected, brief.take(300))
-                return@launch
-            }
-            if (res.ok) {
-                ImportDiag.succeeded(
-                    ctx, "uniform", sourceName,
-                    "images=${uris.size} pack=${res.packKey} copied=${res.copied} skipped=${res.skipped} " +
-                        "failed=${res.failed} bytes=${res.bytes}",
-                )
-                val pack = runCatching {
-                    PackImporter.listWallPacks(ctx).firstOrNull { it.packKey == res.packKey }
-                }.getOrNull()
-                val nm = pack?.name?.takeIf { it.isNotBlank() }
-                    ?: packName?.takeIf { it.isNotBlank() }
-                    ?: ctx.getString(R.string.res_wall_single_default)
-                wallMessage = ctx.getString(R.string.res_wall_single_added, nm)
-                onChanged()
-            } else {
-                ImportDiag.failed(ctx, "uniform", sourceName, "wall", res.error ?: "wall image import failed")
-                wallMessage = res.error ?: ctx.getString(R.string.imp_error)
-            }
-        }
-    }
-
     fun handleWallPicked(uris: List<Uri>) {
         if (uris.isEmpty()) return
+        PackImporter.takeReadPermission(ctx, uris)
         val images = uris.filter { PackImporter.isWallpaperImageUri(ctx, it) }
         when {
             // 一张 / 多张零散图片 → 选包弹窗（加入已有包或新建）。
@@ -210,9 +103,9 @@ fun ResourcePage(
                 wallNewPackName = ""
             }
             // 单个 zip（或其它无法识别的文件）走原来的 zip 导入路径。
-            uris.size == 1 -> runWallImport(uris[0])
+            uris.size == 1 -> WallImportController.startZip(ctx, uris[0])
             // zip 和图片混选：说清楚规则，不做猜测（哪个才是“包”说不清）。
-            else -> wallMessage = ctx.getString(R.string.imp_err_wall_mixed)
+            else -> WallImportController.showMessage(ctx.getString(R.string.imp_err_wall_mixed))
         }
     }
 
@@ -226,6 +119,7 @@ fun ResourcePage(
     ) { uri -> if (uri != null) handleWallPicked(listOf(uri)) }
 
     fun launchWallPicker() {
+        if (WallImportController.busy) return
         val attempts = listOf<() -> Unit>(
             { wallPicker.launch(arrayOf("*/*")) },
             { wallPicker.launch(arrayOf("application/zip", "application/octet-stream")) },
@@ -239,13 +133,12 @@ fun ResourcePage(
                 // 试下一个入口
             }
         }
-        wallMessage = ctx.getString(R.string.res_no_file_picker_body)
+        WallImportController.showMessage(ctx.getString(R.string.res_no_file_picker_body))
     }
 
     // ---- 删除确认 ----
     var deletePlanId by remember { mutableStateOf<String?>(null) }
     var deleteWalls by remember { mutableStateOf(false) }
-    var deletePackKey by remember { mutableStateOf<String?>(null) }
 
     Column {
         // ================= 音频包 =================
@@ -358,10 +251,19 @@ fun ResourcePage(
                             onCheckedChange = { on ->
                                 runCatching { if (Uniform.isApplied(ctx)) Uniform.restore(ctx) }
                                 runCatching { PackImporter.setWallPackEnabled(ctx, p.packKey, on) }
+                                WallImportController.bumpDataVersion()
                                 onChanged()
                             },
                         )
-                        TextButton(onClick = { deletePackKey = p.packKey }) {
+                        TextButton(onClick = {
+                            // 删包不还原手机壁纸：如果制服正在用这个包的图，删完立刻换到别的启用包；
+                            // 不再弹确认框。
+                            val removed = p.hashes.toSet()
+                            runCatching { PackImporter.deleteWallPack(ctx, p.packKey) }
+                            runCatching { Uniform.retargetAfterWallPackRemoved(ctx, removed) }
+                            WallImportController.bumpDataVersion()
+                            onChanged()
+                        }) {
                             Text(
                                 stringResource(R.string.s_delete),
                                 fontSize = 13.sp,
@@ -404,12 +306,14 @@ fun ResourcePage(
             if (!hasInstalledWalls) {
                 Button(
                     onClick = { launchWallPicker() },
+                    enabled = !wallBusy,
                     modifier = Modifier.fillMaxWidth().height(50.dp),
                     shape = RoundedCornerShape(999.dp),
                 ) { Text(stringResource(R.string.res_import_wall)) }
             } else {
                 OutlinedButton(
                     onClick = { launchWallPicker() },
+                    enabled = !wallBusy,
                     modifier = Modifier.fillMaxWidth().height(50.dp),
                     shape = RoundedCornerShape(999.dp),
                 ) { Text(stringResource(R.string.res_import_wall)) }
@@ -460,25 +364,6 @@ fun ResourcePage(
         )
     }
 
-    // ---- 删除壁纸包 ----
-    deletePackKey?.let { key ->
-        AlertDialog(
-            onDismissRequest = { deletePackKey = null },
-            title = { Text(stringResource(R.string.res_del_wall_pack_title)) },
-            text = { Text(stringResource(R.string.res_del_wall_pack_body)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    runCatching { if (Uniform.isApplied(ctx)) Uniform.restore(ctx) }
-                    runCatching { PackImporter.deleteWallPack(ctx, key) }
-                    deletePackKey = null
-                    onChanged()
-                }) { Text(stringResource(R.string.s_delete), color = MaterialTheme.colorScheme.error) }
-            },
-            dismissButton = {
-                TextButton(onClick = { deletePackKey = null }) { Text(stringResource(R.string.s_cancel)) }
-            },
-        )
-    }
     if (deleteWalls) {
         AlertDialog(
             onDismissRequest = { deleteWalls = false },
@@ -492,6 +377,7 @@ fun ResourcePage(
                         if (Uniform.isApplied(ctx)) Uniform.restore(ctx)
                         PackImporter.deleteWallpapers(ctx)
                     }
+                    WallImportController.bumpDataVersion()
                     onChanged()
                 }) { Text(stringResource(R.string.s_delete), color = MaterialTheme.colorScheme.error) }
             },
@@ -510,12 +396,12 @@ fun ResourcePage(
             onNewName = { wallNewPackName = it },
             onPick = { p ->
                 wallPendingImages = emptyList()
-                runWallImageImport(pendingWalls, p.packKey, null)
+                WallImportController.startImages(ctx, pendingWalls, p.packKey, null)
             },
             onCreate = {
                 val nm = wallNewPackName.trim()
                 wallPendingImages = emptyList()
-                runWallImageImport(pendingWalls, null, nm)
+                WallImportController.startImages(ctx, pendingWalls, null, nm)
             },
             onDismiss = { wallPendingImages = emptyList() },
         )

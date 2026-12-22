@@ -1,9 +1,11 @@
 package com.local.bambi.net
 
 import android.content.Context
+import android.content.Intent
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.StatFs
+import android.provider.OpenableColumns
 import com.local.bambi.R
 import com.local.bambi.data.CourseRepository
 import com.local.bambi.data.Plan
@@ -1106,6 +1108,8 @@ object PackImporter {
         val packKey: String = "",
         /** 读取失败的条目数（加密 / 损坏 / 不是图片）。 */
         val failed: Int = 0,
+        /** 排查用明细（异常原文 / 可用空间等）；只进 ImportDiag，不展示给玩家。 */
+        val detail: String? = null,
     )
 
     /**
@@ -1134,7 +1138,7 @@ object PackImporter {
         onProgress(L.s(R.string.imp_progress_check_space), 0, 1)
         val zipSize = runCatching {
             ctx.contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length }
-        }.getOrNull() ?: -1L
+        }.getOrNull()?.takeIf { it > 0 } ?: querySize(ctx, uri) ?: -1L
         if (zipSize > 0) {
             val need = (zipSize * SPACE_FACTOR).toLong()
             val free = runCatching { StatFs(ctx.filesDir.absolutePath).availableBytes }.getOrDefault(Long.MAX_VALUE)
@@ -1144,7 +1148,16 @@ object PackImporter {
         }
 
         val cacheFile = File(ctx.cacheDir, "wall-${System.currentTimeMillis()}.zip")
-        copyUri(ctx, uri, cacheFile, onProgress, shouldStop)?.let { return WallpaperResult(false, it) }
+        val copyErrors = mutableListOf<Throwable>()
+        copyUri(ctx, uri, cacheFile, onProgress, shouldStop, copyErrors)?.let { err ->
+            val free = runCatching { StatFs(ctx.cacheDir.absolutePath).availableBytes }.getOrDefault(-1L)
+            val why = if (copyErrors.isEmpty()) "openInputStream returned null"
+            else copyErrors.joinToString("; ") { it.toString() }
+            return WallpaperResult(
+                false, err,
+                detail = "copy to cache failed: $why; cacheFree=$free; zipSize=$zipSize",
+            )
+        }
         val opened = openZipWithCharset(cacheFile)
         if (opened == null) {
             cacheFile.delete()
@@ -1279,6 +1292,7 @@ object PackImporter {
         var skipped = 0
         var failed = 0
         var bytes = 0L
+        val copyErrors = mutableListOf<Throwable>()
 
         uris.forEachIndexed { index, uri ->
             if (shouldStop()) {
@@ -1297,7 +1311,7 @@ object PackImporter {
             if (ext.isEmpty()) { failed++; return@forEachIndexed }
 
             val tmp = File(ctx.cacheDir, "wallimg-${System.currentTimeMillis()}-$index.tmp")
-            val copiedErr = copyUri(ctx, uri, tmp, { _, _, _ -> }, { shouldStop() })
+            val copiedErr = copyUri(ctx, uri, tmp, { _, _, _ -> }, { shouldStop() }, copyErrors)
             if (copiedErr != null) {
                 tmp.delete()
                 failed++
@@ -1348,6 +1362,7 @@ object PackImporter {
             return WallpaperResult(
                 false, L.s(R.string.imp_err_wall_none_written, failed),
                 0, skipped, 0, 0L, key, failed,
+                detail = copyErrors.joinToString("; ") { it.toString() }.takeIf { it.isNotBlank() },
             )
         }
         if (existing == null) {
@@ -1720,16 +1735,40 @@ object PackImporter {
         }
     }.getOrNull()?.takeIf { it.isNotBlank() }
 
+    /** 某些 provider 的 AssetFileDescriptor.length 拿不到（-1），退一步问 OpenableColumns.SIZE。 */
+    private fun querySize(ctx: Context, uri: Uri): Long? = runCatching {
+        ctx.contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { c ->
+            val idx = c.getColumnIndex(OpenableColumns.SIZE)
+            if (idx >= 0 && c.moveToFirst() && !c.isNull(idx)) c.getLong(idx) else null
+        }
+    }.getOrNull()?.takeIf { it > 0 }
+
+    /**
+     * OpenDocument 系选择器返回的 URI 可以持久保留读权限；取一下，Activity 重建后也还能读。
+     * GetContent 等来源不支持持久授权，失败就忽略（当次读取靠临时授权）。
+     */
+    fun takeReadPermission(ctx: Context, uris: List<Uri>) {
+        uris.forEach { uri ->
+            runCatching {
+                ctx.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+        }
+    }
+
     private fun copyUri(
         ctx: Context,
         uri: Uri,
         dest: File,
         onProgress: (String, Int, Int) -> Unit,
         shouldStop: () -> Boolean,
+        errors: MutableList<Throwable>? = null,
     ): String? {
         return try {
             ctx.contentResolver.openInputStream(uri).use { input ->
-                if (input == null) return L.s(R.string.imp_err_unreadable)
+                if (input == null) {
+                    errors?.add(IllegalStateException("openInputStream returned null"))
+                    return L.s(R.string.imp_err_unreadable)
+                }
                 FileOutputStream(dest).use { out ->
                     val buf = ByteArray(256 * 1024)
                     var total = 0L
@@ -1745,6 +1784,7 @@ object PackImporter {
             null
         } catch (t: Throwable) {
             dest.delete()
+            errors?.add(t)
             L.s(R.string.imp_err_unreadable)
         }
     }

@@ -87,6 +87,10 @@ object Uniform {
     /** 旧版本抓的原壁纸快照（Android 13 及以下才可能成功）。 */
     private const val SNAPSHOT = "wallpaper.png"
 
+    /** 当前贴在桌面/锁屏上的图是池子里的哪一张（删壁纸包时判断是否要立即换图）。 */
+    private const val KEY_DESK_SRC = "appliedDeskSrc"
+    private const val KEY_LOCK_SRC = "appliedLockSrc"
+
     /** 存日志的文件名（在 getExternalFilesDir 下，数据线能直接拷出来）。 */
     private const val LOG_NAME = "uniform-log.txt"
 
@@ -169,6 +173,8 @@ object Uniform {
             e.remove("appliedDay")
             e.remove("appliedDeskId")
             e.remove("appliedLockId")
+            e.remove(KEY_DESK_SRC)
+            e.remove(KEY_LOCK_SRC)
         }
         e.apply()
     }
@@ -207,6 +213,7 @@ object Uniform {
             runCatching { LauncherState.rerollWord(ctx) }
             setApplied(ctx, true)
             clearWallpaperIds(ctx)
+            clearWallpaperSources(ctx)
             scheduleNextDayAlarm(ctx)
             runCatching { UniformExtras.apply(ctx) }
             log(ctx, "壁纸池为空：跳过壁纸，只应用图标/桌面名/铃声")
@@ -223,6 +230,7 @@ object Uniform {
         return try {
             setWallpaper(wm, deskBmp, lockBmp)
             rememberWallpaperIds(ctx, wm)
+            rememberWallpaperSources(ctx, deskAsset, lockAsset)
             if (deskBmp != null && deskBmp !== lockBmp) deskBmp.recycle()
             if (lockBmp != null && lockBmp !== deskBmp) lockBmp.recycle()
 // 每穿一次抽一个词：这一整套（待调教/使用中/已调教）都用同一个词
@@ -277,6 +285,7 @@ object Uniform {
         return try {
             setWallpaper(wm, deskBmp, lockBmp)
             rememberWallpaperIds(ctx, wm)
+            rememberWallpaperSources(ctx, deskAsset, lockAsset)
             if (deskBmp != null && deskBmp !== lockBmp) deskBmp.recycle()
             if (lockBmp != null && lockBmp !== deskBmp) lockBmp.recycle()
             setAppliedDay(ctx, LocalDay.today())
@@ -296,6 +305,40 @@ object Uniform {
             .remove("appliedDeskId")
             .remove("appliedLockId")
             .apply()
+    }
+
+    private fun rememberWallpaperSources(ctx: Context, desk: WallSource?, lock: WallSource?) {
+        ctx.getSharedPreferences(SP, Context.MODE_PRIVATE).edit()
+            .putString(KEY_DESK_SRC, desk?.name)
+            .putString(KEY_LOCK_SRC, lock?.name)
+            .apply()
+    }
+
+    private fun clearWallpaperSources(ctx: Context) {
+        ctx.getSharedPreferences(SP, Context.MODE_PRIVATE).edit()
+            .remove(KEY_DESK_SRC)
+            .remove(KEY_LOCK_SRC)
+            .apply()
+    }
+
+    /**
+     * 壁纸包删除后调用：不脱下制服，也不把手机壁纸还原成常驻壁纸/系统默认。
+     * 如果当前桌面/锁屏用的图属于刚删的包（或旧数据没记住来源），立刻按今天的规则
+     * 从剩余启用包里重新选一张贴上去。没有其它可用壁纸时保持现状，不改系统壁纸。
+     * @param removedHashes 被删包清单里的文件（内容寻址文件名）
+     */
+    @Synchronized
+    fun retargetAfterWallPackRemoved(ctx: Context, removedHashes: Collection<String>): Boolean {
+        if (!uniformShouldBeOn(ctx) || removedHashes.isEmpty()) return false
+        val sp = ctx.getSharedPreferences(SP, Context.MODE_PRIVATE)
+        val deskSrc = sp.getString(KEY_DESK_SRC, null)
+        val lockSrc = sp.getString(KEY_LOCK_SRC, null)
+        val known = deskSrc != null || lockSrc != null
+        val usesRemoved = (deskSrc != null && deskSrc in removedHashes) ||
+            (lockSrc != null && lockSrc in removedHashes)
+        if (known && !usesRemoved) return false
+        if (!hasWallPool(ctx)) return false
+        return setTodayWallpaper(ctx, "壁纸包删除后换壁纸")
     }
 
     /** 我们贴完壁纸后系统给的壁纸 ID；用户手动换壁纸后这两个 ID 会变。 */

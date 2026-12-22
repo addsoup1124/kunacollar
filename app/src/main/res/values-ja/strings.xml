@@ -977,7 +977,6 @@ Samsung One UI：ユーザー補助 → インストール済みアプリ / ダ�
                             <string name="au_need_nearby_perm">ワイヤレスデバッグを見つけてペア設定するには「付近のデバイス」の許可が必要です。許可してから再試行してください。</string>
     <string name="res_no_file_picker">システムのファイル選択画面を開けません</string>
     <string name="res_no_file_picker_body">このシステムではファイル選択画面を利用できません（一部の HarmonyOS / カスタムシステムでは制限されます）。ファイルマネージャーをインストールしてから再試行するか、別の方法でファイルを端末に転送してください。</string>
-    <string name="res_del_wall_pack_title">この壁紙パックを削除しますか？</string>
     <string name="res_wall_disabled">無効</string>
     <string name="res_wall_pack_meta">%1$d 枚 · %2$s</string>
     <string name="res_wall_enabled">有効</string>
@@ -991,7 +990,6 @@ Samsung One UI：ユーザー補助 → インストール済みアプリ / ダ�
     <string name="res_wall_single_added">壁紙パック「%1$s」に追加しました</string>
     <string name="imp_err_wall_single_only">jpg / jpeg / png / webp 画像のみ対応しています</string>
     <string name="imp_err_wall_mixed">壁紙パックの zip 1 つ、または 1 枚以上の画像を選んでください（混在は不可）。</string>
-    <string name="res_del_wall_pack_body">この壁紙パックだけを削除します。他のパックはそのまま使えます。スマホ制服が有効な場合は先に元へ戻します。</string>
     <string name="au_mode_caption">モード</string>
     <string name="au_mode_short_standard">標準</string>
     <string name="au_mode_short_private">私的</string>

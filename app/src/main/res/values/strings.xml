@@ -923,7 +923,6 @@
                             <string name="au_need_nearby_perm">需要「附近设备」权限才能发现并配对无线调试，请允许后重试。</string>
     <string name="res_no_file_picker">无法打开系统文件选择器</string>
     <string name="res_no_file_picker_body">当前系统没有可用的文件选择器（部分鸿蒙 / 定制系统会限制）。请安装文件管理器后再试，或换用其他方式把文件传到手机上。</string>
-    <string name="res_del_wall_pack_title">删除这个壁纸包？</string>
     <string name="res_wall_disabled">未启用</string>
     <string name="res_wall_pack_meta">%1$d 张 · %2$s</string>
     <string name="res_wall_enabled">已启用</string>
@@ -937,7 +936,6 @@
     <string name="res_wall_single_added">已加入壁纸包「%1$s」</string>
     <string name="imp_err_wall_single_only">只支持 jpg / jpeg / png / webp 图片</string>
     <string name="imp_err_wall_mixed">一次只能导入一个壁纸包 zip，或者一张 / 多张图片；不要混选</string>
-    <string name="res_del_wall_pack_body">只删除这一个壁纸包；其它壁纸包继续可用。若正穿着手机制服，会先还原。</string>
     <string name="au_mode_caption">模式</string>
     <string name="au_mode_short_standard">标准</string>
     <string name="au_mode_short_private">私密</string>
