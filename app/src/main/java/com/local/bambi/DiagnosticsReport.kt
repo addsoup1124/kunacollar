@@ -210,6 +210,7 @@ object DiagnosticsReport {
         appendLine("== 无障碍 ==")
         runCatching { BambiAccessibilityService.refreshEnabled(app) }
         appendLine("enabledInSettings=${runCatching { BambiAccessibilityService.enabled() }.getOrDefault(false)}  connected=${runCatching { BambiAccessibilityService.connected }.getOrDefault(false)}  usable=${runCatching { BambiAccessibilityService.usable() }.getOrDefault(false)}  overlayDenied=${runCatching { BambiAccessibilityService.overlayDenied }.getOrDefault(false)}")
+        appendLine("writeSecureSettings=${runCatching { BambiAccessibilityService.hasWriteSecurePermission(app) }.getOrDefault(false)}")
         appendLine("restrictedSettingsAppOp=${restrictedSettingsMode(app)}")
         appendLine("accessibilityEnabledSecure=${runCatching { android.provider.Settings.Secure.getInt(app.contentResolver, android.provider.Settings.Secure.ACCESSIBILITY_ENABLED, -1) }.getOrDefault(-1)}")
         appendLine("bambiServiceInEnabledList=${bambiServiceListed(app)}")

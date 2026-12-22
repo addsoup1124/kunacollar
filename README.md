@@ -4,7 +4,7 @@
 
 KunaCollar 是一个 Android 本地音频播放器 / 日程提醒 / 打卡与自我约束工具。Kotlin + Jetpack Compose，数据保存在本机（SharedPreferences + JSON），没有后端服务。
 
-当前公开源码：**7.2.25（versionCode 9102）**。
+当前公开源码：**7.2.26（versionCode 9103）**。
 
 > **18+**：界面文案与使用场景围绕成人向催眠音频（Bambi Sleep 系列）设计，仓库中含有成人向文字。本项目与 Bambi Sleep 的原作者、版权方或官方站点没有关联。
 >
@@ -71,7 +71,7 @@ export BAMBI_RELEASE_KEY_PASSWORD=...
 
 | 变量 | 作用 |
 |---|---|
-| `BAMBI_VERSION_CODE` / `BAMBI_VERSION_NAME` | 覆盖 versionCode / versionName；未设置时默认 **9102 / 7.2.25**（当前公开版本，见 `app/build.gradle` 与 README 顶部） |
+| `BAMBI_VERSION_CODE` / `BAMBI_VERSION_NAME` | 覆盖 versionCode / versionName；未设置时默认 **9103 / 7.2.26**（当前公开版本，见 `app/build.gradle` 与 README 顶部） |
 | `BAMBI_APP_ID` | 覆盖 applicationId（默认 `com.local.bambi`） |
 | `BAMBI_EN=1` | 英文构建：默认界面为英文，并使用 `src/enSys` 的英文系统级文案（桌面名 / 无障碍名 / 小组件）。界面仍可在设置里切换语言 |
 | `BAMBI_IMPORT=0` | 关闭资源导入与课程编辑器入口 |
@@ -96,6 +96,7 @@ export BAMBI_RELEASE_KEY_PASSWORD=...
 ## 权限与系统功能说明
 
 - **无障碍服务**：用于识别前台应用并拦截受限应用、自动完成项圈激活的设置导航、读取系统配对码页面等。可在系统设置中随时关闭。
+- **WRITE_SECURE_SETTINGS**：首次激活项圈时由本机无线 ADB 授予；仅在项圈佩戴中或锁定期内用于把本应用重新加入无障碍服务列表（保留其它已启用服务），以自动恢复无障碍服务。
 - **设备所有者 / Profile Owner**：仅在你主动开启「项圈」并完成无线 ADB 配对后激活。标准模式（DO）会触发系统对私密空间和应用分身的限制；私密模式（PO）不会。源码默认选择私密模式。
 - **卸载拦截**：开启项圈后，系统会阻止从设置或 ADB 卸载本应用（`setUninstallBlocked`）。关闭项圈需要满足应用内规定的条件。请只在明确了解其行为时使用。
 - **修改系统设置 / 通知使用权 / 悬浮窗 / 使用情况访问 / 相机 / 定位 / 蓝牙** 等：用于壁纸、铃声、勿扰、拦截页、前台识别、锁打卡、郊狼联动等本地功能，均在应用内说明并由你自行授权。

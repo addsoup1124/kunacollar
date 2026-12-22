@@ -221,26 +221,48 @@ class BambiApp : Application() {
             }
             if (moved > 0) android.util.Log.i("BambiMigration", "单曲进度迁移 $moved 条")
         }
-        // 无障碍服务被系统/玩家关掉时，「限制应用」等于没开。
-        // 系统不允许 App 自己重新打开无障碍服务，所以只能提醒。
+        // 无障碍服务的常态化看门狗：
+        //   * 项圈佩戴中 / 锁定期：激活时已经用无线 ADB 授过 WRITE_SECURE_SETTINGS，
+        //     掉了就用它写回系统无障碍列表，不需要用户再操作；
+        //   * 没有这个权限（老用户/未激活项圈）或平时开「限制应用」：仍然只提醒，不能
+        //     也不会绕过系统权限强行打开。
         // 延迟几秒再判断：进程刚起来时服务可能还在重连，别误报。
         appScope.launch {
             runCatching {
                 // 先等 6 秒再判：进程刚起来时服务可能还在重连，别误报。
                 kotlinx.coroutines.delay(6_000)
-                // 之后每 15 分钟复查一次 —— 服务被系统干掉时不能只提醒一遍就算了。
-                // 通知本身有 6 小时限流，不会刷屏。
                 while (true) {
-                    if (com.local.bambi.immersive.ImmersivePrefs.full(
-                            com.local.bambi.immersive.ImmersivePrefs.holdApps
-                        ) && !com.local.bambi.immersive.BambiAccessibilityService.usable()
-                    ) {
-                        // 用量访问在顶班时不报"完全不生效"，那是误报
-                        if (!com.local.bambi.immersive.UsageAccess.granted(this@BambiApp)) {
+                    val ctx = this@BambiApp
+                    runCatching {
+                        com.local.bambi.immersive.BambiAccessibilityService.refreshEnabled(ctx)
+                    }
+                    val ownerOrTerm = com.local.bambi.admin.DeviceOwner.isOwner(ctx) ||
+                        com.local.bambi.immersive.LockTerm.active
+                    val holdApps = com.local.bambi.immersive.ImmersivePrefs.full(
+                        com.local.bambi.immersive.ImmersivePrefs.holdApps
+                    )
+                    val needsAttention = !com.local.bambi.immersive.BambiAccessibilityService.usable() &&
+                        (ownerOrTerm || (holdApps && !com.local.bambi.immersive.UsageAccess.granted(ctx)))
+                    if (needsAttention) {
+                        val healed = if (ownerOrTerm) {
+                            runCatching {
+                                com.local.bambi.immersive.BambiAccessibilityService.reenableWithGrantedPermission(ctx)
+                            }.getOrDefault(false)
+                        } else {
+                            false
+                        }
+                        // 自动恢复失败（没有 WRITE_SECURE_SETTINGS；老用户/尚未激活项圈）才继续通知。
+                        // 用量访问在顶班时不报"完全不生效"，那是误报。
+                        if (!healed && holdApps && !com.local.bambi.immersive.UsageAccess.granted(ctx)) {
                             com.local.bambi.notify.ReminderNotifier.showA11yOff(this@BambiApp)
                         }
                     }
-                    kotlinx.coroutines.delay(15 * 60_000)
+                    val delayMs = when {
+                        ownerOrTerm && !com.local.bambi.immersive.BambiAccessibilityService.usable() -> 10_000L
+                        ownerOrTerm -> 30_000L
+                        else -> 60_000L
+                    }
+                    kotlinx.coroutines.delay(delayMs)
                 }
             }
         }

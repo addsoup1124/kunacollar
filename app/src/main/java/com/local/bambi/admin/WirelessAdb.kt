@@ -432,6 +432,7 @@ object WirelessAdb {
                         "pm grant $pkg android.permission.BLUETOOTH_SCAN; " +
                         "pm grant $pkg android.permission.READ_MEDIA_AUDIO; " +
                         "pm grant $pkg android.permission.READ_EXTERNAL_STORAGE; " +
+                        "pm grant $pkg android.permission.WRITE_SECURE_SETTINGS; " +
                         "appops set $pkg SYSTEM_ALERT_WINDOW allow; " +
                         "appops set $pkg WRITE_SETTINGS allow; " +
                         "appops set $pkg GET_USAGE_STATS allow; " +

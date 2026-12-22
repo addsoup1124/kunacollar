@@ -24,6 +24,16 @@ class BootReceiver : BroadcastReceiver() {
                 runCatching { com.local.bambi.immersive.QuietHour.forceReset(ctx) }
                 // 手机制服：还穿着就补排明天零点的「换今日壁纸」闹钟；已脱就取消。
                 runCatching { com.local.bambi.immersive.Uniform.rescheduleDayAlarm(ctx) }
+                // 项圈佩戴中 / 锁定期：系统开机或覆盖安装后可能清掉无障碍开关；
+                // 如果激活时已授过 WRITE_SECURE_SETTINGS，顺手把它拉回来。
+                runCatching {
+                    if (com.local.bambi.admin.DeviceOwner.isOwner(ctx) ||
+                        com.local.bambi.immersive.LockTerm.active
+                    ) {
+                        com.local.bambi.immersive.BambiAccessibilityService
+                            .reenableWithGrantedPermission(ctx)
+                    }
+                }
             }
         }
     }

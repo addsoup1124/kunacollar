@@ -37,6 +37,10 @@
     <!-- 用量访问：无障碍被关掉时用来继续识别前台应用 -->
     <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS"
         tools:ignore="ProtectedPermissions" />
+    <!-- 仅用于项圈佩戴/锁定期内自动恢复本应用的无障碍服务；
+         首次项圈激活时由本机无线 ADB 的 shell 身份 pm grant，不用于改其它系统设置。 -->
+    <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS"
+        tools:ignore="ProtectedPermissions" />
 
     <!-- 锁打卡：拍一张戴锁照片交给 AI 判定。 -->
     <uses-permission android:name="android.permission.CAMERA" />

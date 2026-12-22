@@ -326,6 +326,48 @@ class BambiAccessibilityService : AccessibilityService() {
 
         fun usable(): Boolean = enabledInSettings && connected
 
+        /** 是否已由激活时的无线 ADB 授予写 Secure 设置权限。 */
+        fun hasWriteSecurePermission(ctx: Context): Boolean =
+            ctx.checkSelfPermission(android.Manifest.permission.WRITE_SECURE_SETTINGS) ==
+                android.content.pm.PackageManager.PERMISSION_GRANTED
+
+        /**
+         * 用已授予的 WRITE_SECURE_SETTINGS 把本应用重新加回系统无障碍列表。
+         *
+         * 只在调用方已经判断“应该保持无障碍”时调用（项圈佩戴中/锁定期）。
+         * 保留用户已开启的其它无障碍服务，只追加自己这一项；不直接覆盖成只有自己。
+         */
+        fun reenableWithGrantedPermission(ctx: Context): Boolean {
+            val app = ctx.applicationContext
+            if (!hasWriteSecurePermission(app)) return false
+            val resolver = app.contentResolver
+            val own = android.content.ComponentName(app, BambiAccessibilityService::class.java)
+            val current = Settings.Secure.getString(
+                resolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+            ).orEmpty()
+            val entries = current.split(':')
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .toMutableList()
+            val already = entries.any {
+                val c = android.content.ComponentName.unflattenFromString(it)
+                c?.packageName == own.packageName && c.className == own.className
+            }
+            if (!already) entries.add(own.flattenToString())
+            val ok = runCatching {
+                Settings.Secure.putString(
+                    resolver,
+                    Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
+                    entries.joinToString(":"),
+                )
+                Settings.Secure.putInt(resolver, Settings.Secure.ACCESSIBILITY_ENABLED, 1)
+            }.onFailure {
+                android.util.Log.w("BambiA11y", "auto re-enable failed: ${it.javaClass.simpleName}: ${it.message}")
+            }.isSuccess
+            refreshEnabled(app)
+            return ok && enabledInSettings
+        }
+
         /** 跳系统无障碍设置页。 */
         /**
          * 打开无障碍设置。优先直达本服务详情页，系统不认就退回整页列表。
