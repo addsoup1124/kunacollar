@@ -46,9 +46,6 @@ object LockTerm {
     /** 输入"今日放行码"的结果（要从界面区分：输错 vs 码已过期）。 */
     enum class DailyReleaseResult { OK, WRONG, EXPIRED, NOT_READY, INACTIVE }
 
-    /** 每日放行窗口长度：24 小时（滚动，不按自然日截断）。 */
-    private const val FREE_WINDOW_MS = 24L * 60 * 60 * 1000
-
     var active by mutableStateOf(false)
         private set
 
@@ -185,18 +182,15 @@ object LockTerm {
         }
         runCatching { ImmersivePrefs.setHoldUniformPref(ctx, true) }
 
-        active = true
-        this.byPlan = byPlan
-        targetDays = days.coerceIn(1, 60)
-        countedDays = 0
-        codeReady = false
-        code = (100000 + Random.nextInt(900000)).toString()
-        startedDay = LocalDay.today()
-        lastCountedDay = -1L
-        dailyCode = ""
-        dailyCodeReady = false
-        dailyCodeDay = -1L
-        freeUntil = 0L
+        applyState(
+            LockTermMachine.begin(
+                current = snapshot(),
+                days = days,
+                byPlan = byPlan,
+                today = LocalDay.today(),
+                endCode = (100000 + Random.nextInt(900000)).toString(),
+            )
+        )
         save(ctx)
 
         runCatching { Held.holdForTerm(ctx) }
@@ -214,57 +208,21 @@ object LockTerm {
 
     /** 当天音频完整走完时调用（BambiApp.onDayFinished 里）。 */
     fun onDayCompleted(ctx: Context) {
-        if (!active || codeReady) return
+        val s = snapshot()
+        if (!s.active || s.codeReady) return
         val today = LocalDay.today()
-        if (lastCountedDay == today) return
-        countedDays += 1
-        lastCountedDay = today
-        issueForToday(ctx)
-    }
-
-    /** 走完当天之后真正的发码逻辑 */
-    private fun issueForToday(ctx: Context) {
-        val today = LocalDay.today()
-
-        // 先判这一走是不是**最后一天**。
-        //
-        // 期末和日常是两件事，不能混：
-        //   - 走满整期 → 亮**期末码**，输入后整期结束（App 全放回、壁纸还原）
-        //   - 没走满   → 只发**当日码**，输对了自由 24 小时，期继续
-        //
-        // 之前的顺序错了：先发当日码，再判期末，结果最后一天同时挂着一个
-        // "放行 24 小时"的码和一个"结束整期"的码，玩家不知道该用哪个。
-        val lastDay = if (this.byPlan) {
-            remainingDaysInRound(ctx) == 0
-        } else {
-            countedDays >= targetDays
-        }
-
-        if (lastDay) {
-            // 期末：只要期末码，不要当日码
-            codeReady = true
-            dailyCode = ""
-            dailyCodeReady = false
-            dailyCodeDay = today
-            // 期结束后整期解锁，不需要再设 24 小时窗口
-            freeUntil = 0L
-        } else if (ImmersivePrefs.requireCode) {
-            dailyCode = (100000 + Random.nextInt(900000)).toString()
-            dailyCodeReady = true
-            dailyCodeDay = today
-            // 24 小时的起点是「播完这一刻」，不是「输码那一刻」。
-            // 否则拖到最后一刻再输，窗口就被人为拉长了。
-            codeIssuedAt = System.currentTimeMillis()
-        } else {
-            // 不要求码：走完直接放行 24 小时，不用输。
-            dailyCode = ""
-            dailyCodeReady = false
-            dailyCodeDay = today
-            freeUntil = System.currentTimeMillis() + FREE_WINDOW_MS
-        }
-
+        if (s.lastCountedDay == today) return
+        val remaining = if (s.byPlan) remainingDaysInRound(ctx) else 0
+        val next = LockTermMachine.completeDay(
+            s = s,
+            today = today,
+            now = System.currentTimeMillis(),
+            requireCode = ImmersivePrefs.requireCode,
+            remainingDaysInRound = remaining,
+            newDailyCode = (100000 + Random.nextInt(900000)).toString(),
+        )
+        applyState(next)
         save(ctx)
-        // 期内的码由 LockTerm 自己显示；Held 的码这期间不给
     }
 
     /**
@@ -278,21 +236,16 @@ object LockTerm {
      * 码保持亮着，界面明确提示已过期、要重新完整听完当天。
      */
     fun tryDailyRelease(ctx: Context, input: String): DailyReleaseResult {
-        if (!active) return DailyReleaseResult.INACTIVE
-        if (!dailyCodeReady) return DailyReleaseResult.NOT_READY
-        if (input.trim() != dailyCode) return DailyReleaseResult.WRONG
-        val base = if (codeIssuedAt > 0L) codeIssuedAt else System.currentTimeMillis()
-        val until = dailyWindowUntil(base)
-        if (!dailyWindowUsable(System.currentTimeMillis(), base)) return DailyReleaseResult.EXPIRED
-        freeUntil = until
-        dailyCodeReady = false
-        dailyCode = ""
-        save(ctx)
-        return DailyReleaseResult.OK
+        val (result, next) = LockTermMachine.tryDailyRelease(snapshot(), input, System.currentTimeMillis())
+        if (result == DailyReleaseResult.OK) {
+            applyState(next)
+            save(ctx)
+        }
+        return result
     }
 
     /** 每日放行窗口的截止时刻（纯函数）：从「播完/发码那一刻」起 24 小时。 */
-    internal fun dailyWindowUntil(codeIssuedAt: Long): Long = codeIssuedAt + FREE_WINDOW_MS
+    internal fun dailyWindowUntil(codeIssuedAt: Long): Long = codeIssuedAt + LockTermMachine.FREE_WINDOW_MS
 
     /** 在 now 这一刻，基于 codeIssuedAt 的每日放行窗口是否仍可用（纯函数）。 */
     internal fun dailyWindowUsable(now: Long, codeIssuedAt: Long): Boolean =
@@ -300,47 +253,33 @@ object LockTerm {
 
     /** 现在是否处在「每日放行」窗口里。 */
     fun inFreeWindow(): Boolean =
-        active && !codeReady && freeUntil > System.currentTimeMillis()
+        LockTermMachine.inFreeWindow(snapshot(), System.currentTimeMillis())
 
     /** 放行还剩多久（毫秒）。没在放行返回 0。 */
     fun freeRemainingMs(): Long =
-        if (!active || codeReady) 0L else (freeUntil - System.currentTimeMillis()).coerceAtLeast(0L)
+        LockTermMachine.freeRemainingMs(snapshot(), System.currentTimeMillis())
 
     /** 期还没走完的时候，说明还差着。 */
     fun stalled(): Boolean =
-        active && !codeReady && lastCountedDay != LocalDay.today() && countedDays > 0
+        LockTermMachine.stalled(snapshot(), LocalDay.today())
 
     /** 输入码结束这一期。 */
     fun tryRelease(ctx: Context, input: String): Boolean {
         if (!active) return true
-        if (!codeReady) return false
-        if (input.trim() != code) return false
-        end(ctx)
-        return true
+        val ok = LockTermMachine.tryRelease(snapshot(), input).first
+        if (ok) end(ctx)
+        return ok
     }
 
     /** 紧急停止：期作废，记一次逃跑。 */
     fun emergencyStop(ctx: Context) {
         if (!active) return
-        escaped += 1
+        applyState(LockTermMachine.emergencyStop(snapshot()))
         end(ctx)
     }
 
     private fun end(ctx: Context) {
-        active = false
-        codeReady = false
-        code = ""
-
-        countedDays = 0
-        targetDays = 0
-        byPlan = false
-        startedDay = -1L
-        lastCountedDay = -1L
-        dailyCode = ""
-        dailyCodeReady = false
-        dailyCodeDay = -1L
-        freeUntil = 0L
-        codeIssuedAt = 0L
+        applyState(LockTermMachine.ended(snapshot()))
         save(ctx)
         runCatching { Held.release(ctx) }
         // 还原壁纸同样很重（解码原图 + 写系统壁纸），别堵在输入期末码这一刻的主线程上
@@ -370,6 +309,41 @@ object LockTerm {
     fun dailyCodeDayForDiag(): Long = dailyCodeDay
     fun codeIssuedAtForDiag(): Long = codeIssuedAt
     fun freeUntilForDiag(): Long = freeUntil
+
+    /** 纯状态快照（读）与写回（applyState）；状态机规则在 LockTermMachine。 */
+    private fun snapshot(): LockTermState = LockTermState(
+        active = active,
+        countedDays = countedDays,
+        targetDays = targetDays,
+        byPlan = byPlan,
+        code = code,
+        codeReady = codeReady,
+        escaped = escaped,
+        startedDay = startedDay,
+        lastCountedDay = lastCountedDay,
+        dailyCode = dailyCode,
+        dailyCodeReady = dailyCodeReady,
+        dailyCodeDay = dailyCodeDay,
+        freeUntil = freeUntil,
+        codeIssuedAt = codeIssuedAt,
+    )
+
+    private fun applyState(s: LockTermState) {
+        active = s.active
+        countedDays = s.countedDays
+        targetDays = s.targetDays
+        byPlan = s.byPlan
+        code = s.code
+        codeReady = s.codeReady
+        escaped = s.escaped
+        startedDay = s.startedDay
+        lastCountedDay = s.lastCountedDay
+        dailyCode = s.dailyCode
+        dailyCodeReady = s.dailyCodeReady
+        dailyCodeDay = s.dailyCodeDay
+        freeUntil = s.freeUntil
+        codeIssuedAt = s.codeIssuedAt
+    }
 
     private fun sp(ctx: Context): SharedPreferences =
         ctx.getSharedPreferences(SP, Context.MODE_PRIVATE)
