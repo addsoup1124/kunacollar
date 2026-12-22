@@ -10,16 +10,16 @@ import com.local.bambi.data.Plan
 import com.local.bambi.data.PlanLoader
 import com.local.bambi.lock.ChastityEngine
 import com.local.bambi.lock.LockStore
-import com.local.bambi.notify.ReminderNotifier
 import com.local.bambi.player.PlayerEngine
+import com.local.bambi.startup.AccessibilityWatchdog
 import com.local.bambi.startup.AppStartup
+import com.local.bambi.startup.PlaybackCoordinator
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.launch
 
 class BambiApp : Application() {
 
@@ -158,140 +158,8 @@ class BambiApp : Application() {
         super.onCreate()
         instance = this
         AppStartup.initialize(this)
-
-        // 无障碍服务的常态化看门狗：
-        //   * 项圈佩戴中 / 锁定期：激活时已经用无线 ADB 授过 WRITE_SECURE_SETTINGS，
-        //     掉了就用它写回系统无障碍列表，不需要用户再操作；
-        //   * 没有这个权限（老用户/未激活项圈）或平时开「限制应用」：仍然只提醒，不能
-        //     也不会绕过系统权限强行打开。
-        // 延迟几秒再判断：进程刚起来时服务可能还在重连，别误报。
-        appScope.launch {
-            runCatching {
-                // 先等 6 秒再判：进程刚起来时服务可能还在重连，别误报。
-                kotlinx.coroutines.delay(6_000)
-                while (true) {
-                    val ctx = this@BambiApp
-                    runCatching {
-                        com.local.bambi.immersive.BambiAccessibilityService.refreshEnabled(ctx)
-                    }
-                    val ownerOrTerm = com.local.bambi.admin.DeviceOwner.isOwner(ctx) ||
-                        com.local.bambi.immersive.LockTerm.active
-                    val holdApps = com.local.bambi.immersive.ImmersivePrefs.full(
-                        com.local.bambi.immersive.ImmersivePrefs.holdApps
-                    )
-                    val needsAttention = !com.local.bambi.immersive.BambiAccessibilityService.usable() &&
-                        (ownerOrTerm || (holdApps && !com.local.bambi.immersive.UsageAccess.granted(ctx)))
-                    if (needsAttention) {
-                        val healed = if (ownerOrTerm) {
-                            runCatching {
-                                com.local.bambi.immersive.BambiAccessibilityService.reenableWithGrantedPermission(ctx)
-                            }.getOrDefault(false)
-                        } else {
-                            false
-                        }
-                        // 自动恢复失败（没有 WRITE_SECURE_SETTINGS；老用户/尚未激活项圈）才继续通知。
-                        // 用量访问在顶班时不报"完全不生效"，那是误报。
-                        if (!healed && holdApps && !com.local.bambi.immersive.UsageAccess.granted(ctx)) {
-                            com.local.bambi.notify.ReminderNotifier.showA11yOff(this@BambiApp)
-                        }
-                    }
-                    val delayMs = when {
-                        ownerOrTerm && !com.local.bambi.immersive.BambiAccessibilityService.usable() -> 10_000L
-                        ownerOrTerm -> 30_000L
-                        else -> 60_000L
-                    }
-                    kotlinx.coroutines.delay(delayMs)
-                }
-            }
-        }
-
-
-        // 播放时累计"实际听了多久"。引擎不认识计划和轮次，
-        // 所以由这里给它一个键：计划:轮次。轮次变了键会跟着变。
-        PlayerEngine.listenKeyProvider = {
-            runCatching { "${lastPlayedPlanId}:${course(lastPlayedPlanId).round}" }.getOrNull()
-        }
-
-        // 播放状态一变就通知桌面名字状态机（它只在 App 在后台时才真去切）
-        appScope.launch {
-            var last = PlayerEngine.isPlayingNow()
-            PlayerEngine.state.collect { s ->
-                if (s.playing != last) {
-                    last = s.playing
-                    runCatching { com.local.bambi.immersive.LauncherState.onPlaybackChanged(this@BambiApp) }
-                }
-                // 小组件跟着播放状态刷新（歌曲切换、进度变化都要更新）
-                runCatching { com.local.bambi.widget.WidgetUpdater.refresh(this@BambiApp) }
-            }
-        }
-
-        // 一整天听完了 → 按规则决定要不要打卡 + 缩短锁定期
-        PlayerEngine.onDayFinished = { day ->
-            // ---- 1) 记账：单步失败留痕，但不能拦住后面的解锁 ----
-            runCatching {
-                // 打卡要记到**正在听的那套课程**上，不是当前选中的那套
-                val repo = course(lastPlayedPlanId)
-                val avail = planById(lastPlayedPlanId).availableDays.map { it.dayIndex }
-
-                // 关键：**"能听"和"打卡"是两件事**，这里判的是后者。
-                if (repo.canCheckIn(day, avail)) {
-                    // 锁打卡：先挂起这一天的打卡，等「锁」页里拍照验证通过再补上。
-                    // 规则：必须先开「锁」模块 → 三个档位下都能开「锁打卡」→ 开关开了才拦。
-                    val needLock = com.local.bambi.lock.LockVerify.requiredForCheckin(this@BambiApp) &&
-                        !com.local.bambi.lock.LockVerify.passed(
-                            this@BambiApp, lastPlayedPlanId, repo.round, day
-                        )
-                    if (needLock) {
-                        runCatching {
-                            com.local.bambi.lock.LockVerify.setPending(
-                                this@BambiApp, lastPlayedPlanId, repo.round, day
-                            )
-                        }.onFailure { DayFinishDiag.error(this@BambiApp, "setPending", it) }
-                    } else {
-                        runCatching { repo.markDayCompleted(day, auto = true) }
-                            .onFailure { DayFinishDiag.error(this@BambiApp, "markDayCompleted", it) }
-                        if (com.local.bambi.data.UiPrefs.showLock) {
-                            runCatching { chastity.onDayCompleted(day, manual = false) }
-                                .onFailure { DayFinishDiag.error(this@BambiApp, "chastity.onDayCompleted", it) }
-                        }
-                        // 锁定期：只有"真的听完一天"才推进
-                        runCatching { com.local.bambi.immersive.LockTerm.onDayCompleted(this@BambiApp) }
-                            .onFailure { DayFinishDiag.error(this@BambiApp, "LockTerm.onDayCompleted", it) }
-                    }
-                }
-
-                // 收尾（含通关判定）放在 if **外面**
-                runCatching { syncRoundComplete() }
-                    .onFailure { DayFinishDiag.error(this@BambiApp, "syncRoundComplete", it) }
-            }.onFailure { DayFinishDiag.error(this@BambiApp, "onDayFinished.bookkeeping", it) }
-
-            // ---- 2) 解锁 / 收尾：不管账本那步成没成，都必须走到（7.2.21）----
-            // 以前这一步和记账包在同一个 runCatching 里：记账中途抛异常
-            // （例如 markDayCompleted 成功后 chastity / syncRoundComplete 抛）
-            // 会跳过 Held.release → “打卡显示成功，手机还锁着”。
-            // 期内：Held 保留，由 LockTerm 的放行码 / 期末码决定；
-            // 期外：播完就还回去，不需要码。
-            if (com.local.bambi.immersive.LockTerm.active) {
-                runCatching {
-                    com.local.bambi.immersive.TriggerSound.play(
-                        this@BambiApp, com.local.bambi.immersive.TriggerSound.GOOD_GIRL
-                    )
-                }.onFailure { DayFinishDiag.error(this@BambiApp, "TriggerSound", it) }
-            } else {
-                runCatching { com.local.bambi.immersive.Held.release(this@BambiApp) }
-                    .onFailure { DayFinishDiag.error(this@BambiApp, "Held.release", it) }
-                runCatching {
-                    com.local.bambi.immersive.TriggerSound.play(
-                        this@BambiApp, com.local.bambi.immersive.TriggerSound.GOOD_GIRL
-                    )
-                }.onFailure { DayFinishDiag.error(this@BambiApp, "TriggerSound", it) }
-            }
-            // 这一天结束，把运行时接管（音量/勿扰/离开判定）收干净
-            // 制服由 shutdown() 在 IO 线程还原（解码原图 + 写系统壁纸，主线程会卡）。
-            runCatching { com.local.bambi.immersive.ImmersiveSession.shutdown() }
-                .onFailure { DayFinishDiag.error(this@BambiApp, "ImmersiveSession.shutdown", it) }
-        }
-
+        AccessibilityWatchdog.start(this, appScope)
+        PlaybackCoordinator.install(this, appScope)
         AppStartup.afterCallbacks(this)
 
         // 上次通关的画面如果还没展示过（听的时候进程被回收了、或者手动标记的），
