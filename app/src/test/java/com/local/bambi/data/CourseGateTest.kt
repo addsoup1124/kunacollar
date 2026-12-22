@@ -2,6 +2,7 @@ package com.local.bambi.data
 
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertEquals
 import org.junit.Test
 
 /**
@@ -51,5 +52,20 @@ class CourseGateTest {
         assertTrue(CourseGate.canPlay(CourseMode.COURSE, completedRound = true, unlocked = false))
         assertFalse(CourseGate.canPlay(CourseMode.COURSE, completedRound = false, unlocked = false))
         assertTrue(CourseGate.canPlay(CourseMode.COURSE, completedRound = false, unlocked = true))
+    }
+
+    @Test
+    fun dueDay_midRoundIsFirstIncomplete() {
+        assertEquals(3, CourseGate.dueDay(listOf(1, 2, 3, 4), firstIncomplete = 3))
+    }
+
+    @Test
+    fun dueDay_allDoneIsLastDay() {
+        assertEquals(4, CourseGate.dueDay(listOf(1, 2, 3, 4), firstIncomplete = null))
+    }
+
+    @Test
+    fun dueDay_emptyAvailableFallsBackToDayOne() {
+        assertEquals(1, CourseGate.dueDay(emptyList(), firstIncomplete = null))
     }
 }

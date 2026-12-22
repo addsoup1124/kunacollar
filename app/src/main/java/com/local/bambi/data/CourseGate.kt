@@ -52,4 +52,15 @@ object CourseGate {
         val target = firstIncomplete ?: return false
         return dayIndex == target
     }
+
+    /**
+     * 今天该显示/提醒哪一天（课程页与提醒文案用）：
+     *   - 可用天列表为空（异常课程表）→ 1；
+     *   - 还有未完成的天 → 第一个未完成；
+     *   - 全部完成 → 最后一天（与抽取前 `firstIncomplete ?: avail.last()` 一致）。
+     */
+    fun dueDay(availableDays: List<Int>, firstIncomplete: Int?): Int {
+        if (availableDays.isEmpty()) return 1
+        return firstIncomplete ?: availableDays.last()
+    }
 }
