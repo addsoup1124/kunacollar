@@ -187,11 +187,12 @@ class CourseRepository(ctx: Context, val planId: String) {
      * 锁头在那儿表示的是"听了不打卡"。
      */
     fun isUnlocked(dayIndex: Int, availableDays: List<Int>): Boolean {
-        if (mode == CourseMode.FREE) return true
-        // 已经完成的天永远可以重听
-        if (isDayCompleted(dayIndex)) return true
-        val target = firstIncomplete(availableDays) ?: return true
-        return dayIndex == target
+        return CourseGate.isUnlocked(
+            mode = mode,
+            completed = isDayCompleted(dayIndex),
+            dayIndex = dayIndex,
+            firstIncomplete = firstIncomplete(availableDays),
+        )
     }
 
     /**
@@ -225,9 +226,11 @@ class CourseRepository(ctx: Context, val planId: String) {
      * 这是跟自由模式的区别：自由模式连打卡一起放开。
      */
     fun canPlay(dayIndex: Int, availableDays: List<Int>): Boolean {
-        if (mode == CourseMode.FREE) return true
-        if (hasCompletedRound) return true
-        return isUnlocked(dayIndex, availableDays)
+        return CourseGate.canPlay(
+            mode = mode,
+            completedRound = hasCompletedRound,
+            unlocked = isUnlocked(dayIndex, availableDays),
+        )
     }
 
     /**
@@ -239,13 +242,13 @@ class CourseRepository(ctx: Context, val planId: String) {
      * 自由模式两个都放开（能听、也能打卡）。
      */
     fun canCheckIn(dayIndex: Int, availableDays: List<Int>): Boolean {
-        if (mode == CourseMode.FREE) return true
-        // 已经记过的天不重复记
-        if (isDayCompleted(dayIndex)) return false
-        // 计划模式一天只记一次：提前听下一天可以，但不能在同一天把它也打卡。
-        if (todayCheckedIn()) return false
-        val target = firstIncomplete(availableDays) ?: return false
-        return dayIndex == target
+        return CourseGate.canCheckIn(
+            mode = mode,
+            completed = isDayCompleted(dayIndex),
+            todayCheckedIn = todayCheckedIn(),
+            dayIndex = dayIndex,
+            firstIncomplete = firstIncomplete(availableDays),
+        )
     }
 
     fun lockReason(dayIndex: Int, availableDays: List<Int>): LockReason? {
