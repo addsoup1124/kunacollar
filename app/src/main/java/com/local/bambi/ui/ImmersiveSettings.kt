@@ -446,6 +446,7 @@ private fun CodeEntry(
     value: String,
     onValue: (String) -> Unit,
     error: Boolean,
+    errorText: String = stringResource(R.string.m_code_wrong),
     label: String,
     action: String,
     onSubmit: () -> Unit,
@@ -461,7 +462,7 @@ private fun CodeEntry(
     )
     if (error) {
         Text(
-            stringResource(R.string.m_code_wrong),
+            errorText,
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.error,
         )
@@ -491,7 +492,8 @@ private fun SettingsCardSurface(content: @Composable ColumnScope.() -> Unit) {
 @Composable
 fun LockTermCard(ctx: Context) {
     var lockCode by remember { mutableStateOf("") }
-    var lockCodeError by remember { mutableStateOf(false) }
+    // null = 没错误；非 null = 错误提示（输错 / 码已过期）
+    var lockCodeError by remember { mutableStateOf<String?>(null) }
     var picking by remember { mutableStateOf(false) }
     // 期内「锁定期」内部的设置（开关本身、完成校验）也不许动 —— 用户要求只有
     // "完成本期" 和 "重置进度" 两条路能解锁
@@ -677,14 +679,16 @@ fun LockTermCard(ctx: Context) {
                             value = lockCode,
                             onValue = {
                                 lockCode = it
-                                lockCodeError = false
+                                lockCodeError = null
                             },
-                            error = lockCodeError,
+                            error = lockCodeError != null,
+                            errorText = lockCodeError ?: "",
                             label = stringResource(R.string.m_enter_release),
                             action = stringResource(R.string.m_end_term),
                             onSubmit = {
-                                lockCodeError = !LockTerm.tryRelease(ctx, lockCode)
-                                if (!lockCodeError) lockCode = ""
+                                val ok = LockTerm.tryRelease(ctx, lockCode)
+                                lockCodeError = if (ok) null else ctx.getString(R.string.m_code_wrong)
+                                if (ok) lockCode = ""
                             },
                         )
                     }
@@ -695,14 +699,22 @@ fun LockTermCard(ctx: Context) {
                             value = lockCode,
                             onValue = {
                                 lockCode = it
-                                lockCodeError = false
+                                lockCodeError = null
                             },
-                            error = lockCodeError,
+                            error = lockCodeError != null,
+                            errorText = lockCodeError ?: "",
                             label = stringResource(R.string.m_enter_daily),
                             action = stringResource(R.string.m_release_24h),
                             onSubmit = {
-                                lockCodeError = !LockTerm.tryDailyRelease(ctx, lockCode)
-                                if (!lockCodeError) lockCode = ""
+                                when (LockTerm.tryDailyRelease(ctx, lockCode)) {
+                                    LockTerm.DailyReleaseResult.OK -> {
+                                        lockCodeError = null
+                                        lockCode = ""
+                                    }
+                                    LockTerm.DailyReleaseResult.EXPIRED ->
+                                        lockCodeError = ctx.getString(R.string.m_daily_code_expired)
+                                    else -> lockCodeError = ctx.getString(R.string.m_code_wrong)
+                                }
                             },
                         )
                     }

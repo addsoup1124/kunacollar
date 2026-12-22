@@ -188,6 +188,7 @@ private fun BlockedScreen(appName: String, onClose: () -> Unit) {
     val termReady = LockTerm.codeReady
     val dailyReady = LockTerm.dailyCodeReady
     val freeLeftMs = LockTerm.freeRemainingMs()
+    var expiredCode by remember { mutableStateOf(false) }
 
     val state = when {
         // 期内：整期走完 → 期末码
@@ -206,7 +207,13 @@ private fun BlockedScreen(appName: String, onClose: () -> Unit) {
             inputLabel = stringResource(R.string.b_enter_daily),
             action = stringResource(R.string.b_release_24h),
             hasCode = true,
-            verify = { input -> LockTerm.tryDailyRelease(ctx, input) },
+            verify = { input ->
+                when (LockTerm.tryDailyRelease(ctx, input)) {
+                    LockTerm.DailyReleaseResult.OK -> { expiredCode = false; true }
+                    LockTerm.DailyReleaseResult.EXPIRED -> { expiredCode = true; false }
+                    else -> { expiredCode = false; false }
+                }
+            },
         )
         // 期内：还在放行窗口里（正常情况下拦不到这里，留着以防万一）
         termActive && freeLeftMs > 0L -> {
@@ -249,7 +256,7 @@ private fun BlockedScreen(appName: String, onClose: () -> Unit) {
             code.isBlank() -> error = ctx.getString(R.string.b_enter_first)
             !state.hasCode -> error = ctx.getString(R.string.b_no_code)
             runCatching { state.verify(code) }.getOrDefault(false) -> onClose()
-            else -> error = ctx.getString(R.string.b_wrong)
+            else -> error = if (expiredCode) ctx.getString(R.string.m_daily_code_expired) else ctx.getString(R.string.b_wrong)
         }
     }
 

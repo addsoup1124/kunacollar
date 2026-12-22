@@ -68,6 +68,9 @@ object Held {
         save(ctx)
     }
 
+    /** 诊断用：哪一天扣的（-1 = 没扣或锁定期 holdForTerm）。 */
+    fun heldDayForDiag(): Long = day
+
     /**
      * 无障碍服务用：这个包现在该不该被弹回去。
      *

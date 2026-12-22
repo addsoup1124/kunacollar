@@ -260,6 +260,7 @@
 <string name="m_clear">クリア</string>
 <string name="m_choose">選択</string>
     <string name="m_code_wrong">コードが正しくない</string>
+    <string name="m_daily_code_expired">解放コードの有効期限が切れました。24 時間は再生完了時点から起算され、その期間を過ぎています。本日の音声をもう一度最後まで再生して新しいコードを受け取ってください。</string>
     <string name="m_lock_term">ロック期間</string>
     <string name="m_term_until_round">\u0020· 今回のラウンド完了で終了</string>
     <string name="m_term_off">オフ</string>
@@ -391,6 +392,8 @@
     <string name="c_link_desc">再生前にデバイスへ接続；接続失敗時は再生しない</string>
     <string name="c_no_timeline">現在利用不可</string>
     <string name="v_pass_done">検証通過。本日のチェックインを補完した。</string>
+    <string name="v_pass_daily_code">ロック期間中：本日の解放コード %1$s、入力で 24 時間解放（設定 → テイクオーバー → ロック期間）。</string>
+    <string name="v_pass_term_code">ロック期間を満了：期末解除コード %1$s（設定 → テイクオーバー → ロック期間）。</string>
     <string name="v_unclear">判別できない。もう一度撮影する：</string>
     <string name="v_fail">不通過：</string>
     <string name="v_cancelled">撮影をキャンセルした。</string>

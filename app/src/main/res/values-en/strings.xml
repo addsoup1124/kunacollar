@@ -243,6 +243,7 @@
 <string name="m_clear">Clear</string>
 <string name="m_choose">Choose</string>
     <string name="m_code_wrong">Wrong code</string>
+    <string name="m_daily_code_expired">This release code has expired: its 24-hour window counts from when playback finished, and that time has passed. Play today\'s audio in full again to get a new code.</string>
     <string name="m_lock_term">Lock term</string>
     <string name="m_term_until_round">\u0020- ends when this round is finished</string>
     <string name="m_term_off">Off</string>
@@ -374,6 +375,8 @@
     <string name="c_link_desc">Connects before playback; playback does not start if the link fails</string>
     <string name="c_no_timeline">Not available</string>
     <string name="v_pass_done">Passed. The check-in for today has been completed.</string>
+    <string name="v_pass_daily_code">Lock term in progress: today\'s release code %1$s grants 24 hours (Settings → Takeover → Lock term).</string>
+    <string name="v_pass_term_code">Lock term complete: end-of-term code %1$s (Settings → Takeover → Lock term).</string>
     <string name="v_unclear">Cannot see it clearly. Try another photo:\u0020</string>
     <string name="v_fail">Not passed:\u0020</string>
     <string name="v_cancelled">Photo cancelled.</string>

@@ -259,6 +259,7 @@
 <string name="m_clear">清除</string>
 <string name="m_choose">选择</string>
     <string name="m_code_wrong">输入码不正确</string>
+    <string name="m_daily_code_expired">放行码已过期：24 小时从播完那一刻起算，已经过了。请重新完整听完当天音频再领新码。</string>
     <string name="m_lock_term">锁定期</string>
     <string name="m_term_until_round">\u0020· 完成本轮后结束</string>
     <string name="m_term_off">未开启</string>
@@ -390,6 +391,8 @@
     <string name="c_link_desc">播放前先连接设备；连接失败则不播放</string>
     <string name="c_no_timeline">暂不可用</string>
     <string name="v_pass_done">验证通过，已经补上今天的打卡。</string>
+    <string name="v_pass_daily_code">锁定期进行中：今日放行码 %1$s，输入后放行 24 小时（设置 → 接管 → 锁定期）。</string>
+    <string name="v_pass_term_code">锁定期已走满：期末解除码 %1$s（设置 → 接管 → 锁定期）。</string>
     <string name="v_unclear">看不清，重拍一张试试：</string>
     <string name="v_fail">没通过：</string>
     <string name="v_cancelled">取消了拍照。</string>

@@ -160,7 +160,8 @@ class BambiApp : Application() {
     override fun onCreate() {
         super.onCreate()
         instance = this
-        // collarStartupHook 在开源/发布源码集里是空实现，不提供任何隐藏解锁入口。
+        // 发布包：collarStartupHook 是空实现（没有 files/unlock 后门）。
+        // 测试包（src/testhook）：启动时检查 files/unlock，存在则释放 owner 并清关闭次数。
         runCatching { com.local.bambi.ui.collarStartupHook(this) }
         // 用户侧解除项圈只能走项圈页的关闭阶梯（后台累计收听时长）。
         // 让 CJK 字体选择与数字格式跟应用语言一致（§12.63）
@@ -287,14 +288,13 @@ class BambiApp : Application() {
 
         // 一整天听完了 → 按规则决定要不要打卡 + 缩短锁定期
         PlayerEngine.onDayFinished = { day ->
+            // ---- 1) 记账：单步失败留痕，但不能拦住后面的解锁 ----
             runCatching {
                 // 打卡要记到**正在听的那套课程**上，不是当前选中的那套
                 val repo = course(lastPlayedPlanId)
                 val avail = planById(lastPlayedPlanId).availableDays.map { it.dayIndex }
 
                 // 关键：**"能听"和"打卡"是两件事**，这里判的是后者。
-                // 通关过一次之后所有天都能听，但只有"该听的那天"会记账，
-                // 所以听完 Day 5（那天不该听）不会推进任何进度。
                 if (repo.canCheckIn(day, avail)) {
                     // 锁打卡：先挂起这一天的打卡，等「锁」页里拍照验证通过再补上。
                     // 规则：必须先开「锁」模块 → 三个档位下都能开「锁打卡」→ 开关开了才拦。
@@ -303,50 +303,54 @@ class BambiApp : Application() {
                             this@BambiApp, lastPlayedPlanId, repo.round, day
                         )
                     if (needLock) {
-                        com.local.bambi.lock.LockVerify.setPending(
-                            this@BambiApp, lastPlayedPlanId, repo.round, day
-                        )
+                        runCatching {
+                            com.local.bambi.lock.LockVerify.setPending(
+                                this@BambiApp, lastPlayedPlanId, repo.round, day
+                            )
+                        }.onFailure { DayFinishDiag.error(this@BambiApp, "setPending", it) }
                     } else {
-                        repo.markDayCompleted(day, auto = true)
-                        if (com.local.bambi.data.UiPrefs.showLock) chastity.onDayCompleted(day, manual = false)
+                        runCatching { repo.markDayCompleted(day, auto = true) }
+                            .onFailure { DayFinishDiag.error(this@BambiApp, "markDayCompleted", it) }
+                        if (com.local.bambi.data.UiPrefs.showLock) {
+                            runCatching { chastity.onDayCompleted(day, manual = false) }
+                                .onFailure { DayFinishDiag.error(this@BambiApp, "chastity.onDayCompleted", it) }
+                        }
                         // 锁定期：只有"真的听完一天"才推进
                         runCatching { com.local.bambi.immersive.LockTerm.onDayCompleted(this@BambiApp) }
+                            .onFailure { DayFinishDiag.error(this@BambiApp, "LockTerm.onDayCompleted", it) }
                     }
                 }
 
-                // 收尾（含通关判定）放在 if **外面**：
-                // 播放器放完一天时，这一天也可能早就被手动标记过了，
-                // 那时 canCheckIn 是 false，但不代表这一轮没走完。
-                syncRoundComplete()
+                // 收尾（含通关判定）放在 if **外面**
+                runCatching { syncRoundComplete() }
+                    .onFailure { DayFinishDiag.error(this@BambiApp, "syncRoundComplete", it) }
+            }.onFailure { DayFinishDiag.error(this@BambiApp, "onDayFinished.bookkeeping", it) }
 
-                // 全控档：这一天的音频完整走完了。
-                //
-                // 两种情形，规则不一样：
-                //   期内 → 只放「good girl」音效；码由 LockTerm.onDayCompleted 发
-                //         （期末码 / 当日放行码），制服整期保持不还原。
-                //   期外 → **不再要码**：播完就把限制解除、制服还原，一步到位。
-                //         期外的限制只覆盖"播放这段音频的时间"，用完了自然还回去，
-                //         再让人输一次 6 位码属于多此一举。
-                if (com.local.bambi.immersive.LockTerm.active) {
-                    runCatching {
-                        com.local.bambi.immersive.TriggerSound.play(
-                            this@BambiApp, com.local.bambi.immersive.TriggerSound.GOOD_GIRL
-                        )
-                    }
-                } else {
-                    runCatching { com.local.bambi.immersive.Held.release(this@BambiApp) }
-                    // 制服由下面的 shutdown() 在 IO 线程还原 —— 这里别再同步调一次
-                    // （解码原图 + 写系统壁纸，主线程会卡一下）。
-                    runCatching {
-                        com.local.bambi.immersive.TriggerSound.play(
-                            this@BambiApp, com.local.bambi.immersive.TriggerSound.GOOD_GIRL
-                        )
-                    }
-                }
-
-                // 这一天结束，把运行时接管（音量/勿扰/离开判定）收干净
-                runCatching { com.local.bambi.immersive.ImmersiveSession.shutdown() }
+            // ---- 2) 解锁 / 收尾：不管账本那步成没成，都必须走到（7.2.21）----
+            // 以前这一步和记账包在同一个 runCatching 里：记账中途抛异常
+            // （例如 markDayCompleted 成功后 chastity / syncRoundComplete 抛）
+            // 会跳过 Held.release → “打卡显示成功，手机还锁着”。
+            // 期内：Held 保留，由 LockTerm 的放行码 / 期末码决定；
+            // 期外：播完就还回去，不需要码。
+            if (com.local.bambi.immersive.LockTerm.active) {
+                runCatching {
+                    com.local.bambi.immersive.TriggerSound.play(
+                        this@BambiApp, com.local.bambi.immersive.TriggerSound.GOOD_GIRL
+                    )
+                }.onFailure { DayFinishDiag.error(this@BambiApp, "TriggerSound", it) }
+            } else {
+                runCatching { com.local.bambi.immersive.Held.release(this@BambiApp) }
+                    .onFailure { DayFinishDiag.error(this@BambiApp, "Held.release", it) }
+                runCatching {
+                    com.local.bambi.immersive.TriggerSound.play(
+                        this@BambiApp, com.local.bambi.immersive.TriggerSound.GOOD_GIRL
+                    )
+                }.onFailure { DayFinishDiag.error(this@BambiApp, "TriggerSound", it) }
             }
+            // 这一天结束，把运行时接管（音量/勿扰/离开判定）收干净
+            // 制服由 shutdown() 在 IO 线程还原（解码原图 + 写系统壁纸，主线程会卡）。
+            runCatching { com.local.bambi.immersive.ImmersiveSession.shutdown() }
+                .onFailure { DayFinishDiag.error(this@BambiApp, "ImmersiveSession.shutdown", it) }
         }
 
         runCatching {

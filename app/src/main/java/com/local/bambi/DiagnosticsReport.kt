@@ -17,9 +17,11 @@ import com.local.bambi.admin.WirelessAdb
 import com.local.bambi.alarm.PermissionAudit
 import com.local.bambi.data.LocalDay
 import com.local.bambi.immersive.BambiAccessibilityService
+import com.local.bambi.immersive.Held
 import com.local.bambi.immersive.ImmersivePrefs
 import com.local.bambi.immersive.LockTerm
 import com.local.bambi.immersive.UsageAccess
+import com.local.bambi.lock.LockVerify
 import com.local.bambi.net.ImportDiag
 import com.local.bambi.player.ListenLedger
 import java.io.File
@@ -83,6 +85,18 @@ object DiagnosticsReport {
             appendLine("modeCooldownRemainingMs=${ImmersivePrefs.modeCooldownRemaining(app)}")
             appendLine("lockTermActive=${LockTerm.active}  countedDays=${LockTerm.countedDays}  targetDays=${LockTerm.targetDays}  byPlan=${LockTerm.byPlan}  codeReady=${LockTerm.codeReady}  dailyCodeReady=${LockTerm.dailyCodeReady}  escaped=${LockTerm.escaped}")
             appendLine("lockTermFreeRemainingMs=${LockTerm.freeRemainingMs()}")
+            appendLine("held=${Held.held}  heldDay=${Held.heldDayForDiag()}  heldPackages=${ImmersivePrefs.heldPackages.size}  lockTermInFreeWindow=${LockTerm.inFreeWindow()}  lockTermStalled=${LockTerm.stalled()}")
+            appendLine("heldSampleBlocks=${ImmersivePrefs.heldPackages.firstOrNull()?.let { "$it -> ${Held.blocks(it)}" } ?: "<no held packages>"}")
+            appendLine("lockTermLastCountedDay=${LockTerm.lastCountedDayForDiag()}  lockTermDailyCodeDay=${LockTerm.dailyCodeDayForDiag()}  lockTermCodeIssuedAt=${LockTerm.codeIssuedAtForDiag()}  lockTermFreeUntil=${LockTerm.freeUntilForDiag()}")
+            val lvPending = runCatching { LockVerify.pending(app) }.getOrNull()
+            appendLine(
+                "lockVerify: switchVisible=${runCatching { LockVerify.switchVisible() }.getOrDefault(false)}  " +
+                    "checkinEnabled=${runCatching { LockVerify.checkinEnabled(app) }.getOrDefault(false)}  " +
+                    "requiredForCheckin=${runCatching { LockVerify.requiredForCheckin(app) }.getOrDefault(false)}  " +
+                    "todayPassed=${runCatching { LockVerify.todayPassed(app) }.getOrDefault(false)}  " +
+                    "pending=${lvPending?.let { "${it.planId}/${it.round}/${it.day} at ${stampFmt.format(Date(it.at))}" } ?: "<none>"}"
+            )
+            appendLine("dayFinishLastError=${DayFinishDiag.lastError(app) ?: "<none>"}")
             appendLine("note: 锁定期 active=true 时，App 启动的 LockTerm.load() 会把档位对齐成 FULL（支配）。")
         }.onFailure {
             appendLine("immersive section failed: ${it.javaClass.simpleName}: ${it.message}")

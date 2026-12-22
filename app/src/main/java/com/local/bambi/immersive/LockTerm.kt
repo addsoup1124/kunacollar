@@ -43,6 +43,9 @@ object LockTerm {
 
     private const val SP = "lockterm"
 
+    /** 输入"今日放行码"的结果（要从界面区分：输错 vs 码已过期）。 */
+    enum class DailyReleaseResult { OK, WRONG, EXPIRED, NOT_READY, INACTIVE }
+
     /** 每日放行窗口长度：24 小时（滚动，不按自然日截断）。 */
     private const val FREE_WINDOW_MS = 24L * 60 * 60 * 1000
 
@@ -270,18 +273,22 @@ object LockTerm {
      * 24 小时的起点是「播完那一刻」（codeIssuedAt），不是输码这一刻。
      * 否则拖到最后才输，窗口就被人为拉长了。
      *
-     * @return true 表示码对了
+     * 7.2.21：超过 24 小时的窗口后，正确的码也不能再放行（freeUntil 早已过去）。
+     * 以前这里仍返回 true 并清掉码，界面显示"成功"但人还被锁着——现在返回 [DailyReleaseResult.EXPIRED]，
+     * 码保持亮着，界面明确提示已过期、要重新完整听完当天。
      */
-    fun tryDailyRelease(ctx: Context, input: String): Boolean {
-        if (!active) return false
-        if (!dailyCodeReady) return false
-        if (input.trim() != dailyCode) return false
+    fun tryDailyRelease(ctx: Context, input: String): DailyReleaseResult {
+        if (!active) return DailyReleaseResult.INACTIVE
+        if (!dailyCodeReady) return DailyReleaseResult.NOT_READY
+        if (input.trim() != dailyCode) return DailyReleaseResult.WRONG
         val base = if (codeIssuedAt > 0L) codeIssuedAt else System.currentTimeMillis()
-        freeUntil = base + FREE_WINDOW_MS
+        val until = base + FREE_WINDOW_MS
+        if (System.currentTimeMillis() >= until) return DailyReleaseResult.EXPIRED
+        freeUntil = until
         dailyCodeReady = false
         dailyCode = ""
         save(ctx)
-        return true
+        return DailyReleaseResult.OK
     }
 
     /** 现在是否处在「每日放行」窗口里。 */
@@ -350,6 +357,12 @@ object LockTerm {
         val plan = app.duePlan()
         return plan.availableDays.count { !app.course(plan.id).isDayCompleted(it.dayIndex) }
     }
+
+    // ---- 诊断 / 排障读取用（不要把状态改成公开可写） ----
+    fun lastCountedDayForDiag(): Long = lastCountedDay
+    fun dailyCodeDayForDiag(): Long = dailyCodeDay
+    fun codeIssuedAtForDiag(): Long = codeIssuedAt
+    fun freeUntilForDiag(): Long = freeUntil
 
     private fun sp(ctx: Context): SharedPreferences =
         ctx.getSharedPreferences(SP, Context.MODE_PRIVATE)

@@ -147,7 +147,18 @@ fun LockVerifyCheckinCard(ctx: Context, enabled: Boolean, onChanged: () -> Unit 
                         }
                         val completed = LockVerify.completePending(ctx)
                         okColor = true
-                        status = if (completed) ctx.getString(R.string.v_pass_done) else ctx.getString(R.string.v_pass_reason, v.reason)
+                        status = if (completed) {
+                            val base = ctx.getString(R.string.v_pass_done)
+                            val term = com.local.bambi.immersive.LockTerm
+                            when {
+                                // 锁定期里“打卡成功”不等于解锁：把放行码/解除码直接告诉用户
+                                term.active && term.codeReady ->
+                                    base + "\n" + ctx.getString(R.string.v_pass_term_code, term.code)
+                                term.active && term.dailyCodeReady ->
+                                    base + "\n" + ctx.getString(R.string.v_pass_daily_code, term.dailyCode)
+                                else -> base
+                            }
+                        } else ctx.getString(R.string.v_pass_reason, v.reason)
                         onChanged()
                     } else {
                         okColor = false
