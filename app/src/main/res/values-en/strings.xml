@@ -871,7 +871,7 @@
     <string name="au_off_only_ok">Got it</string>
     <!-- collar: removal ladder. The cumulative listening number stays internal, never shown in UI. -->
     <string name="au_close_permanent">Permanently worn — it cannot be removed</string>
-    <string name="au_wear_stage_first">The first removal is free (one-time exemption).</string>
+    <string name="au_wear_stage_first">Once worn, the system blocks uninstalling this app. The first removal is free (one-time exemption).</string>
     <string name="au_wear_stage_need">The next removal requires %1$d hours of total listening.</string>
     <string name="au_wear_stage_permanent">This is the final wearing. Once this activation succeeds, it becomes permanent and can never be removed.</string>
     <string name="au_close_title">Remove the collar?</string>

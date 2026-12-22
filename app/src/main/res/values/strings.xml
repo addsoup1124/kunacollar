@@ -870,7 +870,7 @@
     <string name="au_off_only_ok">知道了</string>
     <!-- 项圈：关闭阶梯。累计收听的数值只放后台，界面不显示 -->
     <string name="au_close_permanent">项圈已永久佩戴，不能再摘下</string>
-    <string name="au_wear_stage_first">第一次摘下免费（仅一次豁免）。</string>
+    <string name="au_wear_stage_first">佩戴后系统会阻止卸载本应用；第一次摘下免费（仅一次豁免）。</string>
     <string name="au_wear_stage_need">下次摘下需累计收听满 %1$d 小时。</string>
     <string name="au_wear_stage_permanent">这是最后一次佩戴；本次佩戴成功后永久生效，之后不能再摘下。</string>
     <string name="au_close_title">摘下项圈？</string>

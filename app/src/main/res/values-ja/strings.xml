@@ -903,7 +903,7 @@ bambi を離れる（ホーム・他のアプリ・ブロック画面に覆わ�
     <string name="au_off_only_ok">わかった</string>
     <!-- 首輪：取り外しの段階。累計視聴の数値は内部のみで、画面には出さない -->
     <string name="au_close_permanent">永久着用中のため、もう外せない</string>
-    <string name="au_wear_stage_first">初回の取り外しは無料（1 回限りの免除）。</string>
+    <string name="au_wear_stage_first">着用すると、このアプリをアンインストールできなくなります。初回の取り外しは無料（1 回限りの免除）。</string>
     <string name="au_wear_stage_need">次回の取り外しには累計視聴 %1$d 時間が必要。</string>
     <string name="au_wear_stage_permanent">これが最後の着用です。今回の着用が成功すると永久着用となり、二度と外せません。</string>
     <string name="au_close_title">首輪を外す？</string>
