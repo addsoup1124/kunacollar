@@ -56,7 +56,7 @@ object LimitWatchdog {
         val pkg = UsageAccess.lastForeground(ctx) ?: return
         lastPkg = pkg
 
-        if (pkg == ctx.packageName || !Held.blocks(pkg)) {
+        if (pkg == ctx.packageName || !Held.blocks(ctx, pkg)) {
             com.local.bambi.ui.BlockerOverlay.syncWithForeground(pkg)
             return
         }

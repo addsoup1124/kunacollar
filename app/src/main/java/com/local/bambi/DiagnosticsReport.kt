@@ -86,7 +86,7 @@ object DiagnosticsReport {
             appendLine("lockTermActive=${LockTerm.active}  countedDays=${LockTerm.countedDays}  targetDays=${LockTerm.targetDays}  byPlan=${LockTerm.byPlan}  codeReady=${LockTerm.codeReady}  dailyCodeReady=${LockTerm.dailyCodeReady}  escaped=${LockTerm.escaped}")
             appendLine("lockTermFreeRemainingMs=${LockTerm.freeRemainingMs()}")
             appendLine("held=${Held.held}  heldDay=${Held.heldDayForDiag()}  heldPackages=${ImmersivePrefs.heldPackages.size}  lockTermInFreeWindow=${LockTerm.inFreeWindow()}  lockTermStalled=${LockTerm.stalled()}")
-            appendLine("heldSampleBlocks=${ImmersivePrefs.heldPackages.firstOrNull()?.let { "$it -> ${Held.blocks(it)}" } ?: "<no held packages>"}")
+            appendLine("heldSampleBlocks=${ImmersivePrefs.heldPackages.firstOrNull()?.let { "$it -> ${Held.blocks(app, it)}" } ?: "<no held packages>"}")
             appendLine("lockTermLastCountedDay=${LockTerm.lastCountedDayForDiag()}  lockTermDailyCodeDay=${LockTerm.dailyCodeDayForDiag()}  lockTermCodeIssuedAt=${LockTerm.codeIssuedAtForDiag()}  lockTermFreeUntil=${LockTerm.freeUntilForDiag()}")
             val lvPending = runCatching { LockVerify.pending(app) }.getOrNull()
             appendLine(

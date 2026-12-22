@@ -72,6 +72,20 @@ object Held {
     fun heldDayForDiag(): Long = day
 
     /**
+     * 期外跨天自动解扣（7.2.22）。
+     *
+     * 「到第二天自动解扣」以前只在 [load]（BambiApp.onCreate）里做；但无障碍服务
+     * 常驻时 App 进程可以好几天不重启，而 [blocks] 又不看 [day] → 昨天暂停时扣上的
+     * App 过了 0 点仍会被拦。这里在每次拦截判断前补一次过期检查。
+     * 锁定期（holdForTerm，[day] = -1，LockTerm.active）整期保留，不在此列。
+     */
+    fun expireIfStale(ctx: Context) {
+        if (!held) return
+        if (LockTerm.active) return
+        if (day > 0 && day != LocalDay.today()) release(ctx)
+    }
+
+    /**
      * 无障碍服务用：这个包现在该不该被弹回去。
      *
      * 电话、拨号、系统界面永远放行 —— 这是硬边界，不随开关变。
@@ -79,7 +93,8 @@ object Held {
      * 锁定期内还多一道判断：如果正处在「每日放行窗口」里（当天听完并输了码，
      * 距那次播完不到 24 小时），这一段时间不拦。
      */
-    fun blocks(pkg: String): Boolean {
+    fun blocks(ctx: Context, pkg: String): Boolean {
+        expireIfStale(ctx)
         if (!held) return false
         if (!ImmersivePrefs.active(ImmersivePrefs.holdApps)) return false
         if (pkg in EXEMPT || pkg in NEVER) return false

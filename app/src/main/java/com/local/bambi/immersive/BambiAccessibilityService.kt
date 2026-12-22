@@ -94,7 +94,7 @@ class BambiAccessibilityService : AccessibilityService() {
 
         // 约束档 / 支配档：被扣住的 App 一露头就盖拦截页。
         // 只做"盖拦截页/回桌面"这两个动作，不读它界面的任何东西。
-        if (pkg != packageName && Held.blocks(pkg)) maybeBlock(pkg)
+        if (pkg != packageName && Held.blocks(this, pkg)) maybeBlock(pkg)
     }
 
     /**
@@ -218,7 +218,7 @@ class BambiAccessibilityService : AccessibilityService() {
             // 条件一变（开始播放 / 开锁定期）下一轮就接手。
             if (Held.held || LockTerm.active) {
                 val p = lastPackage
-                if (p != null && p != packageName && Held.blocks(p)) maybeBlock(p)
+                if (p != null && p != packageName && Held.blocks(this@BambiAccessibilityService, p)) maybeBlock(p)
             // 前台已经不是被挡的 App 了就把悬浮层收掉
             runCatching { com.local.bambi.ui.BlockerOverlay.syncWithForeground(p) }
             }
