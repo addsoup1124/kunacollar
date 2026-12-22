@@ -147,23 +147,27 @@ class CourseRepository(ctx: Context, val planId: String) {
     }
 
     private fun doneMap(): JSONObject {
-        val raw = sp.getString(k("done"), null) ?: return JSONObject()
-        return try {
-            JSONObject(raw)
-        } catch (t: Throwable) {
-            // 原文先备份（DataHealth），这次先当空对象让界面能开；下一次写入不会丢证据。
-            DataHealth.reportCorrupt(appCtx, "course3", k("done"), raw, t)
-            JSONObject()
+        val raw = sp.getString(k("done"), null)
+        return when (val parsed = CourseCodec.parseObject(raw)) {
+            CourseCodec.Parsed.Missing -> JSONObject()
+            is CourseCodec.Parsed.Ok -> parsed.value
+            is CourseCodec.Parsed.Corrupt -> {
+                // 原文先备份（DataHealth），这次先当空对象让界面能开；下一次写入不会丢证据。
+                DataHealth.reportCorrupt(appCtx, "course3", k("done"), raw ?: "", parsed.error)
+                JSONObject()
+            }
         }
     }
 
     private fun checkInArray(): JSONArray {
-        val raw = sp.getString(k("checkins"), null) ?: return JSONArray()
-        return try {
-            JSONArray(raw)
-        } catch (t: Throwable) {
-            DataHealth.reportCorrupt(appCtx, "course3", k("checkins"), raw, t)
-            JSONArray()
+        val raw = sp.getString(k("checkins"), null)
+        return when (val parsed = CourseCodec.parseArray(raw)) {
+            CourseCodec.Parsed.Missing -> JSONArray()
+            is CourseCodec.Parsed.Ok -> parsed.value
+            is CourseCodec.Parsed.Corrupt -> {
+                DataHealth.reportCorrupt(appCtx, "course3", k("checkins"), raw ?: "", parsed.error)
+                JSONArray()
+            }
         }
     }
 

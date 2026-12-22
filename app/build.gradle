@@ -198,8 +198,8 @@ android {
         //       存原值时也用 URI 记录识别，避免把制服片段误存成原值。
         // 版本号可以由环境变量覆盖：中英两套计划各自独立发版，不该共用一个号。
         // 不设时默认就是当前公开源码的版本（与 README 顶部一致）；改版时两处一起改。
-        versionCode = System.getenv("BAMBI_VERSION_CODE") ? System.getenv("BAMBI_VERSION_CODE").toInteger() : 9112
-        versionName = System.getenv("BAMBI_VERSION_NAME") ?: "7.2.35"
+        versionCode = System.getenv("BAMBI_VERSION_CODE") ? System.getenv("BAMBI_VERSION_CODE").toInteger() : 9113
+        versionName = System.getenv("BAMBI_VERSION_NAME") ?: "7.2.36"
 
         // 英文构建默认英文界面，中文构建默认跟随系统。
         // 生成到 BuildConfig 而不是运行期猜（比如看 assets 里有没有英文课程表），
@@ -347,6 +347,7 @@ configurations.all {
 
 dependencies {
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
     implementation("androidx.core:core-ktx:1.18.0")
     implementation("androidx.activity:activity-compose:1.10.1")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
