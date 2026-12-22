@@ -1,5 +1,6 @@
 package com.local.bambi.data
 
+import android.content.Context
 import android.util.Log
 import java.time.Instant
 import java.time.ZoneId
@@ -56,6 +57,40 @@ object StartupHealth {
             null
         }
     }
+
+    /**
+     * 运行期监督循环（无障碍看门狗等）的失败记录：不算启动步骤，但一样进诊断，
+     * 避免循环异常后静默消失、用户端看不出。
+     */
+    fun note(step: String, t: Throwable) {
+        try {
+            val f = Failure(System.currentTimeMillis(), step, "${t.javaClass.simpleName}: ${t.message ?: ""}")
+            synchronized(this) {
+                if (failures.size < MAX_FAILURES) failures.add(f)
+            }
+            Log.w(TAG, "runtime failure: $step", t)
+        } catch (_: Throwable) {
+            // 记录失败本身不能影响业务
+        }
+    }
+
+    /**
+     * 把本次启动的健康摘要落到 SharedPreferences，下次启动后诊断里仍能看到「上次启动」，
+     * 不再只存在于内存、重启即丢。best-effort，失败不影响启动。
+     */
+    fun persist(ctx: Context) {
+        runCatching {
+            ctx.applicationContext.getSharedPreferences("bambi_health", Context.MODE_PRIVATE).edit()
+                .putString("last_startup", summary())
+                .putLong("last_startup_at", System.currentTimeMillis())
+                .apply()
+        }
+    }
+
+    fun lastSummary(ctx: Context): String? = runCatching {
+        ctx.applicationContext.getSharedPreferences("bambi_health", Context.MODE_PRIVATE)
+            .getString("last_startup", null)
+    }.getOrNull()
 
     @Synchronized
     fun summary(): String {

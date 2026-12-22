@@ -24,6 +24,7 @@ import com.local.bambi.immersive.ImmersivePrefs
 import com.local.bambi.immersive.LockTerm
 import com.local.bambi.immersive.UsageAccess
 import com.local.bambi.lock.LockVerify
+import com.local.bambi.lock.LockStore
 import com.local.bambi.net.ImportDiag
 import com.local.bambi.player.ListenLedger
 import java.io.File
@@ -55,6 +56,9 @@ object DiagnosticsReport {
 
         appendLine("== 启动健康 ==")
         appendLine(StartupHealth.summary())
+        runCatching { StartupHealth.lastSummary(app) }.getOrNull()?.let {
+            appendLine("上次启动: ${it.replace("\n", " | ")}")
+        }
         appendLine()
 
         appendLine("== 数据健康 ==")
@@ -77,6 +81,11 @@ object DiagnosticsReport {
         val blocked = runCatching { DeviceOwner.isUninstallBlocked(app) }.getOrDefault(false)
         val pref = runCatching { DeviceOwner.modePref(app) }.getOrNull()
         appendLine("currentMode=${current ?: "none"}  isDeviceOwner=$isDo  isProfileOwner=$isPo  isOwner=$isOwner")
+        appendLine(
+            "ownerState=${runCatching { DeviceOwner.ownerState(app).name }.getOrElse { "err" }}  " +
+                "uninstallBlockedState=${runCatching { DeviceOwner.uninstallBlockedState(app).name }.getOrElse { "err" }}  " +
+                "wearingVerified=${runCatching { DeviceOwner.isWearingVerified(app) }.getOrNull()}"
+        )
         appendLine("uninstallBlocked=$blocked  modePref=${pref ?: "?"}  modeChosen=${runCatching { DeviceOwner.hasModeChoice(app) }.getOrDefault(false)}")
         val collar = runCatching { Collar.state(app) }.getOrNull()
         if (collar != null) {
@@ -90,6 +99,15 @@ object DiagnosticsReport {
         val totalMs = runCatching { ListenLedger.totalMs() }.getOrDefault(0L)
         appendLine("listenTotal: ${totalMs / 3600000} h ${(totalMs / 60000) % 60} min")
         appendLine("collarDecision: ${runCatching { Collar.decide(app).toString() }.getOrElse { "err:${it.javaClass.simpleName}" }}")
+        val lockSession = runCatching { (app as? com.local.bambi.BambiApp)?.chastity?.status() }.getOrNull()
+        val lockSessionText = when (lockSession) {
+            null -> "unknown(unavailable)"
+            LockStore.SessionState.None -> "NONE"
+            is LockStore.SessionState.Active -> "ACTIVE"
+            LockStore.SessionState.Corrupt -> "DATA_CORRUPT"
+            else -> lockSession.javaClass.simpleName
+        }
+        appendLine("chastityLockSession=$lockSessionText")
         appendLine()
 
         appendLine("== 接管档位 / 锁定期 ==")

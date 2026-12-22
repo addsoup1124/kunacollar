@@ -32,9 +32,12 @@ class ChastityEngine(val store: LockStore, ctx: Context) {
 
     // ---------------- 状态 ----------------
 
-    fun active(): LockSession? = store.activeSession()
+    /** 三态读取：None / Active / Corrupt（损坏不能当成已解锁）。 */
+    fun status(): LockStore.SessionState = store.sessionState()
 
-    fun isLocked(): Boolean = active() != null
+    fun active(): LockSession? = (status() as? LockStore.SessionState.Active)?.session
+
+    fun isLocked(): Boolean = status() is LockStore.SessionState.Active
 
     fun remainingMs(): Long = active()?.let { LockClock.remaining(it) } ?: 0L
 
@@ -59,7 +62,8 @@ class ChastityEngine(val store: LockStore, ctx: Context) {
     /** 开始一个锁定期。hours 会被硬上限夹住。 */
     fun start(hours: Int, mode: String = "SOFT"): Boolean {
         if (cooldownRemainingMs() > 0) return false
-        if (store.activeSession() != null) return false
+        // 损坏的 active 记录不是「未锁定」：不允许开新锁覆盖它（首次锁/紧急处理仍可走自己的入口）。
+        if (store.sessionState() !== LockStore.SessionState.None) return false
 
         val wanted = TimeUnit.HOURS.toMillis(hours.toLong()).coerceIn(TimeUnit.MINUTES.toMillis(10), HARD_CAP_MS)
         val now = System.currentTimeMillis()
@@ -75,9 +79,10 @@ class ChastityEngine(val store: LockStore, ctx: Context) {
             mode = mode,
             code = code,
         )
-        store.saveSession(s)
-        store.addEvent(LockEvent(id, now, "LOCK", wanted, "开始锁定期 ${hours}h"))
-        return true
+        return store.saveSessionAndEvent(
+            s,
+            LockEvent(id, now, "LOCK", wanted, "开始锁定期 ${hours}h"),
+        )
     }
 
     /** 按毫秒增减剩余时间，永远被硬上限夹住 */
@@ -92,8 +97,7 @@ class ChastityEngine(val store: LockStore, ctx: Context) {
             syncedAtElapsed = SystemClock.elapsedRealtime(),
             endAtWall = now + newRemain,
         )
-        store.saveSession(updated)
-        store.addEvent(LockEvent(s.id, now, type, deltaMs, note))
+        store.saveSessionAndEvent(updated, LockEvent(s.id, now, type, deltaMs, note))
 
         if (newRemain <= 0) {
             lastCode = s.code

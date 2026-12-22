@@ -3,6 +3,7 @@ package com.local.bambi.admin
 import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
 import android.content.Context
+import android.util.Log
 
 /**
  * 「防卸载」开关的后端：设备所有者 + setUninstallBlocked。
@@ -21,6 +22,12 @@ object DeviceOwner {
 
     /** 两种项圈身份：DO = 整机设备所有者，PO = 主用户 Profile Owner（保留私密空间）。 */
     enum class AdminMode { DO, PO }
+
+    /** 三态 Owner 查询：系统查询异常必须是 UNKNOWN，不能当成「没有 Owner」。 */
+    enum class OwnerState { NONE, DO, PO, UNKNOWN }
+
+    /** 三态卸载拦截查询。 */
+    enum class BlockedState { YES, NO, UNKNOWN }
 
     /** dpm 命令与 Manifest 里注册的组件名完全一致。 */
     const val COMPONENT = "com.local.bambi/com.local.bambi.admin.BambiDeviceAdminReceiver"
@@ -55,6 +62,49 @@ object DeviceOwner {
 
     fun hasModeChoice(ctx: Context): Boolean =
         prefs(ctx).getBoolean(KEY_MODE_CHOSEN, false)
+
+    /**
+     * 严格三态：两次系统查询都成功且为 false 才返回 [OwnerState.NONE]；
+     * 任何查询抛异常 → [OwnerState.UNKNOWN]（不能当成已摘下）。
+     */
+    fun ownerState(ctx: Context): OwnerState {
+        val app = ctx.applicationContext
+        return try {
+            val d = dpm(app)
+            if (d.isDeviceOwnerApp(app.packageName)) OwnerState.DO
+            else if (d.isProfileOwnerApp(app.packageName)) OwnerState.PO
+            else OwnerState.NONE
+        } catch (t: Throwable) {
+            Log.w("DeviceOwner", "ownerState failed: ${t.javaClass.simpleName}: ${t.message}")
+            OwnerState.UNKNOWN
+        }
+    }
+
+    /** 严格三态：卸载拦截是否开启；查询异常 → UNKNOWN。 */
+    fun uninstallBlockedState(ctx: Context): BlockedState {
+        val app = ctx.applicationContext
+        return try {
+            if (dpm(app).isUninstallBlocked(admin(app), app.packageName)) BlockedState.YES
+            else BlockedState.NO
+        } catch (t: Throwable) {
+            Log.w("DeviceOwner", "uninstallBlockedState failed: ${t.javaClass.simpleName}: ${t.message}")
+            BlockedState.UNKNOWN
+        }
+    }
+
+    /**
+     * 严格版 isWearing：true=确认佩戴，false=确认未佩戴，null=状态未知。
+     * 激活流程的最终核验用它，避免查询异常被当成成功/失败。
+     */
+    fun isWearingVerified(ctx: Context): Boolean? = when (ownerState(ctx)) {
+        OwnerState.NONE -> false
+        OwnerState.UNKNOWN -> null
+        OwnerState.DO, OwnerState.PO -> when (uninstallBlockedState(ctx)) {
+            BlockedState.YES -> true
+            BlockedState.NO -> false
+            BlockedState.UNKNOWN -> null
+        }
+    }
 
     /** 本应用是不是设备所有者。 */
     fun isDeviceOwner(ctx: Context): Boolean =
@@ -108,7 +158,7 @@ object DeviceOwner {
      */
     fun release(ctx: Context): Boolean {
         val app = ctx.applicationContext
-        return runCatching {
+        return try {
             val d = dpm(app)
             val a = admin(app)
             if (isDeviceOwner(app)) {
@@ -121,8 +171,12 @@ object DeviceOwner {
             }
             runCatching { d.removeActiveAdmin(a) }
             prefs(app).edit().putBoolean(KEY_BLOCKED, false).apply()
-            // 以系统实际身份为准：任何一步被吞掉都不能再向调用方谎报“已摘下”。
-            !isOwner(app) && !isUninstallBlocked(app)
-        }.getOrDefault(false)
+            // 以系统实际身份为准（严格三态）：只有两次系统查询都成功且确认没有任何 owner
+            // 才算真的摘下；查询异常（UNKNOWN）不能当成「没有 Owner」。
+            ownerState(app) == OwnerState.NONE
+        } catch (t: Throwable) {
+            Log.w("DeviceOwner", "release failed: ${t.javaClass.simpleName}: ${t.message}")
+            false
+        }
     }
 }

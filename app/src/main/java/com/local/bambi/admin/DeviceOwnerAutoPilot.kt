@@ -405,7 +405,11 @@ object DeviceOwnerAutoPilot {
      * 配对完成后才释放旧身份并立刻设置新身份，不经过关闭阶梯。
      */
     private fun alreadyOwnerOrWrongMode(c: android.content.Context): Boolean {
-        val current = DeviceOwner.currentMode(c) ?: return false
+        val current = when (DeviceOwner.ownerState(c)) {
+            DeviceOwner.OwnerState.DO -> DeviceOwner.AdminMode.DO
+            DeviceOwner.OwnerState.PO -> DeviceOwner.AdminMode.PO
+            else -> return false
+        }
         if (current == DeviceOwner.modePref(c)) {
             done()
         } else {
@@ -415,6 +419,33 @@ object DeviceOwnerAutoPilot {
     }
 
     private fun done() {
+        val c = app ?: run {
+            fail("app context missing")
+            return
+        }
+        // 最终核验 1：Owner 身份必须与选定模式一致，且是严格三态查询确认的。
+        val want = when (DeviceOwner.modePref(c)) {
+            DeviceOwner.AdminMode.DO -> DeviceOwner.OwnerState.DO
+            DeviceOwner.AdminMode.PO -> DeviceOwner.OwnerState.PO
+        }
+        val actual = DeviceOwner.ownerState(c)
+        if (actual != want) {
+            fail("最终核验失败：Owner 身份不符（期望 $want，实际 $actual）")
+            return
+        }
+        // 自动激活过程中若档位/课程被改掉，落锁前再兜回可佩戴状态
+        runCatching { com.local.bambi.immersive.ImmersivePrefs.prepareCollarMode(c) }
+        // 最终核验 2：防卸载必须真的设置成功，失败/未知都不能报 DONE。
+        if (!DeviceOwner.setUninstallBlocked(c, true)) {
+            fail("最终核验失败：开启防卸载失败")
+            return
+        }
+        // 最终核验 3：重新读取系统状态，确认确实处于佩戴态。
+        if (DeviceOwner.isWearingVerified(c) != true) {
+            fail("最终核验失败：防卸载未生效或状态未知")
+            return
+        }
+
         handler.removeCallbacks(watchdog)
         running = false
         busy = false
@@ -423,10 +454,6 @@ object DeviceOwnerAutoPilot {
         detail = ""
         pendingPairAddress = null
         pendingConnectAddress = null
-        val c = app ?: return
-        // 自动激活过程中若档位/课程被改掉，落锁前再兜回可佩戴状态
-        com.local.bambi.immersive.ImmersivePrefs.prepareCollarMode(c)
-        DeviceOwner.setUninstallBlocked(c, true)
         // 把 App 拉回前台，让用户看到结果。后台启动可能被系统拦；失败也不影响已完成的激活。
         runCatching {
             c.startActivity(
@@ -824,10 +851,11 @@ object DeviceOwnerAutoPilot {
                 ctx, DeviceOwner.modePref(ctx), forceDo, pendingConnectAddress,
                 beforeSetOwner = if (switchingFlow) {
                     {
-                        if (!DeviceOwner.isOwner(ctx)) error("BAMBI_SWITCH_NOT_OWNER")
+                        if (DeviceOwner.ownerState(ctx) != DeviceOwner.OwnerState.DO &&
+                            DeviceOwner.ownerState(ctx) != DeviceOwner.OwnerState.PO
+                        ) error("BAMBI_SWITCH_NOT_OWNER")
                         // 配对/连接/检查都完成后才在这里释放旧身份，紧接着设置新身份。
-                        DeviceOwner.release(ctx)
-                        if (DeviceOwner.isOwner(ctx)) error("BAMBI_SWITCH_RELEASE_FAILED")
+                        if (!DeviceOwner.release(ctx)) error("BAMBI_SWITCH_RELEASE_FAILED")
                     }
                 } else null,
             )

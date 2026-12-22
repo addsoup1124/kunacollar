@@ -133,6 +133,7 @@ object AppStartup {
         StartupHealth.step("ImmersiveSession.init#2") { ImmersiveSession.init(app) }
         // 桌面名字状态机：启动时按真实状态对齐一次（应用可能上次被强杀）
         StartupHealth.step("LauncherState.init") { LauncherState.init(app) }
+        StartupHealth.persist(app)
     }
 
     /** 启动后段：播放回调已经安装好之后调用（锁模块评估、闹钟重排）。 */
@@ -143,5 +144,6 @@ object AppStartup {
         }
         // 闹钟是一次性的，每次冷启动都重排，避免链断掉
         StartupHealth.step("AlarmScheduler.rescheduleAll") { AlarmScheduler.rescheduleAll(app) }
+        StartupHealth.persist(app)
     }
 }

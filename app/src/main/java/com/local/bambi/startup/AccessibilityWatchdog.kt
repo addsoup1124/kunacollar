@@ -2,12 +2,14 @@ package com.local.bambi.startup
 
 import com.local.bambi.BambiApp
 import com.local.bambi.admin.DeviceOwner
+import com.local.bambi.data.StartupHealth
 import com.local.bambi.immersive.BambiAccessibilityService
 import com.local.bambi.immersive.ImmersivePrefs
 import com.local.bambi.immersive.LockTerm
 import com.local.bambi.immersive.UsageAccess
 import com.local.bambi.notify.ReminderNotifier
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -23,20 +25,28 @@ object AccessibilityWatchdog {
 
     fun start(app: BambiApp, scope: CoroutineScope) {
         scope.launch {
-            runCatching {
-                delay(6_000)
-                while (true) {
+            delay(6_000)
+            while (true) {
+                var nextDelayMs = 60_000L
+                try {
                     val ctx = app
-                    runCatching { BambiAccessibilityService.refreshEnabled(ctx) }
+                    try {
+                        BambiAccessibilityService.refreshEnabled(ctx)
+                    } catch (t: Throwable) {
+                        StartupHealth.note("AccessibilityWatchdog.refreshEnabled", t)
+                    }
                     val ownerOrTerm = DeviceOwner.isOwner(ctx) || LockTerm.active
                     val holdApps = ImmersivePrefs.full(ImmersivePrefs.holdApps)
                     val needsAttention = !BambiAccessibilityService.usable() &&
                         (ownerOrTerm || (holdApps && !UsageAccess.granted(ctx)))
                     if (needsAttention) {
                         val healed = if (ownerOrTerm) {
-                            runCatching {
+                            try {
                                 BambiAccessibilityService.reenableWithGrantedPermission(ctx)
-                            }.getOrDefault(false)
+                            } catch (t: Throwable) {
+                                StartupHealth.note("AccessibilityWatchdog.reenable", t)
+                                false
+                            }
                         } else {
                             false
                         }
@@ -46,14 +56,19 @@ object AccessibilityWatchdog {
                             ReminderNotifier.showA11yOff(app)
                         }
                     }
-                    delay(
-                        when {
-                            ownerOrTerm && !BambiAccessibilityService.usable() -> 10_000L
-                            ownerOrTerm -> 30_000L
-                            else -> 60_000L
-                        }
-                    )
+                    nextDelayMs = when {
+                        ownerOrTerm && !BambiAccessibilityService.usable() -> 10_000L
+                        ownerOrTerm -> 30_000L
+                        else -> 60_000L
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (t: Throwable) {
+                    // 单轮异常只记一笔，不让整个看门狗协程退出；按 60s 退避继续下一轮。
+                    StartupHealth.note("AccessibilityWatchdog.round", t)
+                    nextDelayMs = 60_000L
                 }
+                delay(nextDelayMs)
             }
         }
     }
