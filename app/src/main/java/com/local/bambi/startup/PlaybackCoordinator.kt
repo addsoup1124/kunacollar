@@ -112,4 +112,24 @@ object PlaybackCoordinator {
         runCatching { ImmersiveSession.shutdown() }
             .onFailure { DayFinishDiag.error(app, "ImmersiveSession.shutdown", it) }
     }
+
+    /**
+     * 锁打卡验证通过后补打卡（由 LockVerify 调用；原 BambiApp.completeDayAfterLockVerify）。
+     * 规则和 [handleDayFinished] 的记账段一致：只有"该听的那天"才记账；
+     * 同时推进锁定期、给软件锁加时、做通关判定。
+     */
+    fun completeDayAfterLockVerify(app: BambiApp, planId: String, round: Int, day: Int): Boolean {
+        val repo = runCatching { app.course(planId) }.getOrNull() ?: return false
+        if (repo.round != round) return false
+        val avail = runCatching {
+            app.planById(planId).availableDays.map { it.dayIndex }
+        }.getOrDefault(emptyList())
+        if (!repo.canCheckIn(day, avail)) return false
+
+        repo.markDayCompleted(day, auto = true)
+        if (UiPrefs.showLock) app.chastity.onDayCompleted(day, manual = false)
+        runCatching { LockTerm.onDayCompleted(app) }
+        app.syncRoundComplete()
+        return true
+    }
 }

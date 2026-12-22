@@ -6,7 +6,6 @@ import com.local.bambi.data.CourseRepository
 import com.local.bambi.data.Plan
 import com.local.bambi.lock.ChastityEngine
 import com.local.bambi.lock.LockStore
-import com.local.bambi.player.PlayerEngine
 import com.local.bambi.startup.AccessibilityWatchdog
 import com.local.bambi.startup.AppStartup
 import com.local.bambi.startup.PlaybackCoordinator
@@ -85,27 +84,6 @@ class BambiApp : Application() {
         // 上次通关的画面如果还没展示过（听的时候进程被回收了、或者手动标记的），
         // 这里补上。syncRoundComplete 自己会判要不要弹。
         syncRoundComplete()
-    }
-
-    /**
-     * 锁打卡验证通过后补打卡（由 LockVerify 调用）。
-     *
-     * 规则和 [PlayerEngine.onDayFinished] 里完全一致：
-     * 只有"该听的那天"才记账；同时推进锁定期、给软件锁加时、做通关判定。
-     */
-    fun completeDayAfterLockVerify(planId: String, round: Int, day: Int): Boolean {
-        val repo = runCatching { course(planId) }.getOrNull() ?: return false
-        if (repo.round != round) return false
-        val avail = runCatching {
-            planById(planId).availableDays.map { it.dayIndex }
-        }.getOrDefault(emptyList())
-        if (!repo.canCheckIn(day, avail)) return false
-
-        repo.markDayCompleted(day, auto = true)
-        if (com.local.bambi.data.UiPrefs.showLock) chastity.onDayCompleted(day, manual = false)
-        runCatching { com.local.bambi.immersive.LockTerm.onDayCompleted(this) }
-        syncRoundComplete()
-        return true
     }
 
     // ---------------- 本轮完成的反馈 ----------------

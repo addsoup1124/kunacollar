@@ -282,14 +282,21 @@ object LockTerm {
         if (!dailyCodeReady) return DailyReleaseResult.NOT_READY
         if (input.trim() != dailyCode) return DailyReleaseResult.WRONG
         val base = if (codeIssuedAt > 0L) codeIssuedAt else System.currentTimeMillis()
-        val until = base + FREE_WINDOW_MS
-        if (System.currentTimeMillis() >= until) return DailyReleaseResult.EXPIRED
+        val until = dailyWindowUntil(base)
+        if (!dailyWindowUsable(System.currentTimeMillis(), base)) return DailyReleaseResult.EXPIRED
         freeUntil = until
         dailyCodeReady = false
         dailyCode = ""
         save(ctx)
         return DailyReleaseResult.OK
     }
+
+    /** 每日放行窗口的截止时刻（纯函数）：从「播完/发码那一刻」起 24 小时。 */
+    internal fun dailyWindowUntil(codeIssuedAt: Long): Long = codeIssuedAt + FREE_WINDOW_MS
+
+    /** 在 now 这一刻，基于 codeIssuedAt 的每日放行窗口是否仍可用（纯函数）。 */
+    internal fun dailyWindowUsable(now: Long, codeIssuedAt: Long): Boolean =
+        now < dailyWindowUntil(codeIssuedAt)
 
     /** 现在是否处在「每日放行」窗口里。 */
     fun inFreeWindow(): Boolean =

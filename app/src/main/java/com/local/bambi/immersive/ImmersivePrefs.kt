@@ -100,11 +100,28 @@ object ImmersivePrefs {
      *   - 自由 → 计划是升档，除锁定期外不拦（不受项圈/冷却影响）；
      *   - 计划 → 自由会降成沉浸，戴项圈或冷却中必须锁住。
      */
-    fun courseModeBlockReason(ctx: Context, targetFree: Boolean): ModeBlock? {
-        if (LockTerm.active) return ModeBlock.LOCK_TERM
+    fun courseModeBlockReason(ctx: Context, targetFree: Boolean): ModeBlock? =
+        courseModeBlockReasonPure(
+            lockTermActive = LockTerm.active,
+            targetFree = targetFree,
+            collarWearing = isCollarWearing(ctx),
+            cooldownActive = modeCooldownRemaining(ctx) > 0L,
+        )
+
+    /**
+     * [courseModeBlockReason] 的纯策略版本（JVM 可测）：
+     * 锁定期最容易挡住（计划→自由也算）；只挡降档；先项圈后冷却。
+     */
+    internal fun courseModeBlockReasonPure(
+        lockTermActive: Boolean,
+        targetFree: Boolean,
+        collarWearing: Boolean,
+        cooldownActive: Boolean,
+    ): ModeBlock? {
+        if (lockTermActive) return ModeBlock.LOCK_TERM
         if (!targetFree) return null
-        if (isCollarWearing(ctx)) return ModeBlock.COLLAR
-        if (modeCooldownRemaining(ctx) > 0L) return ModeBlock.COOLDOWN
+        if (collarWearing) return ModeBlock.COLLAR
+        if (cooldownActive) return ModeBlock.COOLDOWN
         return null
     }
 
@@ -119,11 +136,32 @@ object ImmersivePrefs {
     }
 
     /** 当前能不能切到 target；不能则返回原因。升档永远允许（升档本身会重新开始 24h 冷却）。 */
-    fun modeBlockReason(ctx: Context, target: Mode): ModeBlock? {
-        if (LockTerm.active && target != Mode.FULL) return ModeBlock.LOCK_TERM
-        if (rank(target) < rank(mode)) {
-            if (isCollarWearing(ctx)) return ModeBlock.COLLAR
-            if (modeCooldownRemaining(ctx) > 0L) return ModeBlock.COOLDOWN
+    fun modeBlockReason(ctx: Context, target: Mode): ModeBlock? =
+        modeBlockReasonPure(
+            current = mode,
+            target = target,
+            lockTermActive = LockTerm.active,
+            collarWearing = isCollarWearing(ctx),
+            cooldownActive = modeCooldownRemaining(ctx) > 0L,
+        )
+
+    /**
+     * [modeBlockReason] 的纯策略版本（JVM 可测）：
+     *   - 锁定期内除「支配」外都不能切；
+     *   - 升档永远允许；
+     *   - 降档先看项圈（COLLAR），再看 24h 冷却（COOLDOWN）。
+     */
+    internal fun modeBlockReasonPure(
+        current: Mode,
+        target: Mode,
+        lockTermActive: Boolean,
+        collarWearing: Boolean,
+        cooldownActive: Boolean,
+    ): ModeBlock? {
+        if (lockTermActive && target != Mode.FULL) return ModeBlock.LOCK_TERM
+        if (rank(target) < rank(current)) {
+            if (collarWearing) return ModeBlock.COLLAR
+            if (cooldownActive) return ModeBlock.COOLDOWN
         }
         return null
     }

@@ -5,6 +5,7 @@ import com.local.bambi.R
 import android.content.Context
 import android.net.Uri
 import com.local.bambi.BambiApp
+import com.local.bambi.startup.PlaybackCoordinator
 import com.local.bambi.data.UiPrefs
 import com.local.bambi.net.ApiClient
 import com.local.bambi.net.ApiPrefs
@@ -176,7 +177,9 @@ object LockVerify {
     fun completePending(ctx: Context): Boolean {
         val app = ctx.applicationContext as? BambiApp ?: return false
         val p = pending(ctx) ?: return false
-        val marked = runCatching { app.completeDayAfterLockVerify(p.planId, p.round, p.day) }
+        val marked = runCatching {
+            PlaybackCoordinator.completeDayAfterLockVerify(app, p.planId, p.round, p.day)
+        }
             .getOrDefault(false)
         if (marked) clearPending(ctx)
         return marked
@@ -192,7 +195,9 @@ object LockVerify {
         val p = pending(ctx) ?: return
         clearPending(ctx)
         runCatching {
-            (ctx.applicationContext as? BambiApp)?.completeDayAfterLockVerify(p.planId, p.round, p.day)
+            (ctx.applicationContext as? BambiApp)?.let {
+                PlaybackCoordinator.completeDayAfterLockVerify(it, p.planId, p.round, p.day)
+            }
         }
     }
 
