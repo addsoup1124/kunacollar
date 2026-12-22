@@ -969,4 +969,5 @@
     <string name="au_mode_switch_switching">Switching mode…</string>
     <string name="au_mode_switch_failed">Mode switch did not finish. The collar is currently off (this is not counted). Turn the switch back on to wear it again.</string>
     <string name="au_mode_switch_failed_still">Mode switch failed; the collar is still worn (this is not counted). Check wireless debugging and network, then try again.</string>
+    <string name="org_owner_name">Bambi\'s Keeper</string>
 </resources>

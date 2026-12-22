@@ -4,6 +4,7 @@ import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
 import android.content.Context
 import android.util.Log
+import com.local.bambi.R
 
 /**
  * 「防卸载」开关的后端：设备所有者 + setUninstallBlocked。
@@ -146,8 +147,29 @@ object DeviceOwner {
             // 第三次摘下后的下一次佩戴：防卸载真正打开时立刻把 Counted(3) + 佩戴中落成 Permanent。
             // 失败也不回滚佩戴；Collar.state() 下次读取时会再对账。
             runCatching { Collar.sync(ctx) }
+            applyOwnerIdentity(ctx)
         }
         return ok
+    }
+
+    /**
+     * DO / PO 可以把「组织名称」交给系统显示——部分系统/ROM 会把
+     * 「此设备归贵组织所有」显示成「此设备归<org>所有」。这里用带点角色扮演的名字
+     * （主人 / Master / ご主人様），只是文字，不改变任何权限或功能。
+     *
+     * 注意：系统那句“归贵组织所有”本身是系统/ROM 的固定文案，App 无法保证所有位置都替换；
+     * 能改的只有organization name。失败静默忽略（没有 owner / ROM 不支持）。
+     */
+    fun applyOwnerIdentity(ctx: Context) {
+        if (!isOwner(ctx)) return
+        runCatching {
+            dpm(ctx).setOrganizationName(
+                admin(ctx),
+                com.local.bambi.i18n.L.s(R.string.org_owner_name),
+            )
+        }.onFailure {
+            Log.w("DeviceOwner", "setOrganizationName failed: ${it.javaClass.simpleName}: ${it.message}")
+        }
     }
 
     /**

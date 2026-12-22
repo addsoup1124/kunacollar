@@ -968,4 +968,5 @@
     <string name="au_mode_switch_switching">正在切换模式…</string>
     <string name="au_mode_switch_failed">模式切换未完成，项圈当前已解除（本次不计次数）。可重新打开开关佩戴。</string>
     <string name="au_mode_switch_failed_still">模式切换失败，项圈仍在佩戴（本次不计次数）。请检查无线调试和网络后重试。</string>
+    <string name="org_owner_name">Bambi 的饲主</string>
 </resources>

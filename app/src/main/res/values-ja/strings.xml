@@ -1022,4 +1022,5 @@ Samsung One UI：ユーザー補助 → インストール済みアプリ / ダ�
     <string name="au_mode_switch_switching">モードを切り替えています…</string>
     <string name="au_mode_switch_failed">モードの切り替えが完了しませんでした。現在、首輪は解除されています（回数には含まれません）。スイッチを入れ直して装着できます。</string>
     <string name="au_mode_switch_failed_still">モードの切り替えに失敗しましたが、首輪は装着されたままです（回数には含まれません）。ワイヤレスデバッグとネットワークを確認して再試行してください。</string>
+    <string name="org_owner_name">Bambi の飼い主</string>
 </resources>

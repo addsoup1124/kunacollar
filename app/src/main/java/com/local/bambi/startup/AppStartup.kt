@@ -3,6 +3,7 @@ package com.local.bambi.startup
 import com.local.bambi.BambiApp
 import com.local.bambi.CrashLogger
 import com.local.bambi.admin.Collar
+import com.local.bambi.admin.DeviceOwner
 import com.local.bambi.alarm.AlarmScheduler
 import com.local.bambi.data.CourseMode
 import com.local.bambi.data.DataHealth
@@ -124,6 +125,7 @@ object AppStartup {
         }
         // 项圈状态：设备所有者身份下把本地状态补写进系统镜像（防清数据洗白）
         StartupHealth.step("Collar.sync") { Collar.sync(app) }
+        StartupHealth.step("DeviceOwner.applyOwnerIdentity") { DeviceOwner.applyOwnerIdentity(app) }
 
         StartupHealth.step("ReminderNotifier.ensureChannel") { ReminderNotifier.ensureChannel(app) }
         StartupHealth.step("AudioStore.init") { AudioStore.init(app) }
