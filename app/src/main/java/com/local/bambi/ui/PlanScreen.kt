@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import com.local.bambi.R
 import com.local.bambi.data.CourseRepository
 import com.local.bambi.immersive.ImmersivePrefs
+import com.local.bambi.immersive.LockTerm
 import com.local.bambi.data.Day
 import com.local.bambi.data.Plan
 import com.local.bambi.lock.ChastityEngine
@@ -527,31 +528,49 @@ private fun PlanSwitcher(
     activeId: String,
     onSelect: (String) -> Unit,
 ) {
+    val locked = LockTerm.active
     Row(
         Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         plans.forEach { p ->
             val selected = p.id == activeId
+            val lockedTarget = !selected && locked
+            val fg = when {
+                selected -> MaterialTheme.colorScheme.onPrimary
+                lockedTarget -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                else -> MaterialTheme.colorScheme.onSurfaceVariant
+            }
             Surface(
                 modifier = Modifier
                     .clip(RoundedCornerShape(999.dp))
-                    .clickable { onSelect(p.id) },
+                    .clickable(enabled = !selected && !lockedTarget) { onSelect(p.id) },
                 shape = RoundedCornerShape(999.dp),
-                color = if (selected) MaterialTheme.colorScheme.primary
-                else MaterialTheme.colorScheme.surface,
-                border = if (selected) null
+                color = when {
+                    selected -> MaterialTheme.colorScheme.primary
+                    lockedTarget -> MaterialTheme.colorScheme.surfaceVariant
+                    else -> MaterialTheme.colorScheme.surface
+                },
+                border = if (selected || lockedTarget) null
                 else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             ) {
                 Row(
                     Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    if (lockedTarget) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_tab_lock),
+                            contentDescription = null,
+                            tint = fg,
+                            modifier = Modifier.size(13.dp),
+                        )
+                        Spacer(Modifier.width(4.dp))
+                    }
                     Text(
                         p.name,
                         style = MaterialTheme.typography.labelMedium,
-                        color = if (selected) MaterialTheme.colorScheme.onPrimary
-                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = fg,
                     )
                     if (!p.installed) {
                         Spacer(Modifier.width(6.dp))

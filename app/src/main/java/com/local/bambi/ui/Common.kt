@@ -3,10 +3,12 @@ package com.local.bambi.ui
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Spacer
@@ -17,6 +19,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -26,10 +29,16 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.res.stringResource
 import com.local.bambi.R
+import com.local.bambi.immersive.ImmersivePrefs
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.material3.Button
@@ -129,6 +138,102 @@ fun SectionHeader(text: String, modifier: Modifier = Modifier) {
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = modifier.padding(start = 4.dp, top = 4.dp, bottom = 4.dp),
     )
+}
+
+/**
+ * 档位 / 课程模式共用的选项胶囊。禁用不靠整颗变灰，而用和计划天格一致的视觉语言：
+ *   - 选中：主色实心；
+ *   - 可用：白底细描边；
+ *   - 降档冷却：白底 + 主色虚线 + 秒表（时间没到，不是永久锁）；
+ *   - 锁定期：灰粉底 + 挂锁；
+ *   - 项圈佩戴：灰粉底 + 项圈。
+ * 不在按钮里塞原因文字，避免设置页每行变得臃肿。
+ */
+@Composable
+internal fun ModeChoicePill(
+    text: String,
+    selected: Boolean,
+    block: ImmersivePrefs.ModeBlock?,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val c = MaterialTheme.colorScheme
+    val gate = block?.takeIf { !selected }
+    val shape = RoundedCornerShape(999.dp)
+    val bg = when {
+        selected -> c.primary
+        gate == ImmersivePrefs.ModeBlock.COOLDOWN -> c.surface
+        gate != null -> c.surfaceVariant
+        else -> c.surface
+    }
+    val fg = when {
+        selected -> c.onPrimary
+        gate == ImmersivePrefs.ModeBlock.COOLDOWN -> c.primary.copy(alpha = 0.72f)
+        gate != null -> c.onSurfaceVariant.copy(alpha = 0.55f)
+        else -> c.onSurfaceVariant
+    }
+    val icon = when (gate) {
+        ImmersivePrefs.ModeBlock.LOCK_TERM -> R.drawable.ic_tab_lock
+        ImmersivePrefs.ModeBlock.COLLAR -> R.drawable.ic_widget_campus_collar_worn
+        ImmersivePrefs.ModeBlock.COOLDOWN -> R.drawable.ic_timer
+        null -> 0
+    }
+    val dashed = gate == ImmersivePrefs.ModeBlock.COOLDOWN
+
+    Surface(
+        modifier = modifier
+            .height(40.dp)
+            .clip(shape)
+            .clickable(enabled = !selected && gate == null, onClick = onClick),
+        shape = shape,
+        color = bg,
+        border = if (!selected && gate == null) {
+            BorderStroke(1.dp, c.outlineVariant)
+        } else {
+            null
+        },
+    ) {
+        Box(Modifier.fillMaxSize()) {
+            Row(
+                Modifier.fillMaxSize().padding(horizontal = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                if (icon != 0) {
+                    Icon(
+                        painter = painterResource(icon),
+                        contentDescription = null,
+                        tint = fg,
+                        modifier = Modifier.size(15.dp),
+                    )
+                    Spacer(Modifier.width(4.dp))
+                }
+                Text(
+                    text,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Medium,
+                    color = fg,
+                    maxLines = 1,
+                )
+            }
+            if (dashed) {
+                Box(
+                    Modifier.matchParentSize().drawBehind {
+                        drawRoundRect(
+                            color = c.primary.copy(alpha = 0.85f),
+                            cornerRadius = CornerRadius(999.dp.toPx()),
+                            style = Stroke(
+                                width = 1.5.dp.toPx(),
+                                pathEffect = PathEffect.dashPathEffect(
+                                    floatArrayOf(5.dp.toPx(), 3.dp.toPx()), 0f
+                                ),
+                            ),
+                        )
+                    }
+                )
+            }
+        }
+    }
 }
 
 /** 细进度条，圆头，比 LinearProgressIndicator 的默认外观饱满 */

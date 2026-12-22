@@ -114,15 +114,14 @@ fun ImmersiveModeCard(ctx: Context) {
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 visible.forEach { m ->
-                    // 锁定期固定在支配；戴项圈/升档后 24h 冷却内不能降档 → 直接变灰不可点。
-                    val blocked = ImmersivePrefs.modeBlockReason(ctx, m) != null
-                    Pill(
+                    // 锁定期/项圈是硬锁，冷却中可用虚线+秒表；样式由 ModeChoicePill 区分。
+                    ModeChoicePill(
                         text = m.label,
                         selected = mode == m,
+                        block = ImmersivePrefs.modeBlockReason(ctx, m),
                         modifier = Modifier.weight(1f),
-                        enabled = !blocked,
                     ) {
-                        if (!blocked) ImmersivePrefs.setMode(ctx, m)
+                        ImmersivePrefs.setMode(ctx, m)
                     }
                 }
             }

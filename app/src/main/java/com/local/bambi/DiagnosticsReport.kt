@@ -70,7 +70,10 @@ object DiagnosticsReport {
         appendLine("uninstallBlocked=$blocked  modePref=${pref ?: "?"}  modeChosen=${runCatching { DeviceOwner.hasModeChoice(app) }.getOrDefault(false)}")
         val collar = runCatching { Collar.state(app) }.getOrNull()
         if (collar != null) {
-            appendLine("collar: closes=${collar.closes} permanent=${collar.permanent}")
+            appendLine(
+                "collar: phase=${collar.phase} closes=${collar.closes} " +
+                    "permanent=${collar.permanent} pending=${Collar.pendingCloseForDiag(app)}"
+            )
         } else {
             appendLine("collar: <read failed>")
         }
@@ -82,7 +85,13 @@ object DiagnosticsReport {
         appendLine("== 接管档位 / 锁定期 ==")
         runCatching {
             appendLine("immersiveMode=${ImmersivePrefs.mode.name}  holdApps=${ImmersivePrefs.holdApps}  holdUniform=${ImmersivePrefs.holdUniform}  muteNotifications=${ImmersivePrefs.muteNotifications}  holdScreen=${ImmersivePrefs.holdScreen}  requireCode=${ImmersivePrefs.requireCode}")
-            appendLine("modeCooldownRemainingMs=${ImmersivePrefs.modeCooldownRemaining(app)}")
+            appendLine("modeCooldownUntil=${ImmersivePrefs.modeCooldownUntil(app)}  modeCooldownRemainingMs=${ImmersivePrefs.modeCooldownRemaining(app)}")
+            appendLine(
+                "modeBlock: OFF=${ImmersivePrefs.modeBlockReason(app, ImmersivePrefs.Mode.OFF)?.name ?: "none"}  " +
+                    "IMMERSIVE=${ImmersivePrefs.modeBlockReason(app, ImmersivePrefs.Mode.IMMERSIVE)?.name ?: "none"}  " +
+                    "FULL=${ImmersivePrefs.modeBlockReason(app, ImmersivePrefs.Mode.FULL)?.name ?: "none"}"
+            )
+            appendLine("planSwitchBlocked=${LockTerm.active}")
             appendLine("lockTermActive=${LockTerm.active}  countedDays=${LockTerm.countedDays}  targetDays=${LockTerm.targetDays}  byPlan=${LockTerm.byPlan}  codeReady=${LockTerm.codeReady}  dailyCodeReady=${LockTerm.dailyCodeReady}  escaped=${LockTerm.escaped}")
             appendLine("lockTermFreeRemainingMs=${LockTerm.freeRemainingMs()}")
             appendLine("held=${Held.held}  heldDay=${Held.heldDayForDiag()}  heldPackages=${ImmersivePrefs.heldPackages.size}  lockTermInFreeWindow=${LockTerm.inFreeWindow()}  lockTermStalled=${LockTerm.stalled()}")
@@ -112,6 +121,11 @@ object DiagnosticsReport {
                 val c = a.course
                 val avail = a.plan.availableDays.map { it.dayIndex }
                 appendLine("planId=${a.plan.id}  courseMode=${c.mode.name}  round=${c.round}")
+                appendLine(
+                    "courseBlock: toPlan=${ImmersivePrefs.courseModeBlockReason(app, targetFree = false)?.name ?: "none"}  " +
+                        "toFree=${ImmersivePrefs.courseModeBlockReason(app, targetFree = true)?.name ?: "none"}  " +
+                        "courseDowngradeBlocked=${ImmersivePrefs.courseDowngradeBlocked(app)}"
+                )
                 appendLine("availableDays=${avail.size}  completed=${c.completedCount(avail)}  dueDay=${c.firstIncomplete(avail)}  todayCheckedIn=${c.todayCheckedIn()}  roundComplete=${c.isRoundComplete(avail)}")
                 appendLine(
                     "todayCheckins=" + c.checkIns()

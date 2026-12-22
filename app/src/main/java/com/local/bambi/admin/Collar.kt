@@ -9,19 +9,31 @@ import com.local.bambi.player.ListenLedger
 /**
  * 项圈「关闭阶梯」状态机。
  *
- * 规则（2026-12-20 用户定稿）：
+ * 规则（2026-12-22 定稿）：
  *   第 1 次摘下：不需要时长（唯一一次豁免）
  *   第 2 次摘下：累计收听 ≥ 20 小时
  *   第 3 次摘下：累计收听 ≥ 80 小时
- *   第 4 次摘下：不解除，直接改为「永久佩戴」，之后永远不能再摘
+ *   第 3 次之后的下一次佩戴 = 永久佩戴：本次佩戴激活成功即进入 [Phase.Permanent]，
+ *   不再有「第 4 次摘下」，也不再用次数或累计时长决定能否摘下。
+ *
+ * 状态模型：
+ *   * [Phase.Counted] 只记已经成功完成的摘下次数（0..3）；
+ *   * [Phase.Permanent] 是独立、单向终态。进入后 [decide] 只看 phase，不读次数和时长；
+ *   * 旧版本里的 closes>=4 / permanent=true 只在读取时迁移成 [Phase.Permanent]，
+ *     新逻辑不再把次数 4 当成永久态。
  *
  * 累计收听取自 [ListenLedger]（真实播放时间，跨课程、跨轮次）；
  * 关闭次数与永久标记存在本应用 SharedPreferences。
  *
  * 防「清除应用数据」洗白：设备所有者身份下，同一份状态还会通过
  * DevicePolicyManager.setApplicationRestrictions 写进系统（应用限制），
- * 它不随 pm clear 消失。读取时把本地和系统镜像取最严格的一份（次数取大、永久取或）。
+ * 它不随 pm clear 消失。读取时把本地和系统镜像取最严格的一份（永久优先、次数取大）。
  * 这层只是加固，失败时退化为只用本地 SharedPreferences，不影响主流程。
+ *
+ * 第三次摘下有一个短暂的半状态：次数已经记到 3，但 owner 还没释放。此时不能因为
+ * 「Counted(3) + 正在佩戴」就误判成最后一次佩戴、直接变永久。因此 [recordClose] 会先在
+ * 本地写 close_pending 目标次数，再写次数并释放 owner；[finishClose]（或进程重启后的
+ * [state]）按系统里 owner 是否真的还在来确认这次摘下或回滚次数。
  */
 object Collar {
 
@@ -30,27 +42,63 @@ object Collar {
     private const val KEY_PERMANENT = "permanent"
     /** 测试重置时如果还不是设备所有者（系统镜像写不了），记下这个标记；等下次成为 owner 用本地 0 覆盖镜像 */
     private const val KEY_RESET_PENDING = "reset_pending"
+    /** >0 表示一次摘下正在提交：值是成功后应该达到的累计摘下次数；0/缺失 = 无进行中的摘下。 */
+    private const val KEY_CLOSE_PENDING = "close_pending"
 
     private const val RESTRICTION_CLOSES = "bambi_collar_closes"
     private const val RESTRICTION_PERMANENT = "bambi_collar_permanent"
 
-    const val PERMANENT_CLOSE = 4
+    /** 前三次是真正可执行的摘下；之后的下一轮佩戴直接进入永久态。 */
+    const val FINAL_REMOVAL = 3
+    /** 旧版用 closes=4（或更大）表示永久；只用于读取/迁移旧记录。 */
+    private const val LEGACY_PERMANENT_CLOSE = 4
     private const val HOUR_MS = 60L * 60L * 1000L
 
-    data class State(val closes: Int, val permanent: Boolean)
+    /** 仅在本进程的「记次数 → 释放 owner」事务期间为 true；崩溃重启后自然回到 false。 */
+    @Volatile
+    private var closing = false
+
+    sealed interface Phase {
+        /** 还没有永久，只记已成功完成的摘下次数 0..3。 */
+        data class Counted(val removals: Int) : Phase
+        /** 单向终态：最后一次佩戴已成功；之后不再看次数/时长。 */
+        data object Permanent : Phase
+    }
+
+    /**
+     * 兼容旧调用点的读取视图：永久态下 [closes] 固定为 [FINAL_REMOVAL]，
+     * 新逻辑判断终态请直接用 [phase] / [permanent]，不要从 closes 推导永久。
+     */
+    data class State(val phase: Phase) {
+        val closes: Int
+            get() = when (val p = phase) {
+                is Phase.Counted -> p.removals
+                Phase.Permanent -> FINAL_REMOVAL
+            }
+
+        val permanent: Boolean
+            get() = phase is Phase.Permanent
+
+        /** 已经完成三次摘下，但还没进入永久态：下一次佩戴成功就是永久佩戴。 */
+        val isFinalWear: Boolean
+            get() = phase is Phase.Counted && phase.removals == FINAL_REMOVAL
+    }
+
+    /** [finishClose] 的结果：把事务收尾后的状态和系统里是否真的已经释放 owner 一起返回。 */
+    data class CloseResult(val state: State, val released: Boolean)
 
     sealed class Decision {
         /** 可以摘下；[requiredMs] 是本次需要的累计时长（第 1 次为 0）。 */
         data class Allowed(val closeNumber: Int, val requiredMs: Long, val totalMs: Long) : Decision()
         /** 累计收听还不够。 */
         data class NotEnough(val closeNumber: Int, val requiredMs: Long, val totalMs: Long) : Decision()
-        /** 这次是第四次摘下：确认后转为永久佩戴（不解除）。 */
-        data object BecomePermanent : Decision()
+        /** 已经完成三次摘下，但还没进入永久态：下一次佩戴成功就是永久佩戴，目前不能再摘下。 */
+        data object FinalWear : Decision()
         /** 已经是永久佩戴。 */
         data object AlreadyPermanent : Decision()
     }
 
-    /** 第 [closeNumber] 次摘下（从 1 开始）要求的累计收听毫秒数；第 5 次不走这里。 */
+    /** 第 [closeNumber] 次摘下（只支持 1..3）要求的累计收听毫秒数；之后的佩戴直接永久。 */
     fun requiredMsForClose(closeNumber: Int): Long = when (closeNumber) {
         1 -> 0L
         2 -> 20L * HOUR_MS
@@ -69,11 +117,11 @@ object Collar {
         val owner = DeviceOwner.isOwner(app)
         val local = readLocalOrNull(app)
         val guardRaw = CollarGuard.read(app)
-        val guard = guardRaw?.let { State(it.closes, it.permanent) }
+        val guard = guardRaw?.let { decode(it.closes, it.permanent) }
 
         if (readResetPending(app)) {
             // 测试重置：本地/外部都已是 0；这次用本地值覆盖旧系统镜像（当时可能不是 owner）
-            val base = local ?: guard ?: State(0, false)
+            val base = local ?: guard ?: State(Phase.Counted(0))
             CollarGuard.write(app, base.closes, base.permanent)
             if (owner) {
                 if (writeSystem(app, base)) setResetPending(app, false)
@@ -83,15 +131,15 @@ object Collar {
 
         val sys = if (owner) readSystem(app) else null
         val known = listOfNotNull(local, guard, sys)
-        val merged = if (known.isEmpty()) {
-            // 本地/外部/系统三处都没有记录时，只能按「从未戴过项圈」处理。
-            // 不能因为应用安装时间较早（老用户升级、或安装后超过 1 小时才首次打开）
-            // 就推断第一次豁免已用掉：7.1.80 曾这样做，导致从未摘过的用户首次摘下
-            // 被显示成第二次，需要累计收听 20 小时。
-            // 真正戴过项圈的用户，外部 guard 或系统镜像会保留次数。
-            State(0, false)
-        } else {
-            normalize(known.maxOf { it.closes }, known.any { it.permanent })
+        var merged = known.reduceOrNull { a, b -> stronger(a, b) } ?: State(Phase.Counted(0))
+
+        if (!closing) {
+            // 先处理「第三次摘下已记账、但 owner 还在/已经不在」的半状态，
+            // 再判断是否处于最后一次佩戴成功后的终态。
+            merged = reconcilePendingClose(app, merged)
+            if (merged.isFinalWear && DeviceOwner.isWearing(app)) {
+                merged = State(Phase.Permanent)
+            }
         }
 
         if (local != merged) writeLocal(app, merged)
@@ -108,9 +156,11 @@ object Collar {
     fun decide(ctx: Context): Decision {
         val app = ctx.applicationContext
         val s = state(app)
-        if (s.permanent || s.closes >= PERMANENT_CLOSE) return Decision.AlreadyPermanent
-        val n = s.closes + 1
-        if (n >= PERMANENT_CLOSE) return Decision.BecomePermanent
+        if (s.permanent) return Decision.AlreadyPermanent
+        val removals = (s.phase as Phase.Counted).removals
+        val n = removals + 1
+        // Counted(3) 且未佩戴时还没有可执行的摘下；下一次佩戴成功会直接进入 Permanent。
+        if (n > FINAL_REMOVAL) return Decision.FinalWear
         val required = requiredMsForClose(n)
         val total = ListenLedger.totalMs()
         return if (total >= required) {
@@ -121,38 +171,51 @@ object Collar {
     }
 
     /**
-     * 记录一次成功摘下（必须在 DeviceOwner.release 之前调用：解除后就不再是设备所有者，
-     * 系统镜像就写不进去了）。失败回滚见 [rollbackClose]。
+     * 开始记一次成功摘下：必须仍在 owner 身份下调用（释放后系统镜像就写不进去了）。
+     *
+     * 先持久化 close_pending，再把次数写到目标值；返回 true 才表示可以继续调用
+     * [DeviceOwner.release]。释放后用 [finishClose] 按系统实际 owner 状态收尾；
+     * 如果释放失败/进程中途被杀，未收尾的 close_pending 会在下次 [state] 时回滚。
      */
-    fun recordClose(ctx: Context): State {
+    fun recordClose(ctx: Context): Boolean {
         val app = ctx.applicationContext
         val cur = state(app)
-        val next = cur.copy(closes = (cur.closes + 1).coerceAtMost(PERMANENT_CLOSE))
-        writeAll(app, next)
-        return next
+        val phase = cur.phase as? Phase.Counted ?: return false
+        if (phase.removals >= FINAL_REMOVAL) return false
+        val target = phase.removals + 1
+        closing = true
+        try {
+            val marked = prefs(app).edit().putInt(KEY_CLOSE_PENDING, target).commit()
+            if (!marked) error("close_pending write failed")
+            writeAll(app, State(Phase.Counted(target)))
+            return true
+        } catch (t: Throwable) {
+            prefs(app).edit().remove(KEY_CLOSE_PENDING).commit()
+            closing = false
+            throw t
+        }
     }
 
-    /** release 失败时撤销刚才的记账（避免白扣一次摘下次数）。 */
-    fun rollbackClose(ctx: Context): State {
+    /**
+     * 摘下事务收尾：清掉进程内的 closing 标记，让 [state] 根据系统里 owner 是否
+     * 真的已经消失，把 close_pending 确认成成功（次数保留）或回滚（次数减回）。
+     *
+     * 不管 [DeviceOwner.release] 的返回值是什么都以系统实际状态为准；[CloseResult.released]
+     * 也是按这个口径给出的，界面用它决定提示成功还是失败。
+     */
+    fun finishClose(ctx: Context): CloseResult {
         val app = ctx.applicationContext
-        val cur = state(app)
-        val next = cur.copy(closes = (cur.closes - 1).coerceAtLeast(0))
-        writeAll(app, next)
-        return next
-    }
-
-    /** 第四次摘下：不解除，把项圈改为永久佩戴。 */
-    fun becomePermanent(ctx: Context): State {
-        val app = ctx.applicationContext
-        val next = State(closes = PERMANENT_CLOSE, permanent = true)
-        writeAll(app, next)
-        return next
+        val released = !DeviceOwner.isOwner(app)
+        closing = false
+        return CloseResult(state(app), released)
     }
 
     /** 测试解码头：把关闭次数 / 永久标记清回初始。只有测试包的测试面板 / unlock 文件后门会走到。 */
     fun resetForTest(ctx: Context): State {
         val app = ctx.applicationContext
-        val next = State(0, false)
+        closing = false
+        prefs(app).edit().remove(KEY_CLOSE_PENDING).commit()
+        val next = State(Phase.Counted(0))
         writeLocal(app, next)
         CollarGuard.write(app, 0, false)
         if (DeviceOwner.isOwner(app)) {
@@ -164,16 +227,77 @@ object Collar {
         return next
     }
 
+    /** 诊断用：当前有没有未完成的摘下事务。 */
+    fun pendingCloseForDiag(ctx: Context): String {
+        val target = prefs(ctx.applicationContext).getInt(KEY_CLOSE_PENDING, 0)
+        return when {
+            target <= 0 -> "none"
+            closing -> "close->$target(closing)"
+            else -> "close->$target"
+        }
+    }
+
+    // ---------------- 持久化合并 ----------------
+
+    /**
+     * 把旧/新镜像解码成状态：
+     *   * permanent=true 或 closes>=4 → Permanent（旧数据迁移）；
+     *   * 其余 0..3 → Counted(closes)。
+     */
+    private fun decode(closes: Int, permanent: Boolean): State {
+        if (permanent || closes >= LEGACY_PERMANENT_CLOSE) return State(Phase.Permanent)
+        return State(Phase.Counted(closes.coerceIn(0, FINAL_REMOVAL)))
+    }
+
+    /** 两个镜像中取更严格的一个：永久优先；都不是永久时取次数大的。 */
+    private fun stronger(a: State, b: State): State {
+        if (a.permanent) return a
+        if (b.permanent) return b
+        return if (a.closes >= b.closes) a else b
+    }
+
+    /**
+     * 收尾未完成的摘下事务（只在没有正在进行的 close 事务时调用）：
+     *   * owner 还在：释放没成功，把次数回滚到 target-1；
+     *   * owner 已消失：释放成功，把次数确认到至少 target；
+     *   * 永久态不受影响，只清掉遗留标记。
+     */
+    private fun reconcilePendingClose(app: Context, merged: State): State {
+        val target = prefs(app).getInt(KEY_CLOSE_PENDING, 0)
+        if (target <= 0) return merged
+        if (target !in 1..FINAL_REMOVAL) {
+            prefs(app).edit().remove(KEY_CLOSE_PENDING).commit()
+            return merged
+        }
+        if (merged.permanent) {
+            prefs(app).edit().remove(KEY_CLOSE_PENDING).commit()
+            return merged
+        }
+        val adjusted = adjustedPendingRemovals(merged.closes, target, DeviceOwner.isOwner(app))
+        prefs(app).edit().remove(KEY_CLOSE_PENDING).commit()
+        return State(Phase.Counted(adjusted))
+    }
+
+    /** 纯函数：未收尾的摘下事务应按系统 owner 是否还在，回滚或确认到哪个次数。 */
+    private fun adjustedPendingRemovals(current: Int, target: Int, ownerStillPresent: Boolean): Int {
+        if (target !in 1..FINAL_REMOVAL) return current.coerceIn(0, FINAL_REMOVAL)
+        return if (ownerStillPresent) {
+            minOf(current, target - 1).coerceIn(0, FINAL_REMOVAL)
+        } else {
+            maxOf(current, target).coerceIn(0, FINAL_REMOVAL)
+        }
+    }
+
     // ---------------- 存储 ----------------
+
+    private fun prefs(ctx: Context) =
+        ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     /** null = 本地没有项圈记录（全新安装或数据被清过）。 */
     private fun readLocalOrNull(ctx: Context): State? {
         val p = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         if (!p.contains(KEY_CLOSES) && !p.contains(KEY_PERMANENT)) return null
-        return normalize(
-            p.getInt(KEY_CLOSES, 0),
-            p.getBoolean(KEY_PERMANENT, false),
-        )
+        return decode(p.getInt(KEY_CLOSES, 0), p.getBoolean(KEY_PERMANENT, false))
     }
 
     private fun writeLocal(ctx: Context, s: State) {
@@ -193,11 +317,6 @@ object Collar {
             .apply()
     }
 
-    private fun normalize(closes: Int, permanent: Boolean): State {
-        val c = closes.coerceIn(0, PERMANENT_CLOSE)
-        return State(c, permanent || c >= PERMANENT_CLOSE)
-    }
-
     private fun readSystem(ctx: Context): State? = runCatching {
         val rm = ctx.getSystemService(RestrictionsManager::class.java)
         val b = rm?.applicationRestrictions
@@ -206,7 +325,7 @@ object Collar {
         ) {
             null
         } else {
-            normalize(
+            decode(
                 b.getInt(RESTRICTION_CLOSES, 0),
                 b.getBoolean(RESTRICTION_PERMANENT, false),
             )

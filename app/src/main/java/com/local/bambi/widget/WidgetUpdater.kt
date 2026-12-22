@@ -34,7 +34,7 @@ import kotlin.math.max
  * 4x3 的规则：
  *  - LV / XP：totalXp = floor(全局累计收听小时) + 终身完整完成轮次 * 10；
  *    升到 LV.N 需要 5*N*(N-1) XP；底栏只显示当前等级内进度。
- *  - 项圈徽章：permanent → 粉色+∞；owner 且 uninstall blocked → 粉色；否则灰色。
+ *  - 项圈徽章：真实佩戴中且 permanent → 粉色+∞；真实佩戴中 → 粉色；否则灰色。
  *  - 空态（未导入课程）：隐藏 LV / XP 条 / 项圈。
  */
 object WidgetUpdater {
@@ -238,9 +238,10 @@ object WidgetUpdater {
         // ---- 项圈 ----
         val collar = if (!hasPlan) CollarState.NONE else runCatching {
             val cs = Collar.state(ctx)
-            if (cs.permanent) {
+            val worn = DeviceOwner.isWearing(ctx)
+            if (worn && cs.permanent) {
                 CollarState.PERM
-            } else if (DeviceOwner.isOwner(ctx) && DeviceOwner.isUninstallBlocked(ctx)) {
+            } else if (worn) {
                 CollarState.WORN
             } else {
                 CollarState.NONE

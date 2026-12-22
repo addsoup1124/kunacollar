@@ -4,7 +4,7 @@
 
 KunaCollar 是一个 Android 本地音频播放器 / 日程提醒 / 打卡与自我约束工具。Kotlin + Jetpack Compose，数据保存在本机（SharedPreferences + JSON），没有后端服务。
 
-当前公开源码：**7.2.22（versionCode 9099）**。
+当前公开源码：**7.2.24（versionCode 9101）**。
 
 > **18+**：界面文案与使用场景围绕成人向催眠音频（Bambi Sleep 系列）设计，仓库中含有成人向文字。本项目与 Bambi Sleep 的原作者、版权方或官方站点没有关联。
 >
@@ -71,7 +71,7 @@ export BAMBI_RELEASE_KEY_PASSWORD=...
 
 | 变量 | 作用 |
 |---|---|
-| `BAMBI_VERSION_CODE` / `BAMBI_VERSION_NAME` | 覆盖 versionCode / versionName；未设置时默认 **9099 / 7.2.22**（当前公开版本，见 `app/build.gradle` 与 README 顶部） |
+| `BAMBI_VERSION_CODE` / `BAMBI_VERSION_NAME` | 覆盖 versionCode / versionName；未设置时默认 **9101 / 7.2.24**（当前公开版本，见 `app/build.gradle` 与 README 顶部） |
 | `BAMBI_APP_ID` | 覆盖 applicationId（默认 `com.local.bambi`） |
 | `BAMBI_EN=1` | 英文构建：默认界面为英文，并使用 `src/enSys` 的英文系统级文案（桌面名 / 无障碍名 / 小组件）。界面仍可在设置里切换语言 |
 | `BAMBI_IMPORT=0` | 关闭资源导入与课程编辑器入口 |
@@ -115,8 +115,6 @@ gradle/cached-forces.gradle  依赖版本对齐
 ## 许可证
 
 本项目以 [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE) 发布：对一般使用者仍是 MIT 式宽松授权，但明确排除 Anthropic, PBC 及其关联方（Claude 等）的任何使用。此前已发布快照仍按其当时的 MIT 许可证提供。第三方依赖及其许可证见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
-
-MITNC-1.0 不是 OSI 认证的开源许可证（OSI 的 Open Source Definition 不允许对特定个人或群体的歧视），所以本项目自称「公开源码」而不是标准的开源软件。
 
 ## 免责声明
 

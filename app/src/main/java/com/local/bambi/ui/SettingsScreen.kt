@@ -529,8 +529,9 @@ private fun SettingsCourse(
     var tick by remember { mutableStateOf(0) }
     @Suppress("UNUSED_VARIABLE")
     val bump = tick
-    val courseLocked = com.local.bambi.immersive.LockTerm.active ||
-        com.local.bambi.immersive.ImmersivePrefs.courseDowngradeBlocked(ctx)
+    val planBlock = com.local.bambi.immersive.ImmersivePrefs.courseModeBlockReason(ctx, targetFree = false)
+    val freeBlock = com.local.bambi.immersive.ImmersivePrefs.courseModeBlockReason(ctx, targetFree = true)
+    val courseLocked = planBlock != null || freeBlock != null
     LaunchedEffect(courseLocked) {
         if (courseLocked) {
             // 冷却到期/锁定期结束自动重绘，按钮恢复可点
@@ -579,22 +580,28 @@ private fun SettingsCourse(
                 Spacer(Modifier.height(10.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     val planSel = mode == CourseMode.COURSE
-                    if (planSel) Button(onClick = {}, enabled = !courseLocked, modifier = Modifier.weight(1f))
-                        { Text(stringResource(R.string.s_word_plan)) }
-                    else OutlinedButton(onClick = {
+                    ModeChoicePill(
+                        text = stringResource(R.string.s_word_plan),
+                        selected = planSel,
+                        block = planBlock,
+                        modifier = Modifier.weight(1f),
+                    ) {
                         course.mode = CourseMode.COURSE
                         mode = CourseMode.COURSE
                         onChanged()
-                    }, enabled = !courseLocked, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.s_word_plan)) }
+                    }
                     val freeSel = mode == CourseMode.FREE
-                    if (freeSel) Button(onClick = {}, enabled = !courseLocked, modifier = Modifier.weight(1f))
-                        { Text(stringResource(R.string.s_word_free)) }
-                    else OutlinedButton(onClick = {
+                    ModeChoicePill(
+                        text = stringResource(R.string.s_word_free),
+                        selected = freeSel,
+                        block = freeBlock,
+                        modifier = Modifier.weight(1f),
+                    ) {
                         course.mode = CourseMode.FREE
                         mode = CourseMode.FREE
                         runCatching { com.local.bambi.immersive.ImmersivePrefs.sanitizeForFree(ctx, true) }
                         onChanged()
-                    }, enabled = !courseLocked, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.s_word_free)) }
+                    }
                 }
                 Text(
                     stringResource(if (mode == CourseMode.FREE) R.string.s_mode_free_desc else R.string.s_mode_plan_desc),

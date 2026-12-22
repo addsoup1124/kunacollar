@@ -10,15 +10,15 @@ import android.util.Log
 import java.security.MessageDigest
 
 /**
- * 项圈状态的“应用数据之外”备份。
+ * 项圈状态的“应用数据之外”备份镜像。
  *
  * 存在共享存储 MediaStore.Downloads/Bambi/bambi_collar_guard.txt：
  *  - 清应用数据（pm clear）不会删它；
- *  - 用户手动删这个文件后，Collar 会按“已用过第一次豁免”兜底（closes>=1）；
- *  - 卸载是否保留取决于系统/ROM；就算被清掉，也只是回到上面的兜底，不会送一次免费豁免。
+ *  - 三处镜像（本地 / 本文件 / owner 时的系统限制）全缺时，Collar 仍从 closes=0 开始；
+ *  - 本文件在公共下载目录，用户可改可删；校验码只用代码里的公开盐，不是防篡改签名。
  *
  * Android 10+ 才能无存储权限写入 MediaStore 共享集合；更老的系统退回只靠本地/缺失兜底。
- * 这是防普通用户篡改，不是防 root / 改机 / 恢复出厂。
+ * 这里只是尽量保留历史记录的备份镜像，不承诺抵御故意清数据 / 删文件 / root / 恢复出厂。
  */
 internal object CollarGuard {
 
@@ -26,7 +26,8 @@ internal object CollarGuard {
     private const val FILE_NAME = "bambi_collar_guard.txt"
     private val RELATIVE_DIR = "${Environment.DIRECTORY_DOWNLOADS}/Bambi/"
     private const val PREFIX = "bambi-v1"
-    private const val MAX_CLOSES = 4
+    /** 新永久态写 closes=3/permanent=1；旧版的 closes=4/permanent=1 仍能解析迁移。 */
+    private const val LEGACY_PERMANENT_CLOSE = 4
     private const val SALT = "bambi-collar-guard-v1-2026-12-20"
 
     data class State(val closes: Int, val permanent: Boolean)
@@ -65,8 +66,8 @@ internal object CollarGuard {
 
     fun write(ctx: Context, closes: Int, permanent: Boolean): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return false
-        val c = closes.coerceIn(0, MAX_CLOSES)
-        val p = permanent || c >= MAX_CLOSES
+        val c = closes.coerceIn(0, LEGACY_PERMANENT_CLOSE)
+        val p = permanent || c >= LEGACY_PERMANENT_CLOSE
         val text = "$PREFIX:$c:${if (p) 1 else 0}:${mac(c, p)}"
         return try {
             val resolver = ctx.contentResolver
@@ -126,11 +127,11 @@ internal object CollarGuard {
     private fun parse(text: String?): State? {
         val parts = text?.trim()?.split(':') ?: return null
         if (parts.size != 4 || parts[0] != PREFIX) return null
-        val closes = parts[1].toIntOrNull()?.coerceIn(0, MAX_CLOSES) ?: return null
+        val closes = parts[1].toIntOrNull()?.coerceIn(0, LEGACY_PERMANENT_CLOSE) ?: return null
         if (parts[2] != "0" && parts[2] != "1") return null
         val permanent = parts[2] == "1"
         if (parts[3] != mac(closes, permanent)) return null
-        return State(closes, permanent || closes >= MAX_CLOSES)
+        return State(closes, permanent || closes >= LEGACY_PERMANENT_CLOSE)
     }
 
     private fun mac(closes: Int, permanent: Boolean): String {

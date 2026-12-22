@@ -88,11 +88,29 @@ object ImmersivePrefs {
 
     /** 距离可以降档还有多久；0 = 没有冷却。 */
     fun modeCooldownRemaining(ctx: Context): Long =
-        (sp(ctx).getLong(KEY_MODE_COOLDOWN_UNTIL, 0L) - System.currentTimeMillis()).coerceAtLeast(0L)
+        (modeCooldownUntil(ctx) - System.currentTimeMillis()).coerceAtLeast(0L)
+
+    /** 冷却截止的墙钟时刻（毫秒）；0 或已过期 = 无冷却。诊断/排查用。 */
+    fun modeCooldownUntil(ctx: Context): Long =
+        sp(ctx).getLong(KEY_MODE_COOLDOWN_UNTIL, 0L)
+
+    /**
+     * 课程模式切换的闸门：
+     *   - 锁定期进行中：锁定期本身把课程固定在计划模式（硬锁）；
+     *   - 自由 → 计划是升档，除锁定期外不拦（不受项圈/冷却影响）；
+     *   - 计划 → 自由会降成沉浸，戴项圈或冷却中必须锁住。
+     */
+    fun courseModeBlockReason(ctx: Context, targetFree: Boolean): ModeBlock? {
+        if (LockTerm.active) return ModeBlock.LOCK_TERM
+        if (!targetFree) return null
+        if (isCollarWearing(ctx)) return ModeBlock.COLLAR
+        if (modeCooldownRemaining(ctx) > 0L) return ModeBlock.COOLDOWN
+        return null
+    }
 
     /** 冷却中或戴着项圈时，计划 → 自由会降成沉浸，必须锁住。 */
     fun courseDowngradeBlocked(ctx: Context): Boolean =
-        isCollarWearing(ctx) || modeCooldownRemaining(ctx) > 0L
+        courseModeBlockReason(ctx, targetFree = true) != null
 
     private fun rank(m: Mode): Int = when (m) {
         Mode.OFF -> 0

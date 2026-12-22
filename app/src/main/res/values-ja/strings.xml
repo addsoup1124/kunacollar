@@ -905,17 +905,13 @@ bambi を離れる（ホーム・他のアプリ・ブロック画面に覆わ�
     <string name="au_close_permanent">永久着用中のため、もう外せない</string>
     <string name="au_wear_stage_first">初回の取り外しは無料（1 回限りの免除）。</string>
     <string name="au_wear_stage_need">次回の取り外しには累計視聴 %1$d 時間が必要。</string>
-    <string name="au_wear_stage_permanent">今回着けると、二度と外せなくなる。</string>
+    <string name="au_wear_stage_permanent">これが最後の着用です。今回の着用が成功すると永久着用となり、二度と外せません。</string>
     <string name="au_close_title">首輪を外す？</string>
     <string name="au_close_body_free">初回の取り外しは無料の免除です。首輪を解除すると本アプリを通常どおりアンインストールできます。</string>
     <string name="au_close_body">今回で %1$d 回目の取り外し。累計視聴 %2$s が必要です。解除すると本アプリを通常どおりアンインストールできます。</string>
     <string name="au_close_ok">外す</string>
     <string name="au_close_block_title">まだ外せない</string>
     <string name="au_close_block_body">%1$d 回目の取り外しには累計視聴 %2$s が必要です。\nまだ条件を満たしていません。着けたままにしてください。</string>
-    <string name="au_close_permanent_title">首輪を永久着用にする？</string>
-    <string name="au_close_permanent_body">4 回目の取り外しです。確認すると首輪は永久着用となり、今後二度と外せません。</string>
-    <string name="au_close_permanent_ok">永久着用する</string>
-    <string name="au_close_permanent_done">首輪を永久着用にしました。</string>
     <!-- 卸载拦截页 -->
     <string name="ug_tag">首輪はまだ外れていない</string>
     <string name="ug_title">bambi を消すつもり？</string>

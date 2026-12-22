@@ -873,17 +873,13 @@
     <string name="au_close_permanent">Permanently worn — it cannot be removed</string>
     <string name="au_wear_stage_first">The first removal is free (one-time exemption).</string>
     <string name="au_wear_stage_need">The next removal requires %1$d hours of total listening.</string>
-    <string name="au_wear_stage_permanent">Once worn this time, it can never be removed.</string>
+    <string name="au_wear_stage_permanent">This is the final wearing. Once this activation succeeds, it becomes permanent and can never be removed.</string>
     <string name="au_close_title">Remove the collar?</string>
     <string name="au_close_body_free">This is your first removal — a free exemption. The collar is released and the app can be uninstalled normally.</string>
     <string name="au_close_body">This is removal #%1$d; it requires %2$s of total listening. The collar is released and the app can be uninstalled normally.</string>
     <string name="au_close_ok">Remove</string>
     <string name="au_close_block_title">Not yet</string>
     <string name="au_close_block_body">Removal #%1$d requires %2$s of total listening.\nNot reached yet — keep the collar on.</string>
-    <string name="au_close_permanent_title">Make the collar permanent?</string>
-    <string name="au_close_permanent_body">This is the fourth removal. Once confirmed, the collar becomes permanent and can never be removed again.</string>
-    <string name="au_close_permanent_ok">Wear permanently</string>
-    <string name="au_close_permanent_done">The collar is now permanent.</string>
     <!-- uninstall guard -->
     <string name="ug_tag">THE COLLAR IS STILL ON</string>
     <string name="ug_title">Trying to remove bambi?</string>

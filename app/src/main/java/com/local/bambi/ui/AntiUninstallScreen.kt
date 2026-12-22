@@ -74,7 +74,8 @@ import kotlinx.coroutines.withContext
  * 「项圈」页（设置 → 系统 → 项圈）。
  *
  * 开着 = 设备所有者 + setUninstallBlocked(true)。关掉要过「关闭阶梯」：
- * 第一次免费；第 2/3 次分别要累计收听 20/80 小时；第 4 次改为永久佩戴。
+ * 第一次免费；第 2/3 次分别要累计收听 20/80 小时；第三次之后的下一次佩戴成功后
+ * 直接进入永久态（没有“第四次摘下”）。
  * 开的过程全自动（无障碍模拟点击：无线调试 → 配对 → dpm）。
  * 累计时长只在后台（不显示）；各阶段的提示放在开关弹出的弹窗里。
  */
@@ -359,23 +360,24 @@ internal fun SettingsAntiUninstall(onBack: () -> Unit) {
         DeviceOwnerAutoPilot.start(ctx, switching = true)
     }
 
-    /** 走完关闭阶梯后真正解除：先记一次摘下（此时还是 owner，能写系统镜像），再释放 Device Owner。 */
+    /**
+     * 走完关闭阶梯后真正解除：先记一次摘下（此时还是 owner，能写系统镜像），再释放 Device Owner。
+     * 次数和释放是否成功由 Collar 的 close_pending 事务按系统实际 owner 状态对账。
+     */
     fun closeNow() {
         runCatching { DeviceOwnerAutoPilot.reset() }
-        runCatching { Collar.recordClose(ctx) }
-        val ok = runCatching { DeviceOwner.release(ctx) }.getOrDefault(false)
-        if (!ok) runCatching { Collar.rollbackClose(ctx) }
+        val recorded = runCatching { Collar.recordClose(ctx) }.getOrDefault(false)
+        if (!recorded) {
+            refresh()
+            status = ctx.getString(R.string.au_off_failed)
+            statusIsError = true
+            return
+        }
+        runCatching { DeviceOwner.release(ctx) }
+        val result = runCatching { Collar.finishClose(ctx) }.getOrNull()
+        val ok = result?.released ?: !DeviceOwner.isOwner(ctx)
         refresh()
         status = ctx.getString(if (ok) R.string.au_off_done else R.string.au_off_failed)
-        statusIsError = !ok
-    }
-
-    /** 第四次摘下：不解除，直接改为永久佩戴，并确认防卸载仍然生效。 */
-    fun makePermanent() {
-        runCatching { Collar.becomePermanent(ctx) }
-        val ok = runCatching { DeviceOwner.setUninstallBlocked(ctx, true) }.getOrDefault(false)
-        refresh()
-        status = ctx.getString(if (ok) R.string.au_close_permanent_done else R.string.au_auto_failed)
         statusIsError = !ok
     }
 
@@ -389,10 +391,6 @@ internal fun SettingsAntiUninstall(onBack: () -> Unit) {
             is CollarOffDialog.Blocked -> CollarOffBlockedDialog(
                 dlg = dlg,
                 onDismiss = { offDialog = null },
-            )
-            CollarOffDialog.PermanentConfirm -> CollarPermanentConfirmDialog(
-                onConfirm = { offDialog = null; makePermanent() },
-                onCancel = { offDialog = null },
             )
             CollarOffDialog.PermanentBlocked -> CollarRefusalDialog(onDismiss = { offDialog = null })
         }
@@ -426,7 +424,15 @@ internal fun SettingsAntiUninstall(onBack: () -> Unit) {
             showDoWarning = selectedMode == DeviceOwner.AdminMode.DO,
             onConfirm = {
                 confirmAuto = false
-                beginAuto()
+                if (owner) {
+                    // 身份已经在，只差把系统里的防卸载打开；不用再走一遍无线 ADB 激活。
+                    val ok = DeviceOwner.setUninstallBlocked(ctx, true)
+                    refresh()
+                    status = if (ok) null else ctx.getString(R.string.au_auto_failed)
+                    statusIsError = !ok
+                } else {
+                    beginAuto()
+                }
             },
             onCancel = { confirmAuto = false },
         )
@@ -455,9 +461,14 @@ internal fun SettingsAntiUninstall(onBack: () -> Unit) {
             onDismissRequest = { manualGuide = false; manualReason = null },
             title = { Text(stringResource(R.string.au_manual_title)) },
             text = {
+                val finalWear = if (Collar.state(ctx).isFinalWear) {
+                    "\n\n" + stringResource(R.string.au_wear_stage_permanent)
+                } else {
+                    ""
+                }
                 Text(
                     (manualReason?.let { it + "\n\n" } ?: "") +
-                        stringResource(R.string.au_manual_body),
+                        stringResource(R.string.au_manual_body) + finalWear,
                     modifier = Modifier.verticalScroll(rememberScrollState()),
                 )
             },
@@ -613,10 +624,16 @@ internal fun SettingsAntiUninstall(onBack: () -> Unit) {
                                 if (on) com.local.bambi.immersive.ImmersivePrefs.prepareCollarMode(ctx)
                                 when {
                                     on && owner -> {
-                                        val ok = DeviceOwner.setUninstallBlocked(ctx, true)
-                                        refresh()
-                                        status = if (ok) null else ctx.getString(R.string.au_auto_failed)
-                                        statusIsError = !ok
+                                        // owner 还在但防卸载没开（通常是上一次释放/开启的半失败状态）：
+                                        // 如果这次是第三次摘下后的最后一次佩戴，同样先给永久提示再确认。
+                                        if (Collar.state(ctx).isFinalWear) {
+                                            confirmAuto = true
+                                        } else {
+                                            val ok = DeviceOwner.setUninstallBlocked(ctx, true)
+                                            refresh()
+                                            status = if (ok) null else ctx.getString(R.string.au_auto_failed)
+                                            statusIsError = !ok
+                                        }
                                     }
                                     on && !owner -> {
                                         val perm = requiredLocalNetworkPermission()
@@ -636,7 +653,7 @@ internal fun SettingsAntiUninstall(onBack: () -> Unit) {
                                             is Collar.Decision.NotEnough -> CollarOffDialog.Blocked(
                                                 d.closeNumber, d.requiredMs
                                             )
-                                            Collar.Decision.BecomePermanent -> CollarOffDialog.PermanentConfirm
+                                            Collar.Decision.FinalWear -> CollarOffDialog.PermanentBlocked
                                             Collar.Decision.AlreadyPermanent -> CollarOffDialog.PermanentBlocked
                                         }
                                         refresh()
@@ -914,7 +931,7 @@ private fun CollarConfirmDialog(
                 val stage = when {
                     state.permanent -> stringResource(R.string.au_close_permanent)
                     state.closes <= 0 -> stringResource(R.string.au_wear_stage_first)
-                    state.closes >= Collar.PERMANENT_CLOSE - 1 ->
+                    state.isFinalWear ->
                         stringResource(R.string.au_wear_stage_permanent)
                     else -> stringResource(
                         R.string.au_wear_stage_need,
@@ -1057,8 +1074,6 @@ private sealed interface CollarOffDialog {
     data class Confirm(val closeNumber: Int, val requiredMs: Long) : CollarOffDialog
     /** 累计收听时长不够。 */
     data class Blocked(val closeNumber: Int, val requiredMs: Long) : CollarOffDialog
-    /** 第四次摘下：确认后转为永久佩戴（不解除）。 */
-    data object PermanentConfirm : CollarOffDialog
     /** 已经永久佩戴。 */
     data object PermanentBlocked : CollarOffDialog
 }
@@ -1199,18 +1214,6 @@ private fun CollarOffBlockedDialog(dlg: CollarOffDialog.Blocked, onDismiss: () -
             )
         )
         CollarDialogPrimaryButton(stringResource(R.string.au_off_only_ok), onDismiss)
-    }
-}
-
-@Composable
-private fun CollarPermanentConfirmDialog(onConfirm: () -> Unit, onCancel: () -> Unit) {
-    CollarDialogShell(
-        title = stringResource(R.string.au_close_permanent_title),
-        onDismiss = onCancel,
-    ) {
-        CollarDialogBody(stringResource(R.string.au_close_permanent_body))
-        CollarDialogPrimaryButton(stringResource(R.string.au_close_permanent_ok), onConfirm)
-        CollarDialogSecondaryButton(stringResource(R.string.s_cancel), onCancel)
     }
 }
 

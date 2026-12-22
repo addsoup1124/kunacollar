@@ -82,13 +82,22 @@ object DeviceOwner {
         }.getOrDefault(false)
     }
 
+    /** 真正处于佩戴态：仍有 owner 身份，并且系统里防卸载确实打开。 */
+    fun isWearing(ctx: Context): Boolean = isOwner(ctx) && isUninstallBlocked(ctx)
+
     /** 开启 / 关闭防卸载。仅设备所有者身份下有效，失败返回 false。 */
     fun setUninstallBlocked(ctx: Context, blocked: Boolean): Boolean {
-        return runCatching {
+        val ok = runCatching {
             dpm(ctx).setUninstallBlocked(admin(ctx), ctx.packageName, blocked)
             prefs(ctx).edit().putBoolean(KEY_BLOCKED, blocked).apply()
             true
         }.getOrDefault(false)
+        if (ok && blocked) {
+            // 第三次摘下后的下一次佩戴：防卸载真正打开时立刻把 Counted(3) + 佩戴中落成 Permanent。
+            // 失败也不回滚佩戴；Collar.state() 下次读取时会再对账。
+            runCatching { Collar.sync(ctx) }
+        }
+        return ok
     }
 
     /**
@@ -98,20 +107,22 @@ object DeviceOwner {
      * 先 `setUninstallBlocked(false)` 再清空 owner，避免残留卸载拦截状态。
      */
     fun release(ctx: Context): Boolean {
+        val app = ctx.applicationContext
         return runCatching {
-            val d = dpm(ctx)
-            val a = admin(ctx)
-            if (isDeviceOwner(ctx)) {
-                runCatching { d.setUninstallBlocked(a, ctx.packageName, false) }
-                d.clearDeviceOwnerApp(ctx.packageName)
+            val d = dpm(app)
+            val a = admin(app)
+            if (isDeviceOwner(app)) {
+                runCatching { d.setUninstallBlocked(a, app.packageName, false) }
+                runCatching { d.clearDeviceOwnerApp(app.packageName) }
             }
-            if (isProfileOwner(ctx)) {
-                runCatching { d.setUninstallBlocked(a, ctx.packageName, false) }
+            if (isProfileOwner(app)) {
+                runCatching { d.setUninstallBlocked(a, app.packageName, false) }
                 runCatching { d.clearProfileOwner(a) }
             }
             runCatching { d.removeActiveAdmin(a) }
-            prefs(ctx).edit().putBoolean(KEY_BLOCKED, false).apply()
-            true
+            prefs(app).edit().putBoolean(KEY_BLOCKED, false).apply()
+            // 以系统实际身份为准：任何一步被吞掉都不能再向调用方谎报“已摘下”。
+            !isOwner(app) && !isUninstallBlocked(app)
         }.getOrDefault(false)
     }
 }
