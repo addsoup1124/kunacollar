@@ -14,6 +14,8 @@ import androidx.core.content.ContextCompat
 import com.local.bambi.admin.DeviceOwner
 import com.local.bambi.admin.DeviceOwnerAutoPilot
 import com.local.bambi.admin.Collar
+import com.local.bambi.admin.CompatibilityHints
+import com.local.bambi.admin.ShizukuShell
 import com.local.bambi.admin.WirelessAdb
 import com.local.bambi.alarm.PermissionAudit
 import com.local.bambi.data.DataHealth
@@ -53,6 +55,8 @@ object DiagnosticsReport {
         appendLine("包名: $pkg")
         appendLine("版本: ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})  type=${BuildConfig.BUILD_TYPE}  enBuild=${BuildConfig.BAMBI_EN_BUILD}")
         appendLine("设备: ${Build.MANUFACTURER} ${Build.MODEL}; Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT}); ABI=${Build.SUPPORTED_ABIS.joinToString()}")
+        appendLine("设备识别: brand=${Build.BRAND}  device=${Build.DEVICE}  build=${Build.DISPLAY}")
+        appendLine("厂商提示: ${runCatching { CompatibilityHints.forThisDevice() }.getOrElse { "?" }}")
         appendLine("系统语言: ${Locale.getDefault()}")
         appendLine()
 
@@ -240,6 +244,7 @@ object DiagnosticsReport {
         appendLine("simState=${simLabel(simState)} ($simState); 无线调试本身不要求 SIM，小米「USB调试（安全设置）」可能要求 SIM + 小米账号")
         appendLine("nearbyWifiGranted=${granted(app, "android.permission.NEARBY_WIFI_DEVICES")}  localNetworkGranted=${granted(app, "android.permission.ACCESS_LOCAL_NETWORK")}")
         appendLine("lastPairTarget=${runCatching { WirelessAdb.lastPairTarget }.getOrDefault("")}  lastConnectTarget=${runCatching { WirelessAdb.lastConnectTarget }.getOrDefault("")}")
+        appendLine("shizukuBinder=${runCatching { ShizukuShell.isBinderAlive() }.getOrDefault(false)}  shizukuPermission=${runCatching { ShizukuShell.hasPermission() }.getOrDefault(false)}")
         appendLine()
 
         appendLine("== 自动/手动激活 ==")
@@ -248,6 +253,7 @@ object DiagnosticsReport {
         val lastFail = runCatching { DeviceOwnerAutoPilot.lastFailure(app) }.getOrNull()
         val lastFailAt = runCatching { DeviceOwnerAutoPilot.lastFailureAt(app) }.getOrDefault(0L)
         appendLine("lastFailureAt=${if (lastFailAt > 0) stampFmt.format(Date(lastFailAt)) else "<none>"}")
+        appendLine("lastFailureStage=${runCatching { DeviceOwnerAutoPilot.lastFailureStage(app) }.getOrNull() ?: "<none>"}")
         appendLine("lastFailureRaw:")
         appendLine(lastFail?.take(6000) ?: "<none>")
         appendLine()

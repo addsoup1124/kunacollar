@@ -198,8 +198,8 @@ android {
         //       存原值时也用 URI 记录识别，避免把制服片段误存成原值。
         // 版本号可以由环境变量覆盖：中英两套计划各自独立发版，不该共用一个号。
         // 不设时默认就是当前公开源码的版本（与 README 顶部一致）；改版时两处一起改。
-        versionCode = System.getenv("BAMBI_VERSION_CODE") ? System.getenv("BAMBI_VERSION_CODE").toInteger() : 9122
-        versionName = System.getenv("BAMBI_VERSION_NAME") ?: "7.2.45"
+        versionCode = System.getenv("BAMBI_VERSION_CODE") ? System.getenv("BAMBI_VERSION_CODE").toInteger() : 9123
+        versionName = System.getenv("BAMBI_VERSION_NAME") ?: "7.2.46"
 
         // 英文构建默认英文界面，中文构建默认跟随系统。
         // 生成到 BuildConfig 而不是运行期猜（比如看 assets 里有没有英文课程表），
@@ -273,6 +273,8 @@ android {
         compose = true
         // AGP 8+ 默认关掉了 BuildConfig 生成，这里要用 BAMBI_EN_BUILD，得显式打开
         buildConfig = true
+        // Shizuku 可选备用 shell 通道（IShizukuShell.aidl）
+        aidl = true
     }
 
     // 媒体与课程表都不进 APK（2026-12-13 用户定）：
@@ -374,4 +376,8 @@ dependencies {
     implementation("com.github.MuntashirAkon:libadb-android:3.1.1")
     implementation("com.github.MuntashirAkon.spake2-java:spake2-android:2.2.1")
     implementation("org.bouncycastle:bcprov-jdk15to18:1.81")
+
+    // 可选备用通道：Shizuku（用户自行安装并启动；不捆绑、不申请权限时不使用）
+    implementation("dev.rikka.shizuku:api:13.1.5")
+    implementation("dev.rikka.shizuku:provider:13.1.5")
 }

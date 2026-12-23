@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import com.local.bambi.R
 import androidx.compose.ui.unit.sp
 import com.local.bambi.RoundSummary
+import com.local.bambi.player.ListenLedger
 
 /** 数值用的深玫色。比黑柔和，但在粉底上仍压得住。 */
 private val DeepRose = Color(0xFF8C3A5E)
@@ -111,7 +112,7 @@ private fun LayoutCard(s: RoundSummary) {
 
                 StatRow(stringResource(R.string.r_plan), stringResource(R.string.r_days, s.planDays))
                 StatRow(stringResource(R.string.r_streak), stringResource(R.string.r_streak_days, s.streakDays))
-                StatRow(stringResource(R.string.r_total), fmtListen(s.listenMs))
+                StatRow(stringResource(R.string.r_total), fmtListen(ListenLedger.totalMs()))
             }
         }
     }
@@ -197,7 +198,7 @@ private fun LayoutHero(s: RoundSummary) {
                 horizontalArrangement = Arrangement.SpaceEvenly,
             ) {
                 BandCol(stringResource(R.string.r_streak), stringResource(R.string.r_streak_days, s.streakDays), Modifier.weight(1f))
-                BandCol(stringResource(R.string.r_total), fmtListen(s.listenMs), Modifier.weight(1f))
+                BandCol(stringResource(R.string.r_total), fmtListen(ListenLedger.totalMs()), Modifier.weight(1f))
                 BandCol(stringResource(R.string.r_span), stringResource(R.string.r_used_days, s.usedDays), Modifier.weight(1f))
             }
         }
@@ -228,11 +229,11 @@ private fun BandCol(label: String, value: String, modifier: Modifier = Modifier)
  * 不足一小时显示分钟，超过就显示"几.X 小时"——这个量级一般是十几到几十小时。
  */
 @Composable
-private fun fmtListen(ms: Long): String {
+internal fun fmtListen(ms: Long): String {
     if (ms <= 0L) return stringResource(R.string.r_zero_min)
     val mins = (ms / 60_000L).toInt()
     if (mins < 60) return stringResource(R.string.r_minutes, mins)
     val h = mins / 60
     val m = mins % 60
-    return if (m == 0) stringResource(R.string.r_hours, h) else stringResource(R.string.r_hours_dec, "%.1f".format(h + m / 60f))
+    return if (m == 0) stringResource(R.string.r_hours, h) else stringResource(R.string.r_hours_minutes, h, m)
 }

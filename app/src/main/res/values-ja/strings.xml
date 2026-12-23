@@ -35,6 +35,7 @@
     <!-- 计划页 -->
     <string name="plan_no_audio">音声なし</string>
     <string name="plan_round_stats">第 %1$d ラウンド · %2$d/%3$d 完了 · 連続 %4$d 日</string>
+    <string name="plan_used_total">累計被使用 %1$s</string>
     <string name="plan_round_done">第 %1$d ラウンド完了</string>
     <string name="plan_round_done_hint">「設定」でラウンドをやり直すか、フリーモードに切り替えて日付を選ぶ。</string>
     <string name="plan_all_days">全 %1$d 日間</string>
@@ -336,7 +337,7 @@
     <string name="r_title">今回のラウンド完了</string>
     <string name="r_plan">プラン</string>
     <string name="r_streak">連続</string>
-    <string name="r_total">累計</string>
+    <string name="r_total">累計被使用</string>
     <string name="r_span">所要</string>
     <string name="r_zero_min">0 分</string>
     <string name="l_title">ロック</string>
@@ -361,6 +362,7 @@
     <string name="r_used_days">%1$d 日</string>
     <string name="r_minutes">%1$d 分</string>
     <string name="r_hours">%1$d 時間</string>
+    <string name="r_hours_minutes">%1$d 時間 %2$d 分</string>
     <string name="r_hours_dec">%1$s 時間</string>
     <string name="b_this_app">このアプリ</string>
     <string name="b_term_done_body">期間は完了、装置はロックされたまま。解除コードは「ロック期間」画面</string>
@@ -787,6 +789,9 @@ bambi を離れる（ホーム・他のアプリ・ブロック画面に覆わ�
     <string name="perm_consent_later">後で</string>
     <string name="s_perm_note">権限の説明</string>
     <string name="settings_ui_nav_hint">下部ナビゲーションに表示</string>
+    <string name="settings_ui_plan_hint">プランページ</string>
+    <string name="settings_ui_show_used_total">累計被使用時間を表示</string>
+    <string name="settings_ui_show_used_total_desc">オフにするとプランヘッダーに表示しません（ラウンド完了画面と実際の累計には影響しません）</string>
     <string name="perm_group_remind">リマインダー</string>
     <string name="perm_items_remind">通知、正確なアラーム</string>
     <string name="perm_group_control">乗っ取り</string>
@@ -966,6 +971,14 @@ Samsung One UI：ユーザー補助 → インストール済みアプリ / ダ�
     <string name="au_manual_title">手動ペアリング</string>
     <string name="au_auto_fail_no_wireless">「ワイヤレスデバッグ」が見つかりませんでした。Wi-Fi と Android 11 以上を確認するか、下の「手動ペアリング」を使ってください。</string>
     <string name="au_manual_btn">自動でできない場合は手動ペアリング</string>
+    <string name="au_shizuku_try">Shizuku で有効化を試す</string>
+    <string name="au_shizuku_authorize">Shizuku を許可</string>
+    <string name="au_shizuku_need_perm">Shizuku のダイアログで許可してから、もう一度タップしてください</string>
+    <string name="au_shizuku_switching">Shizuku で切り替え中…</string>
+    <string name="au_shizuku_starting">Shizuku で有効化中…</string>
+    <string name="au_shizuku_not_running">Shizuku が起動していません。Shizuku を起動してから再試行してください。</string>
+    <string name="au_shizuku_no_perm">このアプリは Shizuku で許可されていません。Shizuku で許可してから再試行してください。</string>
+    <string name="au_shizuku_failed">Shizuku での有効化に失敗しました。診断の failureStage を確認するか、自動/手動ペアリングを使用してください。</string>
     <string name="au_manual_input_btn">ペア設定コードを手入力</string>
     <string name="au_manual_code_title">ペア設定コードを手入力</string>
     <string name="au_manual_code_body">先に 設定 → 開発者向けオプション → ワイヤレスデバッグ →「ペア設定コードでペア設定する」を開き、ペア設定ダイアログを開いたままにします（分割画面や小窓を使えます。閉じるとコードとポートはすぐ無効になります）。\n\n① ペア設定コード：ダイアログの 6 桁の数字。\n② ペア設定アドレス：そのダイアログの「IP アドレスとポート」（例 192.168.1.5:45145）。入力すると mDNS 自動検出を使いません。\n③ 接続アドレス：ワイヤレスデバッグのメインページの「IP アドレスとポート」（通常は別のポート）。空欄なら自動検出します。\n\nWi-Fi が必要です。この方法はユーザー補助サービスを使いません。</string>

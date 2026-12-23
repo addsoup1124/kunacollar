@@ -34,6 +34,7 @@
     <!-- 计划页 -->
     <string name="plan_no_audio">暂无音频</string>
     <string name="plan_round_stats">第 %1$d 轮 · 已完成 %2$d/%3$d · 连续 %4$d 天</string>
+    <string name="plan_used_total">累计被使用 %1$s</string>
     <string name="plan_round_done">第 %1$d 轮已完成</string>
     <string name="plan_round_done_hint">可在「设置」中重开一轮，或切换至自由模式选择日期。</string>
     <string name="plan_all_days">全部 %1$d 天</string>
@@ -335,7 +336,7 @@
     <string name="r_title">本轮完成</string>
     <string name="r_plan">计划</string>
     <string name="r_streak">连续</string>
-    <string name="r_total">累计</string>
+    <string name="r_total">累计被使用</string>
     <string name="r_span">用时</string>
     <string name="r_zero_min">0 分</string>
     <string name="l_title">锁</string>
@@ -359,7 +360,8 @@
     <string name="r_streak_days">%1$d 天</string>
     <string name="r_used_days">%1$d 天</string>
     <string name="r_minutes">%1$d 分</string>
-    <string name="r_hours">%1$d 时</string>
+    <string name="r_hours">%1$d 小时</string>
+    <string name="r_hours_minutes">%1$d 小时 %2$d 分</string>
     <string name="r_hours_dec">%1$s 时</string>
     <string name="b_this_app">这个应用</string>
     <string name="b_term_done_body">本期已完成，装置仍保持锁定；解除码见「锁定期」页</string>
@@ -754,6 +756,9 @@
     <string name="perm_consent_later">稍后</string>
     <string name="s_perm_note">权限说明</string>
     <string name="settings_ui_nav_hint">显示在底部导航栏</string>
+    <string name="settings_ui_plan_hint">计划页</string>
+    <string name="settings_ui_show_used_total">显示累计被使用时长</string>
+    <string name="settings_ui_show_used_total_desc">关闭后计划页头部不显示（轮次完成页和实际累计不受影响）</string>
     <string name="perm_group_remind">提醒</string>
     <string name="perm_items_remind">通知、精确闹钟</string>
     <string name="perm_group_control">接管</string>
@@ -912,6 +917,14 @@
     <string name="au_manual_title">手动配对</string>
     <string name="au_auto_fail_no_wireless">没有找到「无线调试」。请确认已连 Wi-Fi、系统为 Android 11 以上，或点下方「手动配对」。</string>
     <string name="au_manual_btn">无法自动？手动配对</string>
+    <string name="au_shizuku_try">用 Shizuku 尝试激活</string>
+    <string name="au_shizuku_authorize">授权 Shizuku</string>
+    <string name="au_shizuku_need_perm">请在 Shizuku 弹窗里允许本应用；授权后再点一次</string>
+    <string name="au_shizuku_switching">正在用 Shizuku 切换…</string>
+    <string name="au_shizuku_starting">正在用 Shizuku 激活…</string>
+    <string name="au_shizuku_not_running">Shizuku 未运行。请先打开并启动 Shizuku，再重试。</string>
+    <string name="au_shizuku_no_perm">Shizuku 未授权本应用。请在 Shizuku 里允许后再试。</string>
+    <string name="au_shizuku_failed">Shizuku 方式未成功。请查看诊断里的 failureStage，或改用自动/手动配对。</string>
     <string name="au_manual_input_btn">手动输入配对码</string>
     <string name="au_manual_code_title">手动输入配对码</string>
     <string name="au_manual_code_body">先打开 设置 → 开发者选项 → 无线调试 →「使用配对码配对设备」，让配对码弹窗保持打开（可分屏或小窗操作；关掉弹窗后配对码和端口会立即失效）。\n\n① 配对码：弹窗里的 6 位数字。\n② 配对地址：弹窗里的「IP 地址和端口」（例 192.168.1.5:45145）；填了就不依赖 mDNS 自动发现。\n③ 连接地址：无线调试主页的「IP 地址和端口」（通常和配对端口不同）；不填则自动发现。\n\n需连接 Wi-Fi；这个方式不需要无障碍服务。</string>

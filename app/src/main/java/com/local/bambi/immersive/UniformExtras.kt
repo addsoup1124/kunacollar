@@ -68,6 +68,29 @@ object UniformExtras {
         runCatching { com.local.bambi.widget.WidgetUpdater.refresh(ctx) }
     }
 
+    /**
+     * 手机制服还穿着时，保证三个系统铃声仍然指向制服片段。
+     *
+     * 修复：用户曾在系统设置里把铃声改回系统铃声，Bambi 只在「穿制服」那一下 setSound，
+     * 之后回前台/每日换壁纸都不会重新套用，导致壁纸还在但铃声回不到制服（系统选择器里
+     * 也看不到 Android/media/<包名>/ 下的片段）。这里仅在确实被改离时重套，不动壁纸/图标，
+     * 也不改 sound/old* 原始记录。
+     */
+    @Synchronized
+    fun enforceSoundIfUniformOn(ctx: Context): Boolean {
+        val resolver = ctx.contentResolver
+        val curNotif = runCatching { Settings.System.getString(resolver, Settings.System.NOTIFICATION_SOUND) }.getOrNull()
+        val curRing = runCatching { Settings.System.getString(resolver, Settings.System.RINGTONE) }.getOrNull()
+        val curAlarm = runCatching { Settings.System.getString(resolver, Settings.System.ALARM_ALERT) }.getOrNull()
+        if (isOurSound(ctx, curNotif) && isOurSound(ctx, curRing) && isOurSound(ctx, curAlarm)) return true
+        Uniform.log(ctx, "检测到系统铃声被改离制服，重新套用")
+        setSound(ctx)
+        val afterNotif = runCatching { Settings.System.getString(resolver, Settings.System.NOTIFICATION_SOUND) }.getOrNull()
+        val afterRing = runCatching { Settings.System.getString(resolver, Settings.System.RINGTONE) }.getOrNull()
+        val afterAlarm = runCatching { Settings.System.getString(resolver, Settings.System.ALARM_ALERT) }.getOrNull()
+        return isOurSound(ctx, afterNotif) && isOurSound(ctx, afterRing) && isOurSound(ctx, afterAlarm)
+    }
+
     fun restore(ctx: Context) {
         runCatching { restoreSoundIfPending(ctx) }
             .onFailure { Uniform.log(ctx, "铃声还原失败：${it.message ?: it.javaClass.simpleName}") }
@@ -326,7 +349,7 @@ object UniformExtras {
         //   2) 是系统里真实存在的铃声 —— MIUI 的系统设置会校验 URI，
         //      像 content://0@media/... 这种写进去会被直接忽略（吃了这个亏）。
         fun target(type: Int, saved: String?, defaultUri: String): String {
-            if (!saved.isNullOrEmpty() && !isOurSound(ctx, saved)) return saved
+            if (!saved.isNullOrEmpty() && !isOurSound(ctx, saved) && soundUriExists(ctx, saved)) return saved
             return pickSystemSound(ctx, type) ?: defaultUri
         }
 
@@ -338,15 +361,33 @@ object UniformExtras {
             Triple(RingtoneManager.TYPE_ALARM, Settings.System.ALARM_ALERT,
                 target(RingtoneManager.TYPE_ALARM, savedAlarm, DEFAULT_ALARM)),
         )
+        Uniform.log(
+            ctx,
+            "还原目标：通知=${targets[0].third.take(120)} 来电=${targets[1].third.take(120)} 闹钟=${targets[2].third.take(120)}",
+        )
 
         var ok = true
         targets.forEach { (type, key, value) ->
             putSetting(ctx, type, value)
-            val now = runCatching { Settings.System.getString(resolver, key) }.getOrNull()
+            var now = runCatching { Settings.System.getString(resolver, key) }.getOrNull()
+            if (isOurSound(ctx, now)) {
+                // 旧记录可能已失效（旧 URI 被 ROM 删除/拒写），用系统铃声列表里的真实音兜底。
+                val fallback = pickSystemSound(ctx, type)
+                if (!fallback.isNullOrEmpty() && fallback != value) {
+                    putSetting(ctx, type, fallback)
+                    now = runCatching { Settings.System.getString(resolver, key) }.getOrNull()
+                }
+            }
             if (isOurSound(ctx, now)) ok = false
         }
         if (!ok) {
-            Uniform.log(ctx, "铃声还原未完全成功，保留原值记录，下次继续尝试")
+            val nAfter = runCatching { Settings.System.getString(resolver, Settings.System.NOTIFICATION_SOUND) }.getOrNull()
+            val rAfter = runCatching { Settings.System.getString(resolver, Settings.System.RINGTONE) }.getOrNull()
+            val aAfter = runCatching { Settings.System.getString(resolver, Settings.System.ALARM_ALERT) }.getOrNull()
+            Uniform.log(
+                ctx,
+                "铃声还原未完全成功，保留原值记录，下次继续尝试（读回：通知=${nAfter?.take(120)} 来电=${rAfter?.take(120)} 闹钟=${aAfter?.take(120)}）",
+            )
             return false
         }
 
@@ -375,6 +416,37 @@ object UniformExtras {
      * MIUI 的 SettingsProvider 会校验 URI，这种形式写进去不生效。
      */
     private fun pickSystemSound(ctx: Context, type: Int): String? = runCatching {
+        // HyperOS 上 RingtoneManager.cursor 可能拿不到系统内置铃声；直接查 MediaStore 的
+        // internal/external audio 行（is_ringtone/is_notification/is_alarm 标志），并跳过我们的片段。
+        val flag = when (type) {
+            RingtoneManager.TYPE_NOTIFICATION -> MediaStore.Audio.Media.IS_NOTIFICATION
+            RingtoneManager.TYPE_ALARM -> MediaStore.Audio.Media.IS_ALARM
+            else -> MediaStore.Audio.Media.IS_RINGTONE
+        }
+        for (collection in listOf(
+            MediaStore.Audio.Media.INTERNAL_CONTENT_URI,
+            MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+        )) {
+            val found = ctx.contentResolver.query(
+                collection,
+                arrayOf(MediaStore.Audio.Media._ID),
+                "$flag=1",
+                null,
+                null,
+            )?.use { c ->
+                var result: String? = null
+                while (c.moveToNext()) {
+                    val uri = ContentUris.withAppendedId(collection, c.getLong(0)).toString()
+                    if (!isOurSound(ctx, uri)) {
+                        result = uri
+                        break
+                    }
+                }
+                result
+            }
+            if (!found.isNullOrEmpty()) return@runCatching found
+        }
+        // 某些 ROM 的媒体标志为空：退回 RingtoneManager 的列表；最后才用 settings/system 默认 URI。
         val rm = RingtoneManager(ctx).apply { setType(type) }
         val cursor = rm.cursor ?: return@runCatching null
         cursor.use { c ->
@@ -386,11 +458,24 @@ object UniformExtras {
         null
     }.getOrNull()
 
+    /** 保存的旧铃声 URI 是否仍然可读（旧记录可能指向已被系统删掉的媒体行）。 */
+    private fun soundUriExists(ctx: Context, value: String): Boolean = runCatching {
+        val uri = Uri.parse(value)
+        if (uri.scheme == "file") {
+            File(uri.path ?: "").exists()
+        } else {
+            ctx.contentResolver.openAssetFileDescriptor(uri, "r")?.use { true } ?: false
+        }
+    }.getOrDefault(false)
+
     /** 还原单个类型；写回旧 URI（file:// 或 content:// 都试）。 */
     private fun putSetting(ctx: Context, type: Int, value: String) {
         runCatching {
             RingtoneManager.setActualDefaultRingtoneUri(ctx, type, Uri.parse(value))
-        }.onFailure {
+        }
+        // 有些 ROM（如 MIUI/HyperOS）的 RingtoneManager 对旧记录的系统铃声 URI 会静默忽略而不抛异常，
+        // 导致 onFailure 兜底永远不执行。这里再直接写一次 Settings.System，以实际读回为准。
+        if (Settings.System.canWrite(ctx)) {
             val key = when (type) {
                 RingtoneManager.TYPE_NOTIFICATION -> Settings.System.NOTIFICATION_SOUND
                 RingtoneManager.TYPE_ALARM -> Settings.System.ALARM_ALERT

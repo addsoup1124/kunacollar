@@ -49,12 +49,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.local.bambi.R
 import com.local.bambi.data.CourseRepository
+import com.local.bambi.data.UiPrefs
 import com.local.bambi.immersive.ImmersivePrefs
 import com.local.bambi.immersive.LockTerm
 import com.local.bambi.data.Day
 import com.local.bambi.data.Plan
 import com.local.bambi.lock.ChastityEngine
 import com.local.bambi.net.AudioStore
+import com.local.bambi.player.ListenLedger
 import com.local.bambi.player.PlayerState
 
 private enum class DayState { DONE, DUE, OPEN, LOCKED, MISSING, NEXT }
@@ -168,6 +170,14 @@ fun PlanScreen(
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            if (UiPrefs.showUsedTotal) {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    stringResource(R.string.plan_used_total, fmtListen(ListenLedger.totalMs())),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             Spacer(Modifier.height(10.dp))
             ThinProgress(
                 fraction = if (availableDays.isNotEmpty()) completed.toFloat() / availableDays.size else 0f

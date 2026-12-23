@@ -32,6 +32,7 @@
     <!-- 计划页 -->
     <string name="plan_no_audio">No audio yet</string>
     <string name="plan_round_stats">Round %1$d · %2$d/%3$d done · %4$d-day streak</string>
+    <string name="plan_used_total">Total used %1$s</string>
     <string name="plan_round_done">Round %1$d complete</string>
     <string name="plan_round_done_hint">You can restart a round in Settings, or switch to Free mode to pick a date.</string>
     <string name="plan_all_days">Days 1–%1$d</string>
@@ -319,7 +320,7 @@
     <string name="r_title">Round complete</string>
     <string name="r_plan">Plan</string>
     <string name="r_streak">Streak</string>
-    <string name="r_total">Total</string>
+    <string name="r_total">Total used</string>
     <string name="r_span">Span</string>
     <string name="r_zero_min">0 min</string>
     <string name="l_title">Lock</string>
@@ -344,6 +345,7 @@
     <string name="r_used_days">Days: %1$d</string>
     <string name="r_minutes">%1$d min</string>
     <string name="r_hours">%1$d h</string>
+    <string name="r_hours_minutes">%1$d h %2$d min</string>
     <string name="r_hours_dec">%1$s h</string>
     <string name="b_this_app">This app</string>
     <string name="b_term_done_body">Term complete; the device stays locked. The release code is on the Lock term page</string>
@@ -739,6 +741,9 @@
     <string name="perm_consent_later">Later</string>
     <string name="s_perm_note">Permission notes</string>
     <string name="settings_ui_nav_hint">Shown in the bottom bar</string>
+    <string name="settings_ui_plan_hint">Plan page</string>
+    <string name="settings_ui_show_used_total">Show total used time</string>
+    <string name="settings_ui_show_used_total_desc">Hide it from the plan header (round summary and actual total are unaffected)</string>
     <string name="perm_group_remind">Reminders</string>
     <string name="perm_items_remind">Notifications, exact alarms</string>
     <string name="perm_group_control">Takeover</string>
@@ -913,6 +918,14 @@
     <string name="au_manual_title">Manual pairing</string>
     <string name="au_auto_fail_no_wireless">Wireless debugging was not found. Check Wi-Fi and Android 11+, or use Manual pairing below.</string>
     <string name="au_manual_btn">Automatic activation failed? Manual pairing</string>
+    <string name="au_shizuku_try">Try activation via Shizuku</string>
+    <string name="au_shizuku_authorize">Authorize Shizuku</string>
+    <string name="au_shizuku_need_perm">Allow this app in the Shizuku prompt, then tap again</string>
+    <string name="au_shizuku_switching">Switching via Shizuku…</string>
+    <string name="au_shizuku_starting">Activating via Shizuku…</string>
+    <string name="au_shizuku_not_running">Shizuku is not running. Start Shizuku, then try again.</string>
+    <string name="au_shizuku_no_perm">This app is not authorized in Shizuku. Allow it in Shizuku, then try again.</string>
+    <string name="au_shizuku_failed">Shizuku activation did not succeed. Check failureStage in diagnostics, or use automatic/manual pairing.</string>
     <string name="au_manual_input_btn">Enter pairing code manually</string>
     <string name="au_manual_code_title">Enter pairing code manually</string>
     <string name="au_manual_code_body">First open Settings → Developer options → Wireless debugging → Pair device with pairing code, and keep that pairing dialog open (use split screen or a small window; closing it invalidates the code and port immediately).\n\n① Pairing code: the 6 digits shown in the dialog.\n② Pairing address: the IP address and port shown in that dialog (e.g. 192.168.1.5:45145). If filled, mDNS discovery is not used.\n③ Connect address: the IP address and port on the Wireless debugging main page (usually a different port). Leave blank to auto-discover.\n\nWi-Fi is required; this path does not need the accessibility service.</string>

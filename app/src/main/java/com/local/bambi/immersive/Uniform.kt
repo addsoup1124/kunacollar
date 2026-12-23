@@ -150,7 +150,10 @@ object Uniform {
      * 缺「修改系统设置」时会发一条可点的通知，回到 App 再自动重试。
      */
     fun healPendingSound(ctx: Context): Boolean {
-        if (uniformShouldBeOn(ctx)) return false
+        if (uniformShouldBeOn(ctx)) {
+            // 制服还穿着：被动改离的铃声要保持制服片段（壁纸同样保持），脱下时才还原。
+            return runCatching { UniformExtras.enforceSoundIfUniformOn(ctx) }.getOrDefault(false)
+        }
         return runCatching { UniformExtras.restoreSoundIfPending(ctx) }.getOrDefault(false)
     }
     /** 现在是不是穿着制服。LauncherState 要读它来决定桌面名字。 */
@@ -260,7 +263,9 @@ object Uniform {
     @Synchronized
     fun refreshWallpaperForToday(ctx: Context): Boolean {
         if (!uniformShouldBeOn(ctx) || !isStaleForToday(ctx)) return false
-        return setTodayWallpaper(ctx, "每日换壁纸")
+        val ok = setTodayWallpaper(ctx, "每日换壁纸")
+        runCatching { UniformExtras.enforceSoundIfUniformOn(ctx) }
+        return ok
     }
 
     /** 今天同一张制服壁纸：真正解码并写入，记录壁纸 ID，供手动被换掉后的恢复判断。 */

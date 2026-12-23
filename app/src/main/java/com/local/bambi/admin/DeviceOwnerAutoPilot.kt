@@ -150,6 +150,7 @@ object DeviceOwnerAutoPilot {
     private const val DIAG_PREFS = "bambi_autopilot_diag"
     private const val KEY_LAST_FAIL = "last_fail"
     private const val KEY_LAST_FAIL_AT = "last_fail_at"
+    private const val KEY_LAST_FAIL_STAGE = "last_fail_stage"
 
     private var app: Context? = null
     private val handler = Handler(Looper.getMainLooper())
@@ -191,7 +192,7 @@ object DeviceOwnerAutoPilot {
             val now = SystemClock.elapsedRealtime()
             val limit = if (manualMode) 300_000L else TIMEOUT_MS
             if (now - startedAt > limit) {
-                fail("timeout")
+                fail("timeout", timeoutStage())
                 return
             }
             // 只有还依赖无障碍 tick 的阶段才检查服务连接；PAIRING/ACTIVATING 线程可独立完成。
@@ -201,7 +202,7 @@ object DeviceOwnerAutoPilot {
                 if (!com.local.bambi.immersive.BambiAccessibilityService.connected) {
                     if (disconnectedSince == 0L) disconnectedSince = now
                     if (now - disconnectedSince > 5_000L) {
-                        fail("accessibility service disconnected")
+                        fail("accessibility service disconnected", ActivationStage.A11Y_DISCONNECTED)
                         return
                     }
                 } else {
@@ -257,11 +258,11 @@ object DeviceOwnerAutoPilot {
         pendingConnectAddress = null
         com.local.bambi.immersive.ImmersivePrefs.prepareCollarMode(c)
         if (!androidVersionSupported()) {
-            fail(com.local.bambi.i18n.L.s(R.string.au_auto_need_android11))
+            fail(com.local.bambi.i18n.L.s(R.string.au_auto_need_android11), ActivationStage.ANDROID_TOO_OLD)
             return
         }
         if (!hasWifi(c)) {
-            fail(com.local.bambi.i18n.L.s(R.string.au_auto_need_wifi))
+            fail(com.local.bambi.i18n.L.s(R.string.au_auto_need_wifi), ActivationStage.NO_WIFI)
             return
         }
         if (!switching && alreadyOwnerOrWrongMode(c)) return
@@ -305,11 +306,11 @@ object DeviceOwnerAutoPilot {
         pendingConnectAddress = null
         com.local.bambi.immersive.ImmersivePrefs.prepareCollarMode(c)
         if (!androidVersionSupported()) {
-            fail(com.local.bambi.i18n.L.s(R.string.au_auto_need_android11))
+            fail(com.local.bambi.i18n.L.s(R.string.au_auto_need_android11), ActivationStage.ANDROID_TOO_OLD)
             return
         }
         if (!hasWifi(c)) {
-            fail(com.local.bambi.i18n.L.s(R.string.au_auto_need_wifi))
+            fail(com.local.bambi.i18n.L.s(R.string.au_auto_need_wifi), ActivationStage.NO_WIFI)
             return
         }
         if (alreadyOwnerOrWrongMode(c)) return
@@ -345,22 +346,22 @@ object DeviceOwnerAutoPilot {
         pendingPairAddress = pairAddress.trim().ifBlank { null }
         pendingConnectAddress = connectAddress.trim().ifBlank { null }
         if (!androidVersionSupported()) {
-            fail(com.local.bambi.i18n.L.s(R.string.au_auto_need_android11))
+            fail(com.local.bambi.i18n.L.s(R.string.au_auto_need_android11), ActivationStage.ANDROID_TOO_OLD)
             return
         }
         if (!hasWifi(c)) {
-            fail(com.local.bambi.i18n.L.s(R.string.au_auto_need_wifi))
+            fail(com.local.bambi.i18n.L.s(R.string.au_auto_need_wifi), ActivationStage.NO_WIFI)
             return
         }
         if (alreadyOwnerOrWrongMode(c)) return
         if (code.length != 6) {
-            fail("BAMBI_PAIR_BAD_CODE")
+            fail("BAMBI_PAIR_BAD_CODE", ActivationStage.PAIR_BAD_CODE)
             return
         }
         if (pendingPairAddress != null) {
             val ep = WirelessAdb.parseEndpoint(pendingPairAddress)
             if (ep == null) {
-                fail("BAMBI_PAIR_BAD_ADDRESS")
+                fail("BAMBI_PAIR_BAD_ADDRESS", ActivationStage.PAIR_BAD_ADDRESS)
                 return
             }
             pendingPairAddress = "${ep.host}:${ep.port}"
@@ -368,7 +369,7 @@ object DeviceOwnerAutoPilot {
         if (pendingConnectAddress != null) {
             val ep = WirelessAdb.parseEndpoint(pendingConnectAddress)
             if (ep == null) {
-                fail("BAMBI_CONNECT_BAD_ADDRESS")
+                fail("BAMBI_CONNECT_BAD_ADDRESS", ActivationStage.CONNECT_BAD_ADDRESS)
                 return
             }
             pendingConnectAddress = "${ep.host}:${ep.port}"
@@ -383,7 +384,7 @@ object DeviceOwnerAutoPilot {
         Thread {
             val pair = WirelessAdb.pair(c, code, pendingPairAddress)
             if (pair.isFailure) {
-                handler.post { fail(pair.exceptionOrNull()?.message ?: "pair failed") }
+                handler.post { failFrom(pair.exceptionOrNull(), ActivationStage.PAIR_ERROR, "pair failed") }
                 return@Thread
             }
             handler.post { stage = Stage.ACTIVATING }
@@ -392,7 +393,93 @@ object DeviceOwnerAutoPilot {
             forceDoDespitePrivateSpace = false
             val act = WirelessAdb.activate(c, DeviceOwner.modePref(c), forceDo, pendingConnectAddress)
             if (act.isFailure) {
-                handler.post { fail(act.exceptionOrNull()?.message ?: "activate failed") }
+                handler.post { failFrom(act.exceptionOrNull(), ActivationStage.ACTIVATE_ERROR, "activate failed") }
+            } else {
+                handler.post { done() }
+            }
+        }.start()
+    }
+
+    /**
+     * 可选备用通道：用已经运行并已授权的 Shizuku 执行同一套激活/切换脚本。
+     * 不打开开发者选项、不自动配对、不依赖无障碍；Shizuku 自己仍需要用户先启动。
+     * 不会自动选择这条路径——只由 UI 上用户手动点「用 Shizuku 尝试」触发。
+     */
+    fun startShizuku(ctx: Context, switching: Boolean = false) {
+        if (running) return
+        forceDoDespitePrivateSpace = false
+        switchingFlow = switching
+        val c = ctx.applicationContext
+        app = c
+        detail = ""
+        devTapCount = 0
+        busy = false
+        lastActionAt = 0L
+        devResetLeft = 12
+        usbDebugAttempts = 0
+        usbSecurityAttempts = 0
+        devForwardCount = 0
+        wirelessScrollCount = 0
+        lastOpenAt = 0L
+        lastSwipeSig = null
+        lastSwipeDir = 0
+        startedAt = SystemClock.elapsedRealtime()
+        manualMode = false
+        pendingPairAddress = null
+        pendingConnectAddress = null
+        com.local.bambi.immersive.ImmersivePrefs.prepareCollarMode(c)
+        if (!androidVersionSupported()) {
+            fail(com.local.bambi.i18n.L.s(R.string.au_auto_need_android11), ActivationStage.ANDROID_TOO_OLD)
+            return
+        }
+        if (!ShizukuShell.isBinderAlive()) {
+            fail("Shizuku 未运行；请先安装并启动 Shizuku，再回来重试", ActivationStage.SHIZUKU_NOT_RUNNING)
+            return
+        }
+        if (!ShizukuShell.hasPermission()) {
+            fail("Shizuku 未授权本应用；请在 Shizuku 弹窗里允许后重试", ActivationStage.SHIZUKU_NO_PERMISSION)
+            return
+        }
+        if (!switching && alreadyOwnerOrWrongMode(c)) return
+        val oldMode = if (switching) {
+            when (DeviceOwner.ownerState(c)) {
+                DeviceOwner.OwnerState.DO -> DeviceOwner.AdminMode.DO
+                DeviceOwner.OwnerState.PO -> DeviceOwner.AdminMode.PO
+                else -> null
+            }
+        } else null
+        if (switching && oldMode == null) {
+            fail("Shizuku 切换：当前没有项圈管理员身份", ActivationStage.SWITCH_NOT_OWNER)
+            return
+        }
+        running = true
+        stage = Stage.ACTIVATING
+        busy = true
+        armWatchdog()
+        lastActionAt = SystemClock.elapsedRealtime()
+        Log.i(TAG, "shizuku start switching=$switching oldMode=$oldMode")
+        Thread {
+            val act = WirelessAdb.activate(
+                ctx = c,
+                mode = DeviceOwner.modePref(c),
+                allowPrivateSpaceRemoval = false,
+                rawConnectAddress = null,
+                beforeSetOwner = if (switchingFlow) {
+                    {
+                        val cur = DeviceOwner.ownerState(c)
+                        if (cur != DeviceOwner.OwnerState.DO && cur != DeviceOwner.OwnerState.PO) {
+                            throw ActivationFailure(ActivationStage.SWITCH_NOT_OWNER, "BAMBI_SWITCH_NOT_OWNER")
+                        }
+                        if (!DeviceOwner.release(c)) {
+                            throw ActivationFailure(ActivationStage.SWITCH_RELEASE_FAILED, "BAMBI_SWITCH_RELEASE_FAILED")
+                        }
+                    }
+                } else null,
+                fallbackMode = oldMode,
+                externalShell = { cmd -> ShizukuShell.exec(c, cmd) },
+            )
+            if (act.isFailure) {
+                handler.post { failFrom(act.exceptionOrNull(), ActivationStage.ACTIVATE_ERROR, "activate failed") }
             } else {
                 handler.post { done() }
             }
@@ -413,14 +500,14 @@ object DeviceOwnerAutoPilot {
         if (current == DeviceOwner.modePref(c)) {
             done()
         } else {
-            fail(com.local.bambi.i18n.L.s(R.string.au_mode_mismatch))
+            fail(com.local.bambi.i18n.L.s(R.string.au_mode_mismatch), ActivationStage.MODE_MISMATCH)
         }
         return true
     }
 
     private fun done() {
         val c = app ?: run {
-            fail("app context missing")
+            fail("app context missing", ActivationStage.APP_CONTEXT_MISSING)
             return
         }
         // 最终核验 1：Owner 身份必须与选定模式一致，且是严格三态查询确认的。
@@ -430,19 +517,19 @@ object DeviceOwnerAutoPilot {
         }
         val actual = DeviceOwner.ownerState(c)
         if (actual != want) {
-            fail("最终核验失败：Owner 身份不符（期望 $want，实际 $actual）")
+            fail("最终核验失败：Owner 身份不符（期望 $want，实际 $actual）", ActivationStage.DONE_OWNER_MISMATCH)
             return
         }
         // 自动激活过程中若档位/课程被改掉，落锁前再兜回可佩戴状态
         runCatching { com.local.bambi.immersive.ImmersivePrefs.prepareCollarMode(c) }
         // 最终核验 2：防卸载必须真的设置成功，失败/未知都不能报 DONE。
         if (!DeviceOwner.setUninstallBlocked(c, true)) {
-            fail("最终核验失败：开启防卸载失败")
+            fail("最终核验失败：开启防卸载失败", ActivationStage.DONE_UNINSTALL_BLOCK_FAILED)
             return
         }
         // 最终核验 3：重新读取系统状态，确认确实处于佩戴态。
         if (DeviceOwner.isWearingVerified(c) != true) {
-            fail("最终核验失败：防卸载未生效或状态未知")
+            fail("最终核验失败：防卸载未生效或状态未知", ActivationStage.DONE_NOT_WEARING)
             return
         }
 
@@ -463,7 +550,7 @@ object DeviceOwnerAutoPilot {
         }
     }
 
-    private fun fail(msg: String) {
+    private fun fail(msg: String, stageCode: String = ActivationStage.UNKNOWN) {
         handler.removeCallbacks(watchdog)
         running = false
         busy = false
@@ -480,6 +567,7 @@ object DeviceOwnerAutoPilot {
                 c.getSharedPreferences(DIAG_PREFS, Context.MODE_PRIVATE).edit()
                     .putString(KEY_LAST_FAIL, msg.take(6000))
                     .putLong(KEY_LAST_FAIL_AT, now)
+                    .putString(KEY_LAST_FAIL_STAGE, stageCode)
                     .apply()
                 val f = java.io.File(c.getExternalFilesDir(null), "last-activation.txt")
                 f.parentFile?.mkdirs()
@@ -487,6 +575,7 @@ object DeviceOwnerAutoPilot {
                     "time: $stamp\n" +
                         "modePref: ${DeviceOwner.modePref(c)}\n" +
                         "stage: FAILED\n" +
+                        "failureStage: $stageCode\n" +
                         "manualMode: $manualMode\n" +
                         "pairTarget: ${WirelessAdb.lastPairTarget}\n" +
                         "connectTarget: ${WirelessAdb.lastConnectTarget}\n" +
@@ -517,6 +606,22 @@ object DeviceOwnerAutoPilot {
 
     fun lastFailureAt(ctx: Context): Long =
         ctx.getSharedPreferences(DIAG_PREFS, Context.MODE_PRIVATE).getLong(KEY_LAST_FAIL_AT, 0L)
+
+    /** 最近一次激活失败的稳定阶段码（诊断/兼容性矩阵用；无失败为 null）。 */
+    fun lastFailureStage(ctx: Context): String? =
+        ctx.getSharedPreferences(DIAG_PREFS, Context.MODE_PRIVATE).getString(KEY_LAST_FAIL_STAGE, null)
+
+    /** 超时也要分阶段：导航等待超时 / 等配对码超时 / 其它（配对/激活后台超时）。 */
+    private fun timeoutStage(): String = when (stage) {
+        Stage.DEV_WAIT, Stage.DEV_LIST, Stage.WIRELESS_PAGE -> ActivationStage.NAV_TIMEOUT
+        Stage.PAIRING_WAIT -> ActivationStage.PAIRING_TIMEOUT
+        else -> ActivationStage.TIMEOUT
+    }
+
+    private fun failFrom(t: Throwable?, fallbackStage: String, fallbackMsg: String) {
+        val f = t as? ActivationFailure
+        fail(t?.message ?: fallbackMsg, f?.stage ?: fallbackStage)
+    }
 
     private fun hasWifi(ctx: Context): Boolean = runCatching {
         val cm = ctx.getSystemService(ConnectivityManager::class.java) ?: return@runCatching false
@@ -564,7 +669,7 @@ object DeviceOwnerAutoPilot {
         val now = SystemClock.elapsedRealtime()
         val limit = if (manualMode) 300_000L else TIMEOUT_MS
         if (now - startedAt > limit) {
-            fail("timeout")
+            fail("timeout", timeoutStage())
             return
         }
         if (now - lastActionAt < ACTION_GAP_MS) {
@@ -731,7 +836,7 @@ object DeviceOwnerAutoPilot {
                 if (dir < 0) {
                     devResetLeft = 0
                 } else {
-                    fail("bottom reached: wireless entry not found")
+                    fail("bottom reached: wireless entry not found", ActivationStage.DEV_OPTIONS_NAV_FAILED)
                     return
                 }
             }
@@ -764,7 +869,7 @@ object DeviceOwnerAutoPilot {
             return
         }
         // 找过了还是找不到就停，不再在底部无限上滑
-        fail("wireless entry not found")
+        fail("wireless entry not found", ActivationStage.DEV_OPTIONS_NAV_FAILED)
     }
 
     private fun stepWirelessPage(
@@ -799,7 +904,7 @@ object DeviceOwnerAutoPilot {
             lastSwipeDir = 0
             lastSwipeSig = null
             if (!moved) {
-                fail("pair entry not found")
+                fail("pair entry not found", ActivationStage.PAIRING_PAGE_NAV_FAILED)
                 return
             }
         }
@@ -814,7 +919,7 @@ object DeviceOwnerAutoPilot {
                 lastActionAt = now
             }
         } else {
-            fail("pair entry not found")
+            fail("pair entry not found", ActivationStage.PAIRING_PAGE_NAV_FAILED)
         }
     }
 
@@ -836,7 +941,7 @@ object DeviceOwnerAutoPilot {
         Thread {
             val pair = WirelessAdb.pair(ctx, code, pendingPairAddress)
             if (pair.isFailure) {
-                handler.post { fail(pair.exceptionOrNull()?.message ?: "pair failed") }
+                handler.post { failFrom(pair.exceptionOrNull(), ActivationStage.PAIR_ERROR, "pair failed") }
                 return@Thread
             }
             handler.post {
@@ -860,15 +965,15 @@ object DeviceOwnerAutoPilot {
                     {
                         if (DeviceOwner.ownerState(ctx) != DeviceOwner.OwnerState.DO &&
                             DeviceOwner.ownerState(ctx) != DeviceOwner.OwnerState.PO
-                        ) error("BAMBI_SWITCH_NOT_OWNER")
+                        ) throw ActivationFailure(ActivationStage.SWITCH_NOT_OWNER, "BAMBI_SWITCH_NOT_OWNER")
                         // 配对/连接/检查都完成后才在这里释放旧身份，紧接着设置新身份。
-                        if (!DeviceOwner.release(ctx)) error("BAMBI_SWITCH_RELEASE_FAILED")
+                        if (!DeviceOwner.release(ctx)) throw ActivationFailure(ActivationStage.SWITCH_RELEASE_FAILED, "BAMBI_SWITCH_RELEASE_FAILED")
                     }
                 } else null,
                 fallbackMode = fallbackMode,
             )
             if (act.isFailure) {
-                handler.post { fail(act.exceptionOrNull()?.message ?: "activate failed") }
+                handler.post { failFrom(act.exceptionOrNull(), ActivationStage.ACTIVATE_ERROR, "activate failed") }
             } else {
                 handler.post { done() }
             }

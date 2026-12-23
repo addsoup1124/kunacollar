@@ -65,6 +65,7 @@ import com.local.bambi.R
 import com.local.bambi.admin.Collar
 import com.local.bambi.admin.DeviceOwner
 import com.local.bambi.admin.DeviceOwnerAutoPilot
+import com.local.bambi.admin.ShizukuShell
 import com.local.bambi.admin.WirelessAdb
 import com.local.bambi.immersive.BambiAccessibilityService
 import kotlinx.coroutines.Dispatchers
@@ -760,6 +761,32 @@ internal fun SettingsAntiUninstall(onBack: () -> Unit) {
                     )
                 }
             }
+            if (!pilotRunning && ShizukuShell.isBinderAlive()) {
+                TextButton(
+                    onClick = {
+                        if (!ShizukuShell.hasPermission()) {
+                            ShizukuShell.requestPermission()
+                            status = com.local.bambi.i18n.L.s(R.string.au_shizuku_need_perm)
+                            statusIsError = false
+                        } else {
+                            status = com.local.bambi.i18n.L.s(
+                                if (owner) R.string.au_shizuku_switching else R.string.au_shizuku_starting,
+                            )
+                            statusIsError = false
+                            DeviceOwnerAutoPilot.startShizuku(ctx, switching = owner)
+                        }
+                    },
+                    modifier = Modifier.padding(start = 2.dp),
+                ) {
+                    Text(
+                        com.local.bambi.i18n.L.s(
+                            if (ShizukuShell.hasPermission()) R.string.au_shizuku_try
+                            else R.string.au_shizuku_authorize,
+                        ),
+                        style = MaterialTheme.typography.labelSmall,
+                    )
+                }
+            }
         }
     }
 }
@@ -791,6 +818,10 @@ private fun autoFailureText(ctx: Context, detail: String): String {
             com.local.bambi.i18n.L.s(R.string.au_manual_fail_connect)
         detail == "timeout" -> com.local.bambi.i18n.L.s(R.string.au_auto_fail_timeout)
         detail == "BAMBI_DO_PRIVATE_SPACE" -> com.local.bambi.i18n.L.s(R.string.au_do_private_space_title)
+        detail.startsWith("Shizuku 未运行") -> com.local.bambi.i18n.L.s(R.string.au_shizuku_not_running)
+        detail.startsWith("Shizuku 未授权") -> com.local.bambi.i18n.L.s(R.string.au_shizuku_no_perm)
+        detail.startsWith("SHIZUKU_") || detail.startsWith("Shizuku ") ->
+            com.local.bambi.i18n.L.s(R.string.au_shizuku_failed)
         else -> ctx.getString(R.string.au_auto_failed)
     }
 }

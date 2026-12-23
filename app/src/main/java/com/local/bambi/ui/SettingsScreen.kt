@@ -919,6 +919,22 @@ private fun SettingsUi(ctx: android.content.Context, onBack: () -> Unit) {
                 ) { UiPrefs.setLock(ctx, it) }
             }
         }
+        Spacer(Modifier.height(12.dp))
+        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+            Column(Modifier.padding(18.dp)) {
+                Text(
+                    stringResource(R.string.settings_ui_plan_hint),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(bottom = 6.dp),
+                )
+                SettingSwitch(
+                    stringResource(R.string.settings_ui_show_used_total),
+                    stringResource(R.string.settings_ui_show_used_total_desc),
+                    UiPrefs.showUsedTotal,
+                ) { UiPrefs.setShowUsedTotal(ctx, it) }
+            }
+        }
     }
 }
 

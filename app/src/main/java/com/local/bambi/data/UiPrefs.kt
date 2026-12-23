@@ -24,6 +24,9 @@ object UiPrefs {
         private set
     var showLock by mutableStateOf(false)
         private set
+    /** 计划页头部是否显示「累计被使用」；默认开，喜欢简洁的用户可在 设置→界面 关掉。 */
+    var showUsedTotal by mutableStateOf(true)
+        private set
 
     /** 启动时读一次 */
     fun load(ctx: Context) {
@@ -31,6 +34,7 @@ object UiPrefs {
         showForum = sp.getBoolean("ui/forum", false)
         showMap = sp.getBoolean("ui/map", false)
         showLock = sp.getBoolean("ui/lock", false)
+        showUsedTotal = sp.getBoolean("ui/used_total", true)
     }
 
     fun setForum(ctx: Context, on: Boolean) {
@@ -49,5 +53,11 @@ object UiPrefs {
         showLock = on
         ctx.getSharedPreferences(SP, Context.MODE_PRIVATE)
             .edit().putBoolean("ui/lock", on).apply()
+    }
+
+    fun setShowUsedTotal(ctx: Context, on: Boolean) {
+        showUsedTotal = on
+        ctx.getSharedPreferences(SP, Context.MODE_PRIVATE)
+            .edit().putBoolean("ui/used_total", on).apply()
     }
 }

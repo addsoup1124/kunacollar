@@ -125,6 +125,15 @@
                 android:resource="@xml/file_paths" />
         </provider>
 
+        <!-- Shizuku 可选备用通道的 binder 接入（不安装 Shizuku 时无影响） -->
+        <provider
+            android:name="rikka.shizuku.ShizukuProvider"
+            android:authorities="${applicationId}.shizuku"
+            android:multiprocess="false"
+            android:enabled="true"
+            android:exported="true"
+            android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
+
         <!-- 普通状态的桌面入口：名字 bambi、原图标。 -->
         <activity-alias
             android:name=".ui.LauncherNormal"
