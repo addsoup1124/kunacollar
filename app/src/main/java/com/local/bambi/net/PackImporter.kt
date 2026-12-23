@@ -8,6 +8,7 @@ import android.os.StatFs
 import android.provider.OpenableColumns
 import com.local.bambi.R
 import com.local.bambi.data.CourseRepository
+import com.local.bambi.data.DataHealth
 import com.local.bambi.data.Plan
 import com.local.bambi.i18n.L
 import com.local.bambi.data.PlanLoader
@@ -174,6 +175,22 @@ object PackImporter {
     private fun plansDir(ctx: Context) = PlanLoader.importedDir(ctx)
     private fun metaDir(ctx: Context) = File(ctx.filesDir, "imported/meta").also { it.mkdirs() }
 
+    /** 读持久化 JSON：读取失败/解析失败都进 DataHealth（损坏原文备份），调用方拿 null 跳过。 */
+    private fun readJsonObject(ctx: Context, f: File, store: String, key: String): JSONObject? {
+        val raw = try {
+            f.readText(Charsets.UTF_8)
+        } catch (t: Throwable) {
+            DataHealth.reportReadFailed(store, key, "${t.javaClass.simpleName}: ${t.message}")
+            return null
+        }
+        return try {
+            JSONObject(raw)
+        } catch (t: Throwable) {
+            DataHealth.reportCorrupt(ctx, store, key, raw, t)
+            null
+        }
+    }
+
     // ==========================================================
     // 列表 / 删除
     // ==========================================================
@@ -182,21 +199,19 @@ object PackImporter {
         val dir = metaDir(ctx)
         return (dir.listFiles { f -> f.isFile && f.name.endsWith(".json") } ?: emptyArray())
             .mapNotNull { f ->
-                runCatching {
-                    val o = JSONObject(f.readText(Charsets.UTF_8))
-                    Meta(
-                        planId = o.optString("planId"),
-                        name = o.optString("name"),
-                        days = o.optInt("days"),
-                        tracks = o.optInt("tracks"),
-                        bytes = o.optLong("bytes"),
-                        importedAt = o.optLong("importedAt"),
-                        source = o.optString("source"),
-                        blobs = o.optJSONArray("blobs")?.let { a ->
-                            (0 until a.length()).map { a.optString(it) }
-                        } ?: emptyList(),
-                    )
-                }.getOrNull()
+                val o = readJsonObject(ctx, f, "packmeta", f.name) ?: return@mapNotNull null
+                Meta(
+                    planId = o.optString("planId"),
+                    name = o.optString("name"),
+                    days = o.optInt("days"),
+                    tracks = o.optInt("tracks"),
+                    bytes = o.optLong("bytes"),
+                    importedAt = o.optLong("importedAt"),
+                    source = o.optString("source"),
+                    blobs = o.optJSONArray("blobs")?.let { a ->
+                        (0 until a.length()).map { a.optString(it) }
+                    } ?: emptyList(),
+                )
             }
             .sortedByDescending { it.importedAt }
     }
@@ -1283,7 +1298,7 @@ object PackImporter {
         val key = existing?.packKey ?: "custom-${System.currentTimeMillis()}"
         val mf = File(packsDir(ctx), "${safeKey(key)}.json")
         val o = if (existing != null) {
-            runCatching { JSONObject(mf.readText(Charsets.UTF_8)) }.getOrNull() ?: JSONObject()
+            readJsonObject(ctx, mf, "wallpack", mf.name) ?: JSONObject()
         } else JSONObject()
         val hashes = LinkedHashSet<String>()
         o.optJSONArray("hashes")?.let { a -> for (i in 0 until a.length()) hashes.add(a.optString(i)) }
@@ -1405,13 +1420,13 @@ object PackImporter {
 
     private fun safeKey(k: String): String = k.replace(Regex("[^A-Za-z0-9_.-]"), "_").take(48)
 
-    private fun readUniformManifest(ctx: Context, packKey: String): Set<String> = runCatching {
+    private fun readUniformManifest(ctx: Context, packKey: String): Set<String> {
         val f = File(packsDir(ctx), "${safeKey(packKey)}.json")
-        if (!f.exists()) return@runCatching emptySet()
-        val o = JSONObject(f.readText(Charsets.UTF_8))
-        val a = o.optJSONArray("hashes") ?: return@runCatching emptySet()
-        (0 until a.length()).map { a.optString(it) }.toSet()
-    }.getOrDefault(emptySet())
+        if (!f.exists()) return emptySet()
+        val o = readJsonObject(ctx, f, "wallpack", f.name) ?: return emptySet()
+        val a = o.optJSONArray("hashes") ?: return emptySet()
+        return (0 until a.length()).map { a.optString(it) }.toSet()
+    }
 
     private fun writeUniformManifest(
         ctx: Context,
@@ -1433,19 +1448,21 @@ object PackImporter {
         }
     }
 
-    private fun allUniformManifestHashes(ctx: Context): Set<String> = runCatching {
-        packsDir(ctx).listFiles { f -> f.isFile && f.name.endsWith(".json") }?.flatMap { f ->
-            val o = runCatching { JSONObject(f.readText(Charsets.UTF_8)) }.getOrNull()
-            val a = o?.optJSONArray("hashes") ?: JSONArray()
+    private fun allUniformManifestHashes(ctx: Context): Set<String> {
+        val files = packsDir(ctx).listFiles { f -> f.isFile && f.name.endsWith(".json") } ?: return emptySet()
+        return files.flatMap { f ->
+            val o = readJsonObject(ctx, f, "wallpack", f.name) ?: return@flatMap emptyList<String>()
+            val a = o.optJSONArray("hashes") ?: return@flatMap emptyList<String>()
             (0 until a.length()).map { a.optString(it) }
-        }?.toSet() ?: emptySet()
-    }.getOrDefault(emptySet())
+        }.toSet()
+    }
 
-    private fun readUniformManifestEnabled(ctx: Context, packKey: String): Boolean = runCatching {
+    private fun readUniformManifestEnabled(ctx: Context, packKey: String): Boolean {
         val f = File(packsDir(ctx), "${safeKey(packKey)}.json")
-        if (!f.exists()) return@runCatching true
-        JSONObject(f.readText(Charsets.UTF_8)).optBoolean("enabled", true)
-    }.getOrDefault(true)
+        if (!f.exists()) return true
+        val o = readJsonObject(ctx, f, "wallpack", f.name) ?: return true
+        return o.optBoolean("enabled", true)
+    }
 
     /** 资源管理页用：每个壁纸包的 key/名字/张数/占用/是否启用。 */
     data class WallPack(
@@ -1458,37 +1475,39 @@ object PackImporter {
         val bytes: Long,
     )
 
-    fun listWallPacks(ctx: Context): List<WallPack> = runCatching {
+    fun listWallPacks(ctx: Context): List<WallPack> {
         val dest = com.local.bambi.immersive.Uniform.wallpaperDir(ctx)
-        packsDir(ctx).listFiles { f -> f.isFile && f.name.endsWith(".json") }
-            ?.mapNotNull { f ->
-                val o = runCatching { JSONObject(f.readText(Charsets.UTF_8)) }.getOrNull() ?: return@mapNotNull null
-                val a = o.optJSONArray("hashes") ?: JSONArray()
-                val hashes = (0 until a.length()).map { a.optString(it) }
-                    .filter { it.isNotBlank() }.distinct()
-                WallPack(
-                    packKey = o.optString("packKey").ifBlank { f.name.removeSuffix(".json") },
-                    name = o.optString("name"),
-                    version = o.optString("version"),
-                    importedAt = o.optLong("importedAt", 0L),
-                    enabled = o.optBoolean("enabled", true),
-                    hashes = hashes,
-                    bytes = hashes.sumOf { h -> File(dest, h).length() },
-                )
-            }
-            ?.sortedByDescending { it.importedAt }
-            ?: emptyList()
-    }.getOrDefault(emptyList())
+        val files = runCatching {
+            packsDir(ctx).listFiles { f -> f.isFile && f.name.endsWith(".json") }
+        }.getOrNull() ?: return emptyList()
+        return files.mapNotNull { f ->
+            val o = readJsonObject(ctx, f, "wallpack", f.name) ?: return@mapNotNull null
+            val a = o.optJSONArray("hashes") ?: JSONArray()
+            val hashes = (0 until a.length()).map { a.optString(it) }
+                .filter { it.isNotBlank() }.distinct()
+            WallPack(
+                packKey = o.optString("packKey").ifBlank { f.name.removeSuffix(".json") },
+                name = o.optString("name"),
+                version = o.optString("version"),
+                importedAt = o.optLong("importedAt", 0L),
+                enabled = o.optBoolean("enabled", true),
+                hashes = hashes,
+                bytes = hashes.sumOf { h -> File(dest, h).length() },
+            )
+        }.sortedByDescending { it.importedAt }
+    }
 
     /** 启用/停用某个壁纸包；只改清单里的 enabled，不删文件。 */
-    fun setWallPackEnabled(ctx: Context, packKey: String, enabled: Boolean): Boolean = runCatching {
+    fun setWallPackEnabled(ctx: Context, packKey: String, enabled: Boolean): Boolean {
         val f = File(packsDir(ctx), "${safeKey(packKey)}.json")
-        if (!f.isFile) return@runCatching false
-        val o = JSONObject(f.readText(Charsets.UTF_8))
-        o.put("enabled", enabled)
-        f.writeText(o.toString(), Charsets.UTF_8)
-        true
-    }.getOrDefault(false)
+        if (!f.isFile) return false
+        val o = readJsonObject(ctx, f, "wallpack", f.name) ?: return false
+        return runCatching {
+            o.put("enabled", enabled)
+            f.writeText(o.toString(), Charsets.UTF_8)
+            true
+        }.getOrDefault(false)
+    }
 
     /** 只删一个壁纸包；共享给其它包的图不删，没有任何包再引用时才删图。 */
     fun deleteWallPack(ctx: Context, packKey: String): Int {

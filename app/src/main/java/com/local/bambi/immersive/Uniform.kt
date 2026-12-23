@@ -13,6 +13,7 @@ import android.graphics.Canvas
 import android.net.Uri
 import android.os.Build
 import android.util.Log
+import com.local.bambi.data.DataHealth
 import com.local.bambi.data.LocalDay
 import java.io.File
 import java.text.SimpleDateFormat
@@ -716,12 +717,21 @@ object Uniform {
         if (files.isEmpty()) return null
         val out = HashSet<String>()
         for (f in files) {
-            runCatching {
-                val o = org.json.JSONObject(f.readText(Charsets.UTF_8))
-                if (!o.optBoolean("enabled", true)) return@runCatching
-                val a = o.optJSONArray("hashes") ?: return@runCatching
-                for (i in 0 until a.length()) out.add(a.optString(i))
+            val raw = try {
+                f.readText(Charsets.UTF_8)
+            } catch (t: Throwable) {
+                DataHealth.reportReadFailed("wallpack", f.name, "${t.javaClass.simpleName}: ${t.message}")
+                continue
             }
+            val o = try {
+                org.json.JSONObject(raw)
+            } catch (t: Throwable) {
+                DataHealth.reportCorrupt(ctx, "wallpack", f.name, raw, t)
+                continue
+            }
+            if (!o.optBoolean("enabled", true)) continue
+            val a = o.optJSONArray("hashes") ?: continue
+            for (i in 0 until a.length()) out.add(a.optString(i))
         }
         return out
     }

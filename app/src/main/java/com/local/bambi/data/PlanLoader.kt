@@ -74,9 +74,19 @@ object PlanLoader {
         val dir = importedDir(ctx)
         val files = dir.listFiles { f -> f.isFile && f.name.endsWith(".json") } ?: return emptyList()
         return files.sortedBy { it.name }.mapNotNull { f ->
-            runCatching {
-                parse(f.readText(Charsets.UTF_8)).copy(imported = true)
-            }.getOrNull()
+            val raw = try {
+                f.readText(Charsets.UTF_8)
+            } catch (t: Throwable) {
+                DataHealth.reportReadFailed("plan", "imported/${f.name}", "${t.javaClass.simpleName}: ${t.message}")
+                return@mapNotNull null
+            }
+            try {
+                parse(raw).copy(imported = true)
+            } catch (t: Throwable) {
+                // 导入的课程 JSON 损坏：原文先备份，再跳过；下一次写回不会把证据覆盖掉。
+                DataHealth.reportCorrupt(ctx, "plan", "imported/${f.name}", raw, t)
+                null
+            }
         }
     }
 

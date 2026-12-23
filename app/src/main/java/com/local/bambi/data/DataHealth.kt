@@ -78,6 +78,18 @@ object DataHealth {
         Log.w(TAG, "write failed store=$store key=$key detail=$detail")
     }
 
+    /** 读取持久化文件本身失败（I/O、权限等）；没有原文可备份，也要留痕。 */
+    @Synchronized
+    fun reportReadFailed(store: String, key: String, detail: String) {
+        val fp = "read|$store|$key|$detail"
+        if (byFingerprint.containsKey(fp)) return
+        val issue = Issue(System.currentTimeMillis(), store, key, "读取失败: $detail", null)
+        byFingerprint[fp] = issue
+        if (issues.size >= MAX_ISSUES) issues.removeAt(0)
+        issues.add(issue)
+        Log.w(TAG, "read failed store=$store key=$key detail=$detail")
+    }
+
     private fun backup(app: Context, store: String, key: String, raw: String, hash: Int): String? {
         return try {
             val dir = File(app.filesDir, "data-recovery").apply { mkdirs() }
