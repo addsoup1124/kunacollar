@@ -1,6 +1,7 @@
 package com.local.bambi
 
 import android.app.AppOpsManager
+import android.app.NotificationManager
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
@@ -22,6 +23,7 @@ import com.local.bambi.immersive.BambiAccessibilityService
 import com.local.bambi.immersive.Held
 import com.local.bambi.immersive.ImmersivePrefs
 import com.local.bambi.immersive.LockTerm
+import com.local.bambi.immersive.QuietHour
 import com.local.bambi.immersive.UsageAccess
 import com.local.bambi.lock.LockVerify
 import com.local.bambi.lock.LockStore
@@ -124,6 +126,21 @@ object DiagnosticsReport {
             appendLine("lockTermFreeRemainingMs=${LockTerm.freeRemainingMs()}")
             appendLine("held=${Held.held}  heldDay=${Held.heldDayForDiag()}  heldPackages=${ImmersivePrefs.heldPackages.size}  lockTermInFreeWindow=${LockTerm.inFreeWindow()}  lockTermStalled=${LockTerm.stalled()}")
             appendLine("heldSampleBlocks=${ImmersivePrefs.heldPackages.firstOrNull()?.let { "$it -> ${Held.blocks(app, it)}" } ?: "<no held packages>"}")
+            val nm = app.getSystemService(NotificationManager::class.java)
+            val dndFilter = nm?.currentInterruptionFilter ?: Int.MIN_VALUE
+            val dndFilterName = when (dndFilter) {
+                NotificationManager.INTERRUPTION_FILTER_ALL -> "ALL"
+                NotificationManager.INTERRUPTION_FILTER_PRIORITY -> "PRIORITY"
+                NotificationManager.INTERRUPTION_FILTER_NONE -> "NONE"
+                NotificationManager.INTERRUPTION_FILTER_ALARMS -> "ALARMS"
+                NotificationManager.INTERRUPTION_FILTER_UNKNOWN -> "UNKNOWN"
+                else -> "?"
+            }
+            val dndPolicy = runCatching { nm?.notificationPolicy }.getOrNull()
+            appendLine(
+                "dndFilter=$dndFilterName($dndFilter)  dndAccess=${runCatching { nm?.isNotificationPolicyAccessGranted }.getOrNull()}  " +
+                    "dndPolicyCategories=${dndPolicy?.priorityCategories}  quietHourMarker=${QuietHour.markerActive(app)}"
+            )
             appendLine("lockTermLastCountedDay=${LockTerm.lastCountedDayForDiag()}  lockTermDailyCodeDay=${LockTerm.dailyCodeDayForDiag()}  lockTermCodeIssuedAt=${LockTerm.codeIssuedAtForDiag()}  lockTermFreeUntil=${LockTerm.freeUntilForDiag()}")
             val lvPending = runCatching { LockVerify.pending(app) }.getOrNull()
             appendLine(
