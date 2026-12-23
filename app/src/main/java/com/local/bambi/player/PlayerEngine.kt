@@ -13,6 +13,7 @@ import android.os.Build
 import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import com.local.bambi.data.Track
+import com.local.bambi.data.UiPrefs
 import com.local.bambi.net.AudioStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -645,20 +646,28 @@ object PlayerEngine {
             flushListen()
             val st = _state.value
             val key = keyOf(st.dayIndex, track.order)
+            // 只有“这一天从没全听完 → 刚全听完”的那一次才触发打卡/通关收尾。
+            // 睡眠模式/整队循环第二圈开始所有曲目都已 complete，不能每首结束都重复收尾。
+            val wasAllDone = st.queue.isNotEmpty() && st.queue.all {
+                progress?.isCompleted(keyOf(st.dayIndex, it.order)) == true
+            }
             progress?.markCompleted(key)
 
             // 这一天所有曲目都播完了吗？是就回调打卡
             val allDone = st.queue.isNotEmpty() && st.queue.all {
                 progress?.isCompleted(keyOf(st.dayIndex, it.order)) == true
             }
-            if (allDone) onDayFinished?.invoke(st.dayIndex)
+            if (allDone && !wasAllDone) onDayFinished?.invoke(st.dayIndex)
 
             // 播完之后的行为由 loopMode 决定，不再写死。
             // 注意 open() 里用的是 s.copy(...)，所以 loopMode 会被保留。
             app?.let {
-                PlayLog.log(it, "completion idx=$index order=${track.order} loop=${st.loopMode} -> ADVANCE")
+                PlayLog.log(it, "completion idx=$index order=${track.order} loop=${st.loopMode} sleep=${UiPrefs.sleepLoop} -> ADVANCE")
             }
-            when (st.loopMode) {
+            if (UiPrefs.sleepLoop && st.queue.isNotEmpty()) {
+                // 睡眠模式只做“当天整组曲目循环”：plan loop，不是单曲循环；不碰档位。
+                open((index + 1) % st.queue.size)
+            } else when (st.loopMode) {
                 LoopMode.ONE -> open(index)
                 LoopMode.ALL -> if (st.queue.isNotEmpty()) {
                     open((index + 1) % st.queue.size)

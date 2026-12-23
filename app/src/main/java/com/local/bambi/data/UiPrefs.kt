@@ -27,6 +27,9 @@ object UiPrefs {
     /** 计划页头部是否显示「累计被使用」；默认开，喜欢简洁的用户可在 设置→界面 关掉。 */
     var showUsedTotal by mutableStateOf(true)
         private set
+    /** 睡眠模式：当天队列播完后自动循环当天计划，直到手动停止/关闭开关。 */
+    var sleepLoop by mutableStateOf(false)
+        private set
 
     /** 启动时读一次 */
     fun load(ctx: Context) {
@@ -35,6 +38,7 @@ object UiPrefs {
         showMap = sp.getBoolean("ui/map", false)
         showLock = sp.getBoolean("ui/lock", false)
         showUsedTotal = sp.getBoolean("ui/used_total", true)
+        sleepLoop = sp.getBoolean("play/sleep_loop", false)
     }
 
     fun setForum(ctx: Context, on: Boolean) {
@@ -59,5 +63,11 @@ object UiPrefs {
         showUsedTotal = on
         ctx.getSharedPreferences(SP, Context.MODE_PRIVATE)
             .edit().putBoolean("ui/used_total", on).apply()
+    }
+
+    fun setSleepLoop(ctx: Context, on: Boolean) {
+        sleepLoop = on
+        ctx.getSharedPreferences(SP, Context.MODE_PRIVATE)
+            .edit().putBoolean("play/sleep_loop", on).apply()
     }
 }

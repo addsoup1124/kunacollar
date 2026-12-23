@@ -791,7 +791,8 @@ bambi を離れる（ホーム・他のアプリ・ブロック画面に覆わ�
     <string name="settings_ui_nav_hint">下部ナビゲーションに表示</string>
     <string name="settings_ui_plan_hint">プランページ</string>
     <string name="settings_ui_show_used_total">累計被使用時間を表示</string>
-    <string name="settings_ui_show_used_total_desc">オフにするとプランヘッダーに表示しません（ラウンド完了画面と実際の累計には影響しません）</string>
+    <string name="plan_sleep_mode">睡眠モード</string>
+    <string name="plan_sleep_desc">手動で停止するまで今日のプランをループ</string>
     <string name="perm_group_remind">リマインダー</string>
     <string name="perm_items_remind">通知、正確なアラーム</string>
     <string name="perm_group_control">乗っ取り</string>

@@ -758,7 +758,8 @@
     <string name="settings_ui_nav_hint">显示在底部导航栏</string>
     <string name="settings_ui_plan_hint">计划页</string>
     <string name="settings_ui_show_used_total">显示累计被使用时长</string>
-    <string name="settings_ui_show_used_total_desc">关闭后计划页头部不显示（轮次完成页和实际累计不受影响）</string>
+    <string name="plan_sleep_mode">睡眠模式</string>
+    <string name="plan_sleep_desc">循环今日计划，直到手动停止</string>
     <string name="perm_group_remind">提醒</string>
     <string name="perm_items_remind">通知、精确闹钟</string>
     <string name="perm_group_control">接管</string>

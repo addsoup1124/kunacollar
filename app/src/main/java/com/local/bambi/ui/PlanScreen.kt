@@ -182,7 +182,6 @@ fun PlanScreen(
             ThinProgress(
                 fraction = if (availableDays.isNotEmpty()) completed.toFloat() / availableDays.size else 0f
             )
-
         }
 
         // 这套课程还没有音频（没导入资源包 / 删掉了资源包）：

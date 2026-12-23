@@ -610,6 +610,12 @@ private fun SettingsCourse(
                 )
                 Spacer(Modifier.height(6.dp))
                 HorizontalDivider(Modifier.padding(vertical = 14.dp))
+                SettingSwitch(
+                    stringResource(R.string.plan_sleep_mode),
+                    stringResource(R.string.plan_sleep_desc),
+                    UiPrefs.sleepLoop,
+                ) { UiPrefs.setSleepLoop(ctx, it) }
+                HorizontalDivider(Modifier.padding(vertical = 14.dp))
                 SettingAction(
                     stringResource(R.string.s_reset_progress),
                     stringResource(R.string.s_reset_progress_desc),
@@ -930,7 +936,7 @@ private fun SettingsUi(ctx: android.content.Context, onBack: () -> Unit) {
                 )
                 SettingSwitch(
                     stringResource(R.string.settings_ui_show_used_total),
-                    stringResource(R.string.settings_ui_show_used_total_desc),
+                    null,
                     UiPrefs.showUsedTotal,
                 ) { UiPrefs.setShowUsedTotal(ctx, it) }
             }

@@ -743,7 +743,8 @@
     <string name="settings_ui_nav_hint">Shown in the bottom bar</string>
     <string name="settings_ui_plan_hint">Plan page</string>
     <string name="settings_ui_show_used_total">Show total used time</string>
-    <string name="settings_ui_show_used_total_desc">Hide it from the plan header (round summary and actual total are unaffected)</string>
+    <string name="plan_sleep_mode">Sleep mode</string>
+    <string name="plan_sleep_desc">Loop today\'s plan until stopped manually</string>
     <string name="perm_group_remind">Reminders</string>
     <string name="perm_items_remind">Notifications, exact alarms</string>
     <string name="perm_group_control">Takeover</string>
