@@ -319,6 +319,11 @@ object WirelessAdb {
         rawConnectAddress: String? = null,
         /** 切换模式时，在配对/检查/推送助手都完成之后、真正写入 dpm 之前调用（用来最后才释放旧身份）。 */
         beforeSetOwner: (() -> Unit)? = null,
+        /**
+         * 模式切换时释放掉的旧身份。目标模式激活失败后，在同一个无线 ADB 会话里
+         * 尝试把它重新激活（回滚），避免 OEM 拒绝 DO 时留下「无 owner」的可卸载窗口。
+         */
+        fallbackMode: DeviceOwner.AdminMode? = null,
     ): Result<Unit> = runCatching {
         val m = connectReady(ctx, rawConnectAddress)
         var setupZeroedWhileOwned = false
@@ -362,19 +367,7 @@ object WirelessAdb {
                 }
             }
 
-            val ownerCommand = when (mode) {
-                DeviceOwner.AdminMode.DO ->
-                    "echo BAMBI_STEP=DO_SET_DEVICE_OWNER; " +
-                        "OUT=\$(dpm set-device-owner --user 0 ${DeviceOwner.COMPONENT} 2>&1); RC=\$?; " +
-                        "echo BAMBI_RC_DPM=\$RC; "
-                DeviceOwner.AdminMode.PO ->
-                    "echo BAMBI_STEP=PO_SET_ACTIVE_ADMIN; " +
-                        "OUT=\$(dpm set-active-admin --user 0 ${DeviceOwner.COMPONENT} 2>&1); " +
-                        "echo BAMBI_RC_ACTIVE=\$?; " +
-                        "echo BAMBI_STEP=PO_SET_PROFILE_OWNER; " +
-                        "OUT2=\$(dpm set-profile-owner --user 0 ${DeviceOwner.COMPONENT} 2>&1); RC=\$?; " +
-                        "echo BAMBI_RC_DPM=\$RC; "
-            }
+            val ownerCommand = ownerCommandFor(mode)
             val restore = "echo BAMBI_STEP=RESTORE_SETUP; " +
                 "settings put secure user_setup_complete 1; echo BAMBI_RC_SETUP1=\$?; " +
                 "CLASSPATH=$HELPER_REMOTE app_process /system/bin RefreshSetup 0; " +
@@ -385,7 +378,6 @@ object WirelessAdb {
                 "settings put secure user_setup_complete 0; echo BAMBI_RC_SETUP0=\$?; " +
                 "CLASSPATH=$HELPER_REMOTE app_process /system/bin RefreshSetup 0; " +
                 "echo BAMBI_RC_REFRESH0=\$?; "
-            val script: String
             if (beforeSetOwner != null) {
                 // 无 owner 窗口优化：把 user_setup_complete=0 与第一次 RefreshSetup
                 // 提前到旧 owner 还在时执行；释放后只剩 dpm 设置 + 恢复设置。
@@ -398,26 +390,93 @@ object WirelessAdb {
                     error("BAMBI_SWITCH_PREP_FAILED\n" + preOut.trim().take(1500))
                 }
                 beforeSetOwner.invoke()
-                script = ownerCommand + restore
-            } else {
-                script = setup + ownerCommand + restore
-            }
-            // 主脚本里也包含 setup；从这一刻起若中途失败，finally 要负责把
-            // user_setup_complete 恢复为 1（否则设备会卡在未完成设置状态）。
-            setupZeroedWhileOwned = true
-            val out = shell(m, script)
-            if (out.contains("BAMBI_RC_SETUP1=0")) setupZeroedWhileOwned = false
-            Log.i(TAG, "activate output: ${out.replace("\n", " | ").take(400)}")
-            if (!out.contains("Success")) {
-                val steps = out.lineSequence()
-                    .map { it.trim() }
-                    .filter { it.startsWith("BAMBI_") }
-                    .joinToString(" | ")
-                    .take(600)
-                error(
-                    (if (steps.isNotBlank()) "steps=$steps\n" else "") +
-                        out.trim().take(1500).ifBlank { "dpm 没有返回成功" }
+                // 目标 owner 命令单独跑（先不 restore/删助手）：失败时还能用同一 ADB 会话回滚旧身份。
+                setupZeroedWhileOwned = true
+                val out = shell(
+                    m,
+                    ownerCommand +
+                        "echo \"DOUT=\$OUT\"; echo \"POUT=\$OUT2\"; echo \"DRC=\$RC\""
                 )
+                Log.i(TAG, "activate target output: ${out.replace("\n", " | ").take(400)}")
+                if (!out.contains("Success")) {
+                    val steps = out.lineSequence()
+                        .map { it.trim() }
+                        .filter { it.startsWith("BAMBI_") }
+                        .joinToString(" | ")
+                        .take(600)
+                    if (fallbackMode != null && fallbackMode != mode) {
+                        Log.w(TAG, "target mode failed; rollback to $fallbackMode")
+                        val rb = shell(m, setup + ownerCommandFor(fallbackMode) + restore)
+                        if (rb.contains("BAMBI_RC_SETUP1=0")) setupZeroedWhileOwned = false
+                        Log.i(TAG, "rollback output: ${rb.replace("\n", " | ").take(400)}")
+                        if (rb.contains("Success")) {
+                            // 旧 owner 重新激活成功：还要等 DPM 缓存更新，并把防卸载/组织名一起恢复，
+                            // 否则只有 owner、没有 uninstallBlocked 仍然不算佩戴态。
+                            val wantState = when (fallbackMode) {
+                                DeviceOwner.AdminMode.DO -> DeviceOwner.OwnerState.DO
+                                DeviceOwner.AdminMode.PO -> DeviceOwner.OwnerState.PO
+                            }
+                            var ownerBack = false
+                            for (i in 0 until 12) {
+                                if (DeviceOwner.ownerState(ctx) == wantState) {
+                                    ownerBack = true
+                                    break
+                                }
+                                Thread.sleep(300)
+                            }
+                            var blockedBack = false
+                            if (ownerBack) {
+                                for (i in 0 until 5) {
+                                    if (DeviceOwner.setUninstallBlocked(ctx, true)) {
+                                        blockedBack = true
+                                        break
+                                    }
+                                    Thread.sleep(300)
+                                }
+                            }
+                            if (ownerBack && blockedBack) {
+                                error(
+                                    "BAMBI_SWITCH_ROLLBACK_OK\n" +
+                                        (if (steps.isNotBlank()) "steps=$steps\n" else "") +
+                                        out.trim().take(1200)
+                                )
+                            }
+                            error(
+                                "BAMBI_SWITCH_ROLLBACK_INCOMPLETE ownerBack=$ownerBack blockedBack=$blockedBack\n" +
+                                    (if (steps.isNotBlank()) "steps=$steps\n" else "") +
+                                    out.trim().take(1200) + "\nROLLBACK:\n" + rb.trim().take(1200)
+                            )
+                        }
+                        error(
+                            "BAMBI_SWITCH_ROLLBACK_FAILED\n" +
+                                (if (steps.isNotBlank()) "steps=$steps\n" else "") +
+                                out.trim().take(1200) + "\nROLLBACK:\n" + rb.trim().take(1200)
+                        )
+                    }
+                    error(
+                        (if (steps.isNotBlank()) "steps=$steps\n" else "") +
+                            out.trim().take(1500).ifBlank { "dpm 没有返回成功" }
+                    )
+                }
+                val restoreOut = shell(m, restore)
+                if (restoreOut.contains("BAMBI_RC_SETUP1=0")) setupZeroedWhileOwned = false
+            } else {
+                // 非切换路径保持原先的一口气脚本（含 setup / owner / restore）。
+                setupZeroedWhileOwned = true
+                val out = shell(m, setup + ownerCommand + restore)
+                if (out.contains("BAMBI_RC_SETUP1=0")) setupZeroedWhileOwned = false
+                Log.i(TAG, "activate output: ${out.replace("\n", " | ").take(400)}")
+                if (!out.contains("Success")) {
+                    val steps = out.lineSequence()
+                        .map { it.trim() }
+                        .filter { it.startsWith("BAMBI_") }
+                        .joinToString(" | ")
+                        .take(600)
+                    error(
+                        (if (steps.isNotBlank()) "steps=$steps\n" else "") +
+                            out.trim().take(1500).ifBlank { "dpm 没有返回成功" }
+                    )
+                }
             }
             // 戴上项圈的同时把权限体检里的权限全部补上（都走同一个 shell）。
             // 失败只记日志，不影响设备所有者激活。
@@ -471,5 +530,19 @@ object WirelessAdb {
             else "dpm 返回成功，但本应用还不是设备所有者"
         )
         if (!DeviceOwner.setUninstallBlocked(ctx, true)) error("设备所有者已激活，但开启防卸载失败")
+    }
+
+    private fun ownerCommandFor(mode: DeviceOwner.AdminMode): String = when (mode) {
+        DeviceOwner.AdminMode.DO ->
+            "echo BAMBI_STEP=DO_SET_DEVICE_OWNER; " +
+                "OUT=\$(dpm set-device-owner --user 0 ${DeviceOwner.COMPONENT} 2>&1); RC=\$?; " +
+                "echo BAMBI_RC_DPM=\$RC; "
+        DeviceOwner.AdminMode.PO ->
+            "echo BAMBI_STEP=PO_SET_ACTIVE_ADMIN; " +
+                "OUT=\$(dpm set-active-admin --user 0 ${DeviceOwner.COMPONENT} 2>&1); " +
+                "echo BAMBI_RC_ACTIVE=\$?; " +
+                "echo BAMBI_STEP=PO_SET_PROFILE_OWNER; " +
+                "OUT2=\$(dpm set-profile-owner --user 0 ${DeviceOwner.COMPONENT} 2>&1); RC=\$?; " +
+                "echo BAMBI_RC_DPM=\$RC; "
     }
 }

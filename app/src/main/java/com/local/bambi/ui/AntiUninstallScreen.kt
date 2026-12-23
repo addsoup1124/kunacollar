@@ -197,7 +197,7 @@ internal fun SettingsAntiUninstall(onBack: () -> Unit) {
                 // 具体失败原因在 logcat（AutoPilot / WirelessAdb），界面只给一句短提示
                 val reason = autoFailureText(ctx, DeviceOwnerAutoPilot.detail)
                 status = when {
-                    wasSwitching && DeviceOwner.isOwner(ctx) ->
+                    wasSwitching && DeviceOwner.isWearing(ctx) ->
                         ctx.getString(R.string.au_mode_switch_failed_still)
                     wasSwitching -> ctx.getString(R.string.au_mode_switch_failed)
                     else -> reason

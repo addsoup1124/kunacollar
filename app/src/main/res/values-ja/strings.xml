@@ -700,6 +700,10 @@ bambi を離れる（ホーム・他のアプリ・ブロック画面に覆わ�
     <string name="ed_split">分割</string>
     <string name="ed_merge">翌日へ統合</string>
     <string name="ed_add_day">日を追加</string>
+    <string name="ed_insert_title">日を追加</string>
+    <string name="ed_insert_hint">挿入する位置を選択</string>
+    <string name="ed_insert_before">第 %1$d 日の前</string>
+    <string name="ed_insert_at_end">末尾に追加（第 %1$d 日）</string>
     <string name="ed_add_track">＋ 曲を追加</string>
     <string name="ed_add_track_busy">音声を読み込み中…</string>
     <string name="ed_add_track_failed">曲の追加に失敗しました：%1$s</string>

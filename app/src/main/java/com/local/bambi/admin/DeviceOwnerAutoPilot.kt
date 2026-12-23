@@ -847,6 +847,13 @@ object DeviceOwnerAutoPilot {
             Thread.sleep(700L)
             val forceDo = forceDoDespitePrivateSpace
             forceDoDespitePrivateSpace = false
+            val fallbackMode = if (switchingFlow) {
+                when (DeviceOwner.ownerState(ctx)) {
+                    DeviceOwner.OwnerState.DO -> DeviceOwner.AdminMode.DO
+                    DeviceOwner.OwnerState.PO -> DeviceOwner.AdminMode.PO
+                    else -> null
+                }
+            } else null
             val act = WirelessAdb.activate(
                 ctx, DeviceOwner.modePref(ctx), forceDo, pendingConnectAddress,
                 beforeSetOwner = if (switchingFlow) {
@@ -858,6 +865,7 @@ object DeviceOwnerAutoPilot {
                         if (!DeviceOwner.release(ctx)) error("BAMBI_SWITCH_RELEASE_FAILED")
                     }
                 } else null,
+                fallbackMode = fallbackMode,
             )
             if (act.isFailure) {
                 handler.post { fail(act.exceptionOrNull()?.message ?: "activate failed") }

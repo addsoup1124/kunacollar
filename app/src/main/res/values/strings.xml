@@ -672,6 +672,10 @@
     <string name="ed_split">拆分</string>
     <string name="ed_merge">并入下一天</string>
     <string name="ed_add_day">新增一天</string>
+    <string name="ed_insert_title">新增一天</string>
+    <string name="ed_insert_hint">选择要插入的位置</string>
+    <string name="ed_insert_before">插到第 %1$d 天前</string>
+    <string name="ed_insert_at_end">插到末尾（第 %1$d 天）</string>
     <string name="ed_add_track">＋ 添加曲目</string>
     <string name="ed_add_track_busy">正在读取音频…</string>
     <string name="ed_add_track_failed">添加曲目失败：%1$s</string>

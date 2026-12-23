@@ -325,6 +325,7 @@ fun PlanEditorScreen(planId: String, onBack: () -> Unit) {
     val singleDay = plan.singleDay
 
     var openMenuDayId by remember { mutableStateOf<Long?>(null) }
+    var insertingDay by remember { mutableStateOf(false) }
     var splittingDayId by remember { mutableStateOf<Long?>(null) }
     var splitAt by remember { mutableStateOf(1) }
     var editingTrack by remember { mutableStateOf<Pair<Long, Long>?>(null) }
@@ -803,7 +804,7 @@ fun PlanEditorScreen(planId: String, onBack: () -> Unit) {
                         Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(16.dp))
-                            .clickable { days = days + EDay(newId(), "", emptyList()) }
+                            .clickable { insertingDay = true }
                             .padding(vertical = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.Center,
@@ -903,6 +904,41 @@ fun PlanEditorScreen(planId: String, onBack: () -> Unit) {
                 }
                 SheetCancel(stringResource(R.string.imp_cancel)) { openMenuDayId = null }
             }
+        }
+    }
+
+    // 新增一天：选择插到哪一天之前（或末尾）
+    if (insertingDay) {
+        SheetPanel(onDismiss = { insertingDay = false }) {
+            Text(
+                stringResource(R.string.ed_insert_title),
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Medium,
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                stringResource(R.string.ed_insert_hint),
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(8.dp))
+            days.indices.forEach { i ->
+                SheetItem(
+                    stringResource(R.string.ed_insert_before, i + 1),
+                    true,
+                ) {
+                    days = days.toMutableList().also { it.add(i, EDay(newId(), "", emptyList())) }
+                    insertingDay = false
+                }
+            }
+            SheetItem(
+                stringResource(R.string.ed_insert_at_end, days.size + 1),
+                true,
+            ) {
+                days = days + EDay(newId(), "", emptyList())
+                insertingDay = false
+            }
+            SheetCancel(stringResource(R.string.imp_cancel)) { insertingDay = false }
         }
     }
 
