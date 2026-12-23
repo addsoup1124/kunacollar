@@ -103,10 +103,11 @@ export BAMBI_RELEASE_KEY_PASSWORD=...
 
 ## 资源包
 
-应用不内置音频。资源包是 zip：
+应用不内置音频或壁纸。资源包分两种，入口分开，**建议分成两个 zip，不要混装**：
 
-- **音频包**：`pack.json` + 音频文件（支持 mp3 / m4a / aac / ogg / flac / wav；也可只用目录结构让应用自动识别）
-- **壁纸包**：`pack.json` + `jpg / jpeg / png / webp`
+- **音频包**：设置 → 资源管理 → 导入音频包。zip 里放音频（mp3 / m4a / aac / ogg / flac / wav）；推荐带 `pack.json`，也可以只用目录结构让应用自动识别（顶层文件夹=一天，或全平铺）
+- **壁纸包**：设置 → 资源管理 → 导入壁纸包。zip 里放图片（jpg / jpeg / png / webp）；按任意文件夹层级都能扫；可选 `pack.json`（`kind: "uniform"`、`id`、`name`、`version`）
+- **完整格式说明（zip 结构示例、`pack.json` 字段、自动识别规则、壁纸 id/去重与保留名、常见错误）见 [docs/PACK_FORMAT.md](docs/PACK_FORMAT.md)**
 - 生成脚本在 `tools/make-packs.ps1`，默认把本仓库的 `app/src/plans/*/assets/plans/*.json` 和你在 `app/src/media/` 下准备的素材打成 zip（素材不进仓库）；默认输出到 `dist/`
 - 壁纸也可以不打包：在「导入壁纸包」里直接选一张或多张图片（jpg / jpeg / png / webp），弹窗里选加入已有壁纸包或新建一个
 - 在 App 内：设置 → 资源管理 → 导入音频包 / 导入壁纸包
