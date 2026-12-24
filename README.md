@@ -25,7 +25,7 @@ KunaCollar 是一个 Android 本地音频播放器 / 日程提醒 / 打卡与自
 - 「锁打卡」：拍照 + 可配置的视觉 API 判定，通过后才打卡；API Key 只保存在本机
 - 「项圈」：通过无线 ADB 配对激活设备所有者（标准模式 DO）或主用户 Profile Owner（私密模式 PO），开启后阻止卸载；关闭项圈有累计收听阶梯条件。**7.2.4 起默认使用 PO（私密模式）**，对系统私密空间 / 应用分身的影响最小；**7.2.9 起，已佩戴时也可直接切换标准 / 私密模式，不增加摘下次数，项圈保持已佩戴**
 - 诊断：导出 / 复制诊断报告，包含最近激活失败原文、导入失败记录、用户限制、网络 / 无线调试 / SIM 状态、权限体检和日志尾部
-- 界面语言：简体中文 / English / 日本語，可在设置里切换（论坛 / 地图 / 任务模块只有中文内容）
+- 界面语言：简体中文 / English / 日本語 / Deutsch / Português (Brasil)，可在设置里切换，支持 Android 13+ 系统应用语言（论坛 / 地图 / 任务模块只有中文内容）
 
 > **日程不内置在 APK 里**：`app/src/plans/` 下的 JSON 只是给 `tools/make-packs.ps1` 用的打包模板，不参与 Gradle 资源挂载。新装应用没有课程，需要导入资源包（见下方「资源包」）。
 >
@@ -71,6 +71,9 @@ KunaCollar 是一个 Android 本地音频播放器 / 日程提醒 / 打卡与自
 
 # 无签名发布包（输出 app/build/outputs/apk/release/app-release-unsigned.apk）
 ./gradlew :app:assembleRelease
+
+# JVM 单元测试（当前基线 165 条，离线可加 --offline）
+./gradlew :app:testDebugUnitTest
 ```
 
 Windows 下可用 `gradlew.bat` 代替 `./gradlew`。首次构建需要联网下载 Gradle 发行版与依赖（AndroidX / Compose / Kotlin 等）；`libs-repo/` 里已放好三个本地依赖（libadb、spake2、BouncyCastle）。实际产物目录还受 `BAMBI_BUILD_DIR` 影响。
@@ -121,7 +124,7 @@ export BAMBI_RELEASE_KEY_PASSWORD=...
 - **设备所有者 / Profile Owner**：仅在你主动开启「项圈」并完成无线 ADB 配对后激活。标准模式（DO）会触发系统对私密空间和应用分身的限制；私密模式（PO）不会。源码默认选择私密模式。
 - **卸载拦截**：开启项圈后，系统会阻止从设置或 ADB 卸载本应用（`setUninstallBlocked`）。关闭项圈需要满足应用内规定的条件。请只在明确了解其行为时使用。
 - **修改系统设置 / 通知使用权 / 悬浮窗 / 使用情况访问 / 相机 / 定位 / 蓝牙** 等：用于壁纸、铃声、勿扰、拦截页、前台识别、锁打卡、郊狼联动等本地功能，均在应用内说明并由你自行授权。
-- **系统「组织名称」显示**：项圈佩戴时会把 DO / PO 的 organization name 设为三语角色名（中文 `Bambi 的饲主` / English `Bambi's Keeper` / 日本語 `Bambi の飼い主`），部分系统界面可能以它替换「贵组织」字样；其余系统固定文案无法由 App 修改。
+- **系统「组织名称」显示**：项圈佩戴时会把 DO / PO 的 organization name 设为当前界面语言的角色名（中文 `Bambi 的饲主` / English `Bambi's Keeper` / 日本語 `Bambi の飼い主` / Deutsch / Português），部分系统界面可能以它替换「贵组织」字样；其余系统固定文案无法由 App 修改。
 - **兼容性**：项圈的自动激活依赖各厂商的系统设置页面结构与文案，主要针对小米 HyperOS 验证；其他 ROM 可能需要改用手动配对或电脑 ADB。
 
 ## 数据与隐私
