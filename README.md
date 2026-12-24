@@ -124,7 +124,7 @@ export BAMBI_RELEASE_KEY_PASSWORD=...
 - **设备所有者 / Profile Owner**：仅在你主动开启「项圈」并完成无线 ADB 配对后激活。标准模式（DO）会触发系统对私密空间和应用分身的限制；私密模式（PO）不会。源码默认选择私密模式。
 - **卸载拦截**：开启项圈后，系统会阻止从设置或 ADB 卸载本应用（`setUninstallBlocked`）。关闭项圈需要满足应用内规定的条件。请只在明确了解其行为时使用。
 - **修改系统设置 / 通知使用权 / 悬浮窗 / 使用情况访问 / 相机 / 定位 / 蓝牙** 等：用于壁纸、铃声、勿扰、拦截页、前台识别、锁打卡、郊狼联动等本地功能，均在应用内说明并由你自行授权。
-- **系统「组织名称」显示**：项圈佩戴时会把 DO / PO 的 organization name 设为当前界面语言的角色名（中文 `Bambi 的饲主` / English `Bambi's Keeper` / 日本語 `Bambi の飼い主` / Deutsch / Português），部分系统界面可能以它替换「贵组织」字样；其余系统固定文案无法由 App 修改。
+- **系统「组织名称」显示**：项圈佩戴时会把 DO / PO 的 organization name 设为当前界面语言的角色名（中文 `Bambi 的饲主` / English `Bambi's Keeper` / 日本語 `Bambi の飼い主` / Deutsch `Bambis Halter` / Português `Dono do Bambi`），部分系统界面可能以它替换「贵组织」字样；其余系统固定文案无法由 App 修改。
 - **兼容性**：项圈的自动激活依赖各厂商的系统设置页面结构与文案，主要针对小米 HyperOS 验证；其他 ROM 可能需要改用手动配对或电脑 ADB。
 
 ## 数据与隐私
