@@ -1,6 +1,6 @@
 # KunaCollar 资源包格式
 
-本文对应 **7.3.0（versionCode 9127）** 的导入实现（入口在 `app/src/main/java/com/local/bambi/net/PackImporter.kt`，壁纸包在 `WallPackImporter.kt`、多选音频在 `PackUriImporter.kt`）。资源包由使用者自行准备，仓库不包含音频、壁纸或示例素材。
+本文对应 **7.3.1（versionCode 9128）** 的导入实现（入口在 `app/src/main/java/com/local/bambi/net/PackImporter.kt`，壁纸包在 `WallPackImporter.kt`、多选音频在 `PackUriImporter.kt`）。资源包由使用者自行准备，仓库不包含音频、壁纸或示例素材。
 
 资源包分两种，**入口分开，建议分成两个 zip，不要混装**：
 

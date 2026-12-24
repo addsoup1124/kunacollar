@@ -15,10 +15,25 @@ class AutoPilotPolicyTest {
     fun trustedWindowsAreSettingsSecurityOrPermission() {
         assertTrue(AutoPilotPolicy.isTrustedAutomationWindow("com.android.settings"))
         assertTrue(AutoPilotPolicy.isTrustedAutomationWindow("com.miui.securitycenter"))
+        assertTrue(AutoPilotPolicy.isTrustedAutomationWindow("com.lbe.security.miui"))
+        assertTrue(AutoPilotPolicy.isTrustedAutomationWindow("com.oplus.securitypermission"))
+        assertTrue(AutoPilotPolicy.isTrustedAutomationWindow("com.vivo.permissionmanager"))
+        assertTrue(AutoPilotPolicy.isTrustedAutomationWindow("com.huawei.systemmanager"))
         assertTrue(AutoPilotPolicy.isTrustedAutomationWindow("com.google.android.permissioncontroller"))
         assertTrue(AutoPilotPolicy.isTrustedAutomationWindow("android"))
         assertFalse(AutoPilotPolicy.isTrustedAutomationWindow("com.tencent.mm"))
         assertFalse(AutoPilotPolicy.isTrustedAutomationWindow(null))
+    }
+
+    @Test
+    fun trustedWindowsRejectThirdPartyPackagesContainingSettingsSecurityOrPermission() {
+        assertFalse(AutoPilotPolicy.isTrustedAutomationWindow("com.evil.settings"))
+        assertFalse(AutoPilotPolicy.isTrustedAutomationWindow("com.example.security"))
+        assertFalse(AutoPilotPolicy.isTrustedAutomationWindow("com.attacker.permission"))
+        assertFalse(AutoPilotPolicy.isTrustedAutomationWindow("com.android.settings.fake"))
+        assertFalse(AutoPilotPolicy.isTrustedAutomationWindow("evil.com.android.settings"))
+        assertFalse(AutoPilotPolicy.isTrustedAutomationWindow("com.tencent.mm.security"))
+        assertFalse(AutoPilotPolicy.isTrustedAutomationWindow(""))
     }
 
     @Test

@@ -862,7 +862,14 @@ object DeviceOwnerAutoPilot {
      * 覆盖 MIUI/HyperOS、AOSP、各家 Settings 的常见包名；其它 App 不动。
      */
     private fun isTrustedAutomationWindow(pkg: String?): Boolean {
-        return AutoPilotPolicy.isTrustedAutomationWindow(pkg)
+        if (!AutoPilotPolicy.isTrustedAutomationWindow(pkg)) return false
+        // 包名白名单之外再确认确实是系统应用，拒绝任何第三方仿冒/自装包。
+        val ctx = app ?: return false
+        return runCatching {
+            val ai = ctx.packageManager.getApplicationInfo(pkg!!, 0)
+            (ai.flags and (android.content.pm.ApplicationInfo.FLAG_SYSTEM or
+                android.content.pm.ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)) != 0
+        }.getOrDefault(false)
     }
 
     private fun onScreen(node: AccessibilityNodeInfo): Boolean {

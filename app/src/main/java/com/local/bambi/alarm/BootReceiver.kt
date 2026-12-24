@@ -1,4 +1,4 @@
-﻿package com.local.bambi.alarm
+package com.local.bambi.alarm
 
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -22,6 +22,9 @@ class BootReceiver : BroadcastReceiver() {
                 // 播放中途进程被杀时，勿扰（静音通知）会留在系统里。
                 // 开机/更新后顺手复位一次，免得用户以为手机坏了。
                 runCatching { com.local.bambi.immersive.QuietHour.forceReset(ctx) }
+                // 手机制服铃声音频行可能随系统更新/清理丢失：开机后显式自愈一次
+                // （仍穿着且片段缺失时重建；已脱下但还原挂起时在权限允许后重新写回目标）。
+                runCatching { com.local.bambi.immersive.Uniform.healPendingSound(ctx) }
                 // 手机制服：还穿着就补排明天零点的「换今日壁纸」闹钟；已脱就取消。
                 runCatching { com.local.bambi.immersive.UniformDayAlarm.reschedule(ctx) }
                 // 项圈佩戴中 / 锁定期：系统开机或覆盖安装后可能清掉无障碍开关；

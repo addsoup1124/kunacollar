@@ -82,13 +82,23 @@ object UniformExtras {
         val curNotif = runCatching { Settings.System.getString(resolver, Settings.System.NOTIFICATION_SOUND) }.getOrNull()
         val curRing = runCatching { Settings.System.getString(resolver, Settings.System.RINGTONE) }.getOrNull()
         val curAlarm = runCatching { Settings.System.getString(resolver, Settings.System.ALARM_ALERT) }.getOrNull()
-        if (isOurSound(ctx, curNotif) && isOurSound(ctx, curRing) && isOurSound(ctx, curAlarm)) return true
-        Uniform.log(ctx, "检测到系统铃声被改离制服，重新套用")
+        val allOurs = isOurSound(ctx, curNotif) && isOurSound(ctx, curRing) && isOurSound(ctx, curAlarm)
+        // 光看 URI 不够：MediaStore 行被系统/用户删掉后，设置里仍可能留着旧的 content URI；
+        // 这时 isOurSound 仍为 true（等于我们记录的 storedUris），但实际放不出声，必须重新写片段。
+        fun readable(uri: String?): Boolean = !uri.isNullOrEmpty() && soundUriExists(ctx, uri)
+        val allReadable = readable(curNotif) && readable(curRing) && readable(curAlarm)
+        if (allOurs && allReadable) return true
+        Uniform.log(
+            ctx,
+            if (allOurs) "检测到制服铃声片段缺失（媒体行被删除），重新写入"
+            else "检测到系统铃声被改离制服，重新套用",
+        )
         setSound(ctx)
         val afterNotif = runCatching { Settings.System.getString(resolver, Settings.System.NOTIFICATION_SOUND) }.getOrNull()
         val afterRing = runCatching { Settings.System.getString(resolver, Settings.System.RINGTONE) }.getOrNull()
         val afterAlarm = runCatching { Settings.System.getString(resolver, Settings.System.ALARM_ALERT) }.getOrNull()
-        return isOurSound(ctx, afterNotif) && isOurSound(ctx, afterRing) && isOurSound(ctx, afterAlarm)
+        return isOurSound(ctx, afterNotif) && isOurSound(ctx, afterRing) && isOurSound(ctx, afterAlarm) &&
+            readable(afterNotif) && readable(afterRing) && readable(afterAlarm)
     }
 
     fun restore(ctx: Context) {
@@ -368,17 +378,25 @@ object UniformExtras {
 
         var ok = true
         targets.forEach { (type, key, value) ->
+            fun readBack(): String? = runCatching { Settings.System.getString(resolver, key) }.getOrNull()
             putSetting(ctx, type, value)
-            var now = runCatching { Settings.System.getString(resolver, key) }.getOrNull()
-            if (isOurSound(ctx, now)) {
-                // 旧记录可能已失效（旧 URI 被 ROM 删除/拒写），用系统铃声列表里的真实音兜底。
+            var now = readBack()
+            var state = SoundRestorePolicy.classify(now, value, null, isOurSound(ctx, now))
+            if (state == SoundRestoreState.RESTORE_PENDING) {
+                // 旧记录可能已失效（旧 URI 被 ROM 删除/拒写/写后读不回），用系统铃声列表里的真实音兜底。
                 val fallback = pickSystemSound(ctx, type)
                 if (!fallback.isNullOrEmpty() && fallback != value) {
                     putSetting(ctx, type, fallback)
-                    now = runCatching { Settings.System.getString(resolver, key) }.getOrNull()
+                    now = readBack()
+                    state = SoundRestorePolicy.classify(now, value, fallback, isOurSound(ctx, now))
+                    if (state == SoundRestoreState.FALLBACK_RESTORED) {
+                        Uniform.log(ctx, "铃声原目标不可用，已用系统备用铃声还原：类型=$type uri=${fallback.take(120)}")
+                    }
                 }
             }
-            if (isOurSound(ctx, now)) ok = false
+            // 仅「读回严格等于原目标 / 备用目标且不是我们的片段」才算该类型恢复完成；
+            // 读回 null、写入被忽略、读回其它 URI 都保持 pending，保留原值记录与媒体供下次重试。
+            if (state == SoundRestoreState.RESTORE_PENDING) ok = false
         }
         if (!ok) {
             val nAfter = runCatching { Settings.System.getString(resolver, Settings.System.NOTIFICATION_SOUND) }.getOrNull()

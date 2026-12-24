@@ -20,7 +20,7 @@ class DataHealthJournalTest {
     fun corruptBackupCalledOncePerFingerprint() {
         val j = journal()
         var calls = 0
-        val backup: (String, String, String, Int) -> String? = { store, key, _, _ ->
+        val backup: (String, String, String, String) -> String? = { store, key, _, _ ->
             calls++
             "/fake/$store/$key.corrupt"
         }
@@ -38,7 +38,7 @@ class DataHealthJournalTest {
     fun differentRawStringsAreSeparateIssues() {
         val j = journal()
         var calls = 0
-        val backup: (String, String, String, Int) -> String? = { _, _, _, _ -> calls++; "/fake/x" }
+        val backup: (String, String, String, String) -> String? = { _, _, _, _ -> calls++; "/fake/x" }
         j.reportCorrupt("s", "k", "{one", IllegalStateException("one"), backup)
         j.reportCorrupt("s", "k", "{two", IllegalStateException("two"), backup)
         assertEquals(2, calls)
@@ -69,6 +69,12 @@ class DataHealthJournalTest {
         assertTrue(summary.contains("key=c"))
         assertTrue(summary.contains("key=b"))
         assertFalse(summary.contains("key=a"))
+
+        // 被淘汰的指纹必须同步从去重表移除：同一问题再次出现时要能重新记录
+        j.reportReadFailed("s", "a", "first")
+        val again = j.summary()
+        assertTrue(again.contains("key=a"))
+        assertFalse(again.contains("key=b"))
     }
 
     @Test
@@ -84,11 +90,28 @@ class DataHealthJournalTest {
 
     @Test
     fun recoveryFileNameSanitizesAndLimits() {
-        val name = DataHealthJournal.recoveryFileName("wall pack", "imported/a b.json", 0x1f)
-        assertEquals("wall_pack_imported_a_b.json_1f.corrupt", name)
-        val long = DataHealthJournal.recoveryFileName("s", "x".repeat(200), 1)
-        assertTrue(long.endsWith("_1.corrupt"))
-        assertTrue(long.length <= 80 + "_1.corrupt".length)
+        val name = DataHealthJournal.recoveryFileName("wall pack", "imported/a b.json", "001f")
+        assertEquals("wall_pack_imported_a_b.json_001f.corrupt", name)
+        val long = DataHealthJournal.recoveryFileName("s", "x".repeat(200), "1".repeat(64))
+        assertTrue(long.endsWith("_${"1".repeat(64)}.corrupt"))
+        assertTrue(long.length <= 80 + "_".length + 64 + ".corrupt".length)
         assertFalse(long.contains("/"))
+    }
+
+    @Test
+    fun corruptFingerprintAndBackupNameUseFullSha256() {
+        val j = journal()
+        val hashes = ArrayList<String>()
+        val backup: (String, String, String, String) -> String? = { _, _, raw, hash ->
+            hashes.add(hash)
+            "/fake/${raw.length}"
+        }
+        j.reportCorrupt("s", "k", "{same", IllegalStateException("a"), backup)
+        j.reportCorrupt("s", "k", "{same", IllegalStateException("a"), backup)
+        assertEquals(1, hashes.size)
+        // SHA-256 是 64 位十六进制，而不是 32 位 int
+        assertEquals(DataHealthJournal.sha256("{same"), hashes[0])
+        assertEquals(64, hashes[0].length)
+        assertTrue(hashes[0].all { it in "0123456789abcdef" })
     }
 }

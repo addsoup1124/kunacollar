@@ -12,6 +12,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * 档位运行时（三档见 [ImmersivePrefs.Mode]）。
@@ -55,6 +57,9 @@ object ImmersiveSession {
     private var sessionActive = false
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    /** 手机制服的 apply/refresh/restore 统一走这个应用级 IO Scope + 互斥锁，避免快速切档/开关时并发写壁纸。 */
+    private val uniformScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val uniformMutex = Mutex()
 
     /** 现在这一刻算不算"人不在"。UI 要显示状态，所以是 Compose 状态。 */
     var awayNow by mutableStateOf(false)
@@ -182,21 +187,30 @@ object ImmersiveSession {
         // 同一天内不重贴：每次都解码大图 + 写系统壁纸，主线程上就是"卡一下"。
         if (ImmersivePrefs.active(ImmersivePrefs.holdUniform) &&
             (!Uniform.isApplied(ctx) || Uniform.isStaleForToday(ctx))) {
-            val appCtx = ctx.applicationContext
-            runCatching {
-                CoroutineScope(Dispatchers.IO).launch {
-                    runCatching {
-                        if (Uniform.isApplied(appCtx)) Uniform.refreshWallpaperForToday(appCtx)
-                        else Uniform.apply(appCtx)
-                    }
-                }
-            }
+            scheduleUniformSync(ctx.applicationContext)
         } else if (!ImmersivePrefs.active(ImmersivePrefs.holdUniform) && Uniform.isApplied(ctx)) {
             // 开关已经关了、制服还挂在身上（还原失败过）→ 趁对账时再试一次
-            val appCtx = ctx.applicationContext
-            runCatching {
-                CoroutineScope(Dispatchers.IO).launch {
-                    runCatching { Uniform.restore(appCtx) }
+            scheduleUniformSync(ctx.applicationContext)
+        }
+    }
+
+    /**
+     * 单飞调度手机制服同步：同一个 IO Scope + Mutex 串行；普通同步在锁内重新读取当前开关/档位，
+     * 避免排队期间用户已经关掉制服却仍执行旧 apply。forceRestore 用于 shutdown 的立即还原语义。
+     */
+    private fun scheduleUniformSync(appCtx: Context, forceRestore: Boolean = false) {
+        uniformScope.launch {
+            uniformMutex.withLock {
+                runCatching {
+                    if (forceRestore) {
+                        if (!LockTerm.active) Uniform.restore(appCtx)
+                    } else if (ImmersivePrefs.active(ImmersivePrefs.holdUniform)) {
+                        if (Uniform.isApplied(appCtx)) {
+                            if (Uniform.isStaleForToday(appCtx)) Uniform.refreshWallpaperForToday(appCtx)
+                        } else Uniform.apply(appCtx)
+                    } else if (Uniform.isApplied(appCtx)) {
+                        Uniform.restore(appCtx)
+                    }
                 }
             }
         }
@@ -244,11 +258,7 @@ object ImmersiveSession {
         // 唯一的一次还原放在这里、丢 IO；调用方（ImmersivePrefs.setMode）不再重复调。
         if (!LockTerm.active) {
             val appCtx = ctx.applicationContext
-            runCatching {
-                CoroutineScope(Dispatchers.IO).launch {
-                    runCatching { Uniform.restore(appCtx) }
-                }
-            }
+            scheduleUniformSync(appCtx, forceRestore = true)
         }
         runCatching { Coyote.stopPlayback() }
     }

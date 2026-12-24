@@ -3,6 +3,7 @@ package com.local.bambi.data
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.security.MessageDigest
 import java.util.Locale
 
 /**
@@ -29,11 +30,14 @@ internal class DataHealthJournal(
         DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss", Locale.US).withZone(ZoneId.systemDefault())
 
     private val issues = ArrayList<Issue>()
+    /** 与 issues 顺序一一对应的去重指纹，淘汰时同步移除 byFingerprint 里的旧键。 */
+    private val fingerprints = ArrayList<String>()
     private val byFingerprint = HashMap<String, Issue>()
 
     @Synchronized
     fun reset() {
         issues.clear()
+        fingerprints.clear()
         byFingerprint.clear()
     }
 
@@ -44,14 +48,15 @@ internal class DataHealthJournal(
         key: String,
         raw: String,
         error: Throwable,
-        backup: (store: String, key: String, raw: String, hash: Int) -> String?,
+        backup: (store: String, key: String, raw: String, hash: String) -> String?,
     ): Issue {
         val err = errorText(error)
-        val fp = "$store|$key|${raw.hashCode()}"
+        val hash = sha256(raw)
+        val fp = "$store|$key|$hash"
         byFingerprint[fp]?.let { return it }
 
         val backupPath = try {
-            backup(store, key, raw, raw.hashCode())
+            backup(store, key, raw, hash)
         } catch (t: Throwable) {
             log("backup corrupt data failed: ${t.javaClass.simpleName}: ${t.message}")
             null
@@ -96,8 +101,12 @@ internal class DataHealthJournal(
 
     private fun add(fp: String, issue: Issue) {
         byFingerprint[fp] = issue
-        if (issues.size >= maxIssues) issues.removeAt(0)
+        if (issues.size >= maxIssues) {
+            issues.removeAt(0)
+            fingerprints.removeAt(0).let { byFingerprint.remove(it) }
+        }
         issues.add(issue)
+        fingerprints.add(fp)
     }
 
     companion object {
@@ -106,10 +115,15 @@ internal class DataHealthJournal(
         fun errorText(error: Throwable): String =
             "${error.javaClass.simpleName}: ${error.message ?: ""}"
 
-        /** 备份文件名：只留安全字符、限长，再拼内容 hash（与旧实现一致）。 */
-        fun recoveryFileName(store: String, key: String, hash: Int): String {
+        /** 备份文件名：只留安全字符、限长，再拼完整 SHA-256（避免 32 位哈希碰撞覆盖不同原文）。 */
+        fun recoveryFileName(store: String, key: String, hash: String): String {
             val safe = "${store}_${key}".replace(Regex("[^A-Za-z0-9_.-]"), "_").take(80)
-            return "${safe}_${Integer.toHexString(hash)}.corrupt"
+            return "${safe}_${hash.lowercase(Locale.US)}.corrupt"
         }
+
+        fun sha256(raw: String): String =
+            MessageDigest.getInstance("SHA-256")
+                .digest(raw.toByteArray(Charsets.UTF_8))
+                .joinToString("") { "%02x".format(it) }
     }
 }

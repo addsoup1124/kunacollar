@@ -58,7 +58,7 @@ object DataHealth {
         journal.reportReadFailed(store, key, detail)
     }
 
-    private fun backup(app: Context, store: String, key: String, raw: String, hash: Int): String? {
+    private fun backup(app: Context, store: String, key: String, raw: String, hash: String): String? {
         return try {
             val dir = File(app.filesDir, "data-recovery").apply { mkdirs() }
             val f = File(dir, DataHealthJournal.recoveryFileName(store, key, hash))
