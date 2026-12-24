@@ -6,7 +6,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.res.AssetFileDescriptor
 import android.media.AudioAttributes
-import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.MediaPlayer
 import android.os.Build
@@ -80,6 +79,13 @@ object PlayerEngine {
     private var wakeLock: android.os.PowerManager.WakeLock? = null
     private var afd: AssetFileDescriptor? = null
 
+    /** 音频焦点请求/回收（Android 细节在 AudioFocusController，回调仍是本引擎的暂停/续播）。 */
+    private val audioFocus = AudioFocusController(
+        context = { app },
+        onLoss = { pauseInternal("focus-loss") },
+        onDuck = { v -> mp?.setVolume(v, v) },
+        onGain = { if (locked()) resume() },
+    )
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var ticker: Job? = null
 
@@ -89,10 +95,8 @@ object PlayerEngine {
     /** 一整天的曲目全部播完时回调（dayIndex）。由 BambiApp 挂上打卡逻辑。 */
     var onDayFinished: ((Int) -> Unit)? = null
 
-    private var focusRequest: AudioFocusRequest? = null
 
     /** 上一次暂停是不是"被抢焦点"（来电、别的 App 放音）。 */
-    private var pausedByFocus = false
 
     fun init(ctx: Context) {
         ListenLedger.init(ctx.applicationContext)
@@ -209,73 +213,31 @@ object PlayerEngine {
     var listenKeyProvider: (() -> String?)? = null
 
     private var listenKey: String? = null
-    /** 还没落盘的时长。心跳每 10 秒冲一次，暂停/切曲/停止时也冲。 */
-    private var listenPending: Long = 0L
-    /** 上一次结算时的单调时钟时刻；0 = 当前没有在计时。 */
-    private var listenSettledAt: Long = 0L
-    /** 上一次结算时的播放位置（毫秒），用来确认这段是真的在往前走。 */
-    private var listenSettledPos: Int = 0
-    /** 已播放（isPlaying=true）但还没被播放位置前进「证明」的墙钟时长；缓冲/卡住的会在这里攒着，不算。 */
-    private var listenUncreditedWall: Long = 0L
-
-    /** 攒下的墙钟比播放位置前进量多出这么多，就认定中间有一段是缓冲/卡住，只算前进的部分。 */
-    private val listenStallToleranceMs = 300L
+    /** 真实播放时长结算（墙钟 + 播放位置旁证、倍速折算、缓冲不计）；纯逻辑，JVM 单测见 ListenClockTest。 */
+    private val listenClock = ListenClock()
 
     /**
-     * 结算从 [listenSettledAt] 到现在的**真实播放**时长，累加进 [listenPending]。
-     *
-     * 旧逻辑只看墙钟：ticker 每 500ms 加一次，既没看 MediaPlayer 是否真的在播，
-     * 也会漏掉刚开播的 500ms 和暂停/切曲前的尾段。现在：
-     *   * 只认 `MediaPlayer.isPlaying == true`——暂停、被别的 App 抢焦点都不算；
-     *   * 用 `currentPosition` 做旁证：先把手上的墙钟攒着（listenUncreditedWall），
-     *     只有位置真的前进了，才把「位置前进量对应的墙钟」记进来；
-     *     位置没动（缓冲 / 卡住）就一直不记，等恢复后多出来的那段墙钟会被丢掉；
-     *   * 位置回报的粒度偶尔慢半拍（攒了 1s 才前进 1s）也不漏：攒够的一次性记。
-     *
-     * [playingHint] 只在自然播完的回调里传 true：那一刻 MediaPlayer 已经不算 playing 了，
+     * 结算从上次打点到现在的真实播放时长（规则详见 [ListenClock]）。
+     * [playingHint] 只在自然播完的回调里传 true：那一刻 MediaPlayer 已经不算 playing，
      * 但最后不到 500ms 确实放完了，需要补记。
      */
     private fun settleListening(playingHint: Boolean? = null) {
         val now = SystemClock.elapsedRealtime()
-        val prevAt = listenSettledAt
-        listenSettledAt = now
-        val p = mp ?: return
-        val pos = runCatching { p.currentPosition }.getOrDefault(listenSettledPos)
-        if (prevAt == 0L) {
-            listenSettledPos = pos
-            listenUncreditedWall = 0L
+        val p = mp
+        if (p == null) {
+            // 没有播放器：只推进时钟锚点（与旧代码先写 listenSettledAt 再 mp ?: return 一致）
+            listenClock.settle(now, positionMs = null, playing = false, speed = 1f)
             return
         }
+        val pos = runCatching { p.currentPosition }.getOrDefault(listenClock.lastPosition)
         val playing = playingHint ?: runCatching { p.isPlaying }.getOrDefault(false)
-        if (!playing) {
-            listenSettledPos = pos
-            listenUncreditedWall = 0L
-            return
-        }
-        val gap = (now - prevAt).coerceAtLeast(0L)
-        if (gap > 0L) listenUncreditedWall += gap
-        val advanced = (pos - listenSettledPos).coerceAtLeast(0).toLong()
-        if (advanced > 0L) {
-            val speed = _state.value.speed.coerceAtLeast(0.25f)
-            // 位置前进量折算成墙钟（倍速按实际耗时算）
-            val contentWall = (advanced / speed).toLong()
-            val credited = if (listenUncreditedWall > contentWall + listenStallToleranceMs) {
-                // 攒下的墙钟明显多于前进量 → 中间有缓冲/卡住，只算前进的部分
-                contentWall
-            } else {
-                listenUncreditedWall
-            }
-            if (credited > 0L) listenPending += credited
-            listenUncreditedWall = 0L
-            listenSettledPos = pos
-        }
+        listenClock.settle(now, positionMs = pos, playing = playing, speed = _state.value.speed)
     }
 
     private fun flushListen() {
         settleListening()
-        val pending = listenPending
+        val pending = listenClock.drain()
         if (pending <= 0L) return
-        listenPending = 0L
         // 单轮统计（通关页的「累计」）保留不变
         val key = listenKey ?: listenKeyProvider?.invoke()?.also { listenKey = it }
         if (key != null) progress?.addListenMs(key, pending)
@@ -301,7 +263,7 @@ object PlayerEngine {
     fun pauseForSystem() { pauseInternal("system") }
 
     /** 当前这次暂停是不是“被别的 App 抢了音频焦点”。离开判定要用。 */
-    fun isPausedByFocus(): Boolean = pausedByFocus
+    fun isPausedByFocus(): Boolean = audioFocus.pausedByFocus
 
     /**
      * 约束档：拦截页盖住被限制的 App 之后，把被抢走的音频焦点要回来。
@@ -315,10 +277,10 @@ object PlayerEngine {
         ) return
         val s = _state.value
         if (s.queue.isEmpty() || !s.prepared || s.playing) return
-        if (!pausedByFocus) return
+        if (!audioFocus.pausedByFocus) return
         resume()
         // 只有真的重新出声了才清标记；拿不回焦点就留着，等下次 GAIN 自动续播
-        if (_state.value.playing) pausedByFocus = false
+        if (_state.value.playing) audioFocus.pausedByFocus = false
     }
 
     fun pause() {
@@ -341,8 +303,7 @@ object PlayerEngine {
         if (p.isPlaying) p.pause()
         savePosition()
         flushListen()
-        listenSettledAt = 0L
-        listenUncreditedWall = 0L
+        listenClock.clearAnchor()
         _state.value = _state.value.copy(playing = false)
         stopTicker()
         app?.let { PlayLog.log(it, "pause ($reason) idx=${_state.value.index} playing->false") }
@@ -354,12 +315,13 @@ object PlayerEngine {
         if (!_state.value.prepared) return
         // 已经在播还收到 play（媒体会话/车机重复发）：不要重新锚定计时，避免丢掉中间没结算的一小段
         if (_state.value.playing && runCatching { p.isPlaying }.getOrDefault(false)) return
-        if (!requestFocus()) return
+        if (!audioFocus.request()) return
         p.start()
         // 计时从真正 start 的这一刻开始（旧逻辑会丢掉开播后的第一个 500ms）
-        listenSettledAt = SystemClock.elapsedRealtime()
-        listenSettledPos = runCatching { p.currentPosition }.getOrDefault(0)
-        listenUncreditedWall = 0L
+        listenClock.anchor(
+            SystemClock.elapsedRealtime(),
+            runCatching { p.currentPosition }.getOrDefault(0),
+        )
         _state.value = _state.value.copy(playing = true, error = null)
         startTicker()
         com.local.bambi.immersive.ImmersiveSession.onPlaybackStarted()
@@ -397,9 +359,7 @@ object PlayerEngine {
         // 先按旧位置结算，再把锚点移到跳转目标：跳过去的这一段不算收听
         settleListening()
         p.seekTo(t)
-        listenSettledAt = SystemClock.elapsedRealtime()
-        listenSettledPos = t
-        listenUncreditedWall = 0L
+        listenClock.anchor(SystemClock.elapsedRealtime(), t)
         _state.value = _state.value.copy(positionMs = t)
     }
 
@@ -421,9 +381,7 @@ object PlayerEngine {
             }
         }
         _state.value = _state.value.copy(speed = s)
-        listenSettledAt = SystemClock.elapsedRealtime()
-        listenSettledPos = runCatching { p.currentPosition }.getOrDefault(listenSettledPos)
-        listenUncreditedWall = 0L
+        listenClock.anchor(SystemClock.elapsedRealtime(), runCatching { p.currentPosition }.getOrDefault(listenClock.lastPosition))
     }
 
     /** 播完之后：停止 / 单曲循环 / 列表循环 */
@@ -455,9 +413,7 @@ object PlayerEngine {
         sleepAt = 0L
         _state.value = _state.value.copy(speed = 1f, loopMode = LoopMode.OFF)
         if (mp != null) {
-            listenSettledAt = SystemClock.elapsedRealtime()
-            listenSettledPos = runCatching { mp?.currentPosition }.getOrNull() ?: listenSettledPos
-            listenUncreditedWall = 0L
+            listenClock.anchor(SystemClock.elapsedRealtime(), runCatching { mp?.currentPosition }.getOrNull() ?: listenClock.lastPosition)
         }
     }
 
@@ -501,15 +457,14 @@ object PlayerEngine {
         runCatching { mp?.stop() }
         runCatching { mp?.release() }
         mp = null
-        listenSettledAt = 0L
-        listenUncreditedWall = 0L
+        listenClock.clearAnchor()
         runCatching { afd?.close() }
         afd = null
         sleepAt = 0L
         // 会话结束就交还音频焦点。以前从来不放：`dumpsys audio` 里焦点栈顶上
         // 一直挂着 com.local.bambi（gain: GAIN / loss: none），别的 App 以为还有人在放音。
         // 只在这里放，"暂停"不放 —— 暂停后要靠 GAIN 回调自动续播（来电/蓝牙那个逻辑）。
-        abandonFocus()
+        audioFocus.abandon()
         // 会话结束：接管屏幕的计时归零，下一次播放从 0 重新数
         PlaySessionClock.reset()
         app?.let { PlayLog.log(it, "stop (clock reset)") }
@@ -664,29 +619,15 @@ object PlayerEngine {
             app?.let {
                 PlayLog.log(it, "completion idx=$index order=${track.order} loop=${st.loopMode} sleep=${UiPrefs.sleepLoop} -> ADVANCE")
             }
-            if (UiPrefs.sleepLoop && st.queue.isNotEmpty()) {
-                // 睡眠模式只做“当天整组曲目循环”：plan loop，不是单曲循环；不碰档位。
-                open((index + 1) % st.queue.size)
-            } else when (st.loopMode) {
-                LoopMode.ONE -> open(index)
-                LoopMode.ALL -> if (st.queue.isNotEmpty()) {
-                    open((index + 1) % st.queue.size)
-                } else {
-                    _state.value = st.copy(playing = false)
-                    stopTicker()
-                }
-                LoopMode.OFF -> {
-                    val nextIndex = index + 1
-                    if (nextIndex < st.queue.size) {
-                        open(nextIndex)
-                    } else {
-                        _state.value = _state.value.copy(
-                            playing = false,
-                            positionMs = _state.value.durationMs,
-                        )
-                        stopTicker()
-                    }
-                }
+            val nextIndex = nextIndexAfterCompletion(index, st.queue.size, st.loopMode, UiPrefs.sleepLoop)
+            if (nextIndex != null) {
+                open(nextIndex)
+            } else {
+                _state.value = _state.value.copy(
+                    playing = false,
+                    positionMs = _state.value.durationMs,
+                )
+                stopTicker()
             }
         }
 
@@ -718,8 +659,7 @@ object PlayerEngine {
         runCatching { mp?.reset() }
         runCatching { mp?.release() }
         mp = null
-        listenSettledAt = 0L
-        listenUncreditedWall = 0L
+        listenClock.clearAnchor()
         runCatching { afd?.close() }
         afd = null
     }
@@ -804,69 +744,5 @@ object PlayerEngine {
     private fun startService() {
         val ctx = app ?: return
         ContextCompat.startForegroundService(ctx, Intent(ctx, PlaybackService::class.java))
-    }
-
-    // ---------------- 音频焦点 ----------------
-
-    /** 交还音频焦点。只在"会话真的结束"（stop）时调，暂停不调 —— 见 stop() 里的说明。 */
-    private fun abandonFocus() {
-        val ctx = app ?: return
-        val am = ctx.getSystemService(AudioManager::class.java) ?: return
-        runCatching {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                focusRequest?.let { am.abandonAudioFocusRequest(it) }
-            } else {
-                @Suppress("DEPRECATION")
-                am.abandonAudioFocus(null)
-            }
-        }
-        // 焦点已经还了，上一次"被抢焦点"的标记就没意义了；
-        // 留着它会让下一次拿到 GAIN 时误以为该自动续播。
-        pausedByFocus = false
-    }
-
-    private fun requestFocus(): Boolean {
-        val ctx = app ?: return false
-        val am = ctx.getSystemService(AudioManager::class.java) ?: return true
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val req = focusRequest ?: AudioFocusRequest
-                .Builder(AudioManager.AUDIOFOCUS_GAIN)
-                .setAudioAttributes(
-                    AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_MEDIA)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                        .build()
-                )
-                .setWillPauseWhenDucked(true)
-                .setOnAudioFocusChangeListener { change ->
-                    when (change) {
-                        // 来电/别的 App 抢焦点：这里必须让路（电话永远放行）。
-                        // 记住是"被抢走"，回来好自动续上 ——
-                        // 沉浸及以上用户没有播放键，不自续的话这轮就死在这儿了。
-                        AudioManager.AUDIOFOCUS_LOSS,
-                        AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
-                            pausedByFocus = true
-                            pauseInternal("focus-loss")
-                        }
-                        AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
-                            mp?.setVolume(0.3f, 0.3f)
-                        }
-                        AudioManager.AUDIOFOCUS_GAIN -> {
-                            mp?.setVolume(1f, 1f)
-                            if (pausedByFocus) {
-                                pausedByFocus = false
-                                if (locked()) resume()
-                            }
-                        }
-                    }
-                }
-                .build()
-                .also { focusRequest = it }
-            am.requestAudioFocus(req) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
-        } else {
-            @Suppress("DEPRECATION")
-            am.requestAudioFocus(null, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN) ==
-                AudioManager.AUDIOFOCUS_REQUEST_GRANTED
-        }
     }
 }

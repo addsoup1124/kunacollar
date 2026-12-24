@@ -198,8 +198,8 @@ android {
         //       存原值时也用 URI 记录识别，避免把制服片段误存成原值。
         // 版本号可以由环境变量覆盖：中英两套计划各自独立发版，不该共用一个号。
         // 不设时默认就是当前公开源码的版本（与 README 顶部一致）；改版时两处一起改。
-        versionCode = System.getenv("BAMBI_VERSION_CODE") ? System.getenv("BAMBI_VERSION_CODE").toInteger() : 9124
-        versionName = System.getenv("BAMBI_VERSION_NAME") ?: "7.2.47"
+        versionCode = System.getenv("BAMBI_VERSION_CODE") ? System.getenv("BAMBI_VERSION_CODE").toInteger() : 9127
+        versionName = System.getenv("BAMBI_VERSION_NAME") ?: "7.3.0"
 
         // 英文构建默认英文界面，中文构建默认跟随系统。
         // 生成到 BuildConfig 而不是运行期猜（比如看 assets 里有没有英文课程表），

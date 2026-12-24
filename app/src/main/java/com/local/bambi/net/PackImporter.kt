@@ -2,7 +2,6 @@ package com.local.bambi.net
 
 import android.content.Context
 import android.content.Intent
-import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.StatFs
 import android.provider.OpenableColumns
@@ -16,7 +15,6 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
-import java.security.MessageDigest
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 
@@ -139,8 +137,8 @@ object PackImporter {
         val blobs: List<String>,
     )
 
-    private val AUDIO_EXT = setOf("mp3", "m4a", "aac", "ogg", "flac", "wav")
-    private const val MF = "pack.json"
+    internal val AUDIO_EXT = setOf("mp3", "m4a", "aac", "ogg", "flac", "wav")
+    internal const val MF = "pack.json"
     private const val MAX_WRAPPER_STRIP = 8
 
     /** pack.json 的 kind */
@@ -151,7 +149,7 @@ object PackImporter {
     val BUILTIN_PLAN_IDS = setOf("20day", "20day-en", "slavedoll9")
 
     /** 导入前的空间余量系数：zip 副本 + 解压后的音频，峰值约 2.2 倍 */
-    private const val SPACE_FACTOR = 2.2
+    internal const val SPACE_FACTOR = 2.2
 
     /**
      * 这批天里**真正要落盘**的字节数：同一个 blob 只算一次。
@@ -166,7 +164,7 @@ object PackImporter {
             .sumOf { it.sizeBytes }
 
     /** 给界面看的大小文案：< 1 GB 用 MB（1 位小数），否则用 GB。 */
-    private fun mb(bytes: Long): String {
+    internal fun mb(bytes: Long): String {
         val b = bytes.coerceAtLeast(0)
         return if (b >= 1_073_741_824L) "%.1f GB".format(b / 1_073_741_824.0)
         else "%.1f MB".format(b / 1_048_576.0)
@@ -176,7 +174,7 @@ object PackImporter {
     private fun metaDir(ctx: Context) = File(ctx.filesDir, "imported/meta").also { it.mkdirs() }
 
     /** 读持久化 JSON：读取失败/解析失败都进 DataHealth（损坏原文备份），调用方拿 null 跳过。 */
-    private fun readJsonObject(ctx: Context, f: File, store: String, key: String): JSONObject? {
+    internal fun readJsonObject(ctx: Context, f: File, store: String, key: String): JSONObject? {
         val raw = try {
             f.readText(Charsets.UTF_8)
         } catch (t: Throwable) {
@@ -316,8 +314,8 @@ object PackImporter {
                 .filter { !it.isDirectory }
                 .toList()
                 .mapNotNull { e ->
-                    val n = normalizeName(e.name) ?: return@mapNotNull null
-                    if (n.endsWith("/") || n.isBlank() || isJunk(n)) return@mapNotNull null
+                    val n = PackNaming.normalizeName(e.name) ?: return@mapNotNull null
+                    if (n.endsWith("/") || n.isBlank() || PackNaming.isJunk(n)) return@mapNotNull null
                     Pair(n, e)
                 }
 
@@ -333,12 +331,12 @@ object PackImporter {
             entries.firstOrNull { it.first.contains("..") || it.first.startsWith("/") || it.first.contains(":") }
                 ?.let { return Staged(false, L.s(R.string.imp_err_bad_path, it.first)) }
 
-            val audio = entries.filter { extOf(it.first) in AUDIO_EXT }
+            val audio = entries.filter { PackNaming.extOf(it.first) in AUDIO_EXT }
             val ignored = entries.size - audio.size
             if (audio.isEmpty()) return Staged(false, L.s(R.string.imp_err_no_audio, AUDIO_EXT.joinToString("/")))
 
             val planNameDefault = srcName.substringBeforeLast('.', srcName)
-            val hasManifest = entries.any { fileNameOf(it.first).equals(MF, true) }
+            val hasManifest = entries.any { PackNaming.fileNameOf(it.first).equals(MF, true) }
             val effective = if (template == Template.AUTO) {
                 inferTemplate(audio.map { it.first }, hasManifest)
             } else {
@@ -372,54 +370,9 @@ object PackImporter {
     // 自动识别（Template.AUTO）
     // ==========================================================
 
-    /**
-     * 按包内结构猜模板。规则自上而下，命中即止：
-     *
-     *  1. 有 `pack.json` → MANIFEST（唯一确定的结构）
-     *  2. 剥掉「所有人共用的外层包装目录」后，音频还带子目录 → MULTI_DAY（顶层目录 = 一天）
-     *  3. 平铺，且多数名字带集数标记、首数 ≥ 3 → ONE_AUDIO_PER_DAY
-     *  4. 其余 → SINGLE_DAY（全放一天，最保守：猜成"多天"比猜成"一天"更难收拾）
-     */
-    fun inferTemplate(audioNames: List<String>, hasManifest: Boolean): Template {
-        if (hasManifest) return Template.MANIFEST
-        val stripped = peelWrapper(audioNames)
-        if (stripped.any { it.contains('/') }) return Template.MULTI_DAY
-        val episodeLike = stripped.count { looksLikeEpisode(it) }
-        return if (stripped.size >= 3 && episodeLike * 2 >= stripped.size) {
-            Template.ONE_AUDIO_PER_DAY
-        } else {
-            Template.SINGLE_DAY
-        }
-    }
-
-    /** 所有人同属一个目录时剥掉那一层（最多 8 层）；剥完只剩文件名就停。 */
-    private fun peelWrapper(names: List<String>): List<String> {
-        var cur = names
-        var guard = 0
-        while (guard++ < MAX_WRAPPER_STRIP) {
-            val tops = cur.map { topUnitOf(it) }.distinct()
-            if (tops.size != 1) break
-            val only = tops.first()
-            if (only.isBlank() || !cur.all { it.startsWith("$only/") }) break
-            val next = cur.map { it.removePrefix("$only/") }
-            if (next.none { it.contains('/') }) break   // 已经到「天」这一层
-            cur = next
-        }
-        return cur
-    }
-
-    /** 「第 3 集」「EP03」「S01E02」「03 - 标题」这类集数标记。 */
-    private val EPISODE_PATTERNS = listOf(
-        Regex("第\\s*\\d+\\s*[集话回期节]"),
-        Regex("(?i)(?:^|[^a-z])(?:ep|e)\\s*\\d{1,3}(?:[^0-9]|$)"),
-        Regex("(?i)s\\d{1,2}\\s*e\\d{1,3}"),
-        Regex("^\\d{1,3}(?:[\\s._-]|$)"),
-    )
-
-    private fun looksLikeEpisode(path: String): Boolean {
-        val name = stNameOf(path)
-        return EPISODE_PATTERNS.any { it.containsMatchIn(name) }
-    }
+    /** 按包内结构猜模板（纯逻辑在 PackTemplates，保留对外入口）。 */
+    fun inferTemplate(audioNames: List<String>, hasManifest: Boolean): Template =
+        PackTemplates.inferTemplate(audioNames, hasManifest)
 
     /** 多日计划：一级大文件夹 = 课程名，二级 = 每天，三级 = 音频。 */
     private suspend fun stageMultiDay(
@@ -437,7 +390,7 @@ object PackImporter {
         var wrapper: String? = null
         var guard = 0
         while (guard++ < MAX_WRAPPER_STRIP) {
-            val units = wrapped.map { topUnitOf(it.first) }.distinct()
+            val units = wrapped.map { PackNaming.topUnitOf(it.first) }.distinct()
             if (units.size != 1) break
             val only = units.first()
             if (!wrapped.any { it.first.startsWith("$only/") }) break
@@ -456,7 +409,7 @@ object PackImporter {
 
         // 按顶层目录分组 = 每天
         val grouped = LinkedHashMap<String, MutableList<Pair<String, ZipEntry>>>()
-        wrapped.forEach { p -> grouped.getOrPut(topUnitOf(p.first)) { mutableListOf() }.add(p) }
+        wrapped.forEach { p -> grouped.getOrPut(PackNaming.topUnitOf(p.first)) { mutableListOf() }.add(p) }
         if (grouped.isEmpty()) return Staged(false, L.s(R.string.imp_err_no_day_dirs))
 
         val total = wrapped.size
@@ -464,13 +417,13 @@ object PackImporter {
         val written = mutableListOf<String>()
         val days = mutableListOf<StagedDay>()
         for ((dayName, files) in grouped) {
-            val sorted = files.sortedWith(Comparator { a, b -> naturalCompare(fileNameOf(a.first), fileNameOf(b.first)) })
+            val sorted = files.sortedWith(Comparator { a, b -> PackNaming.naturalCompare(PackNaming.fileNameOf(a.first), PackNaming.fileNameOf(b.first)) })
             val tracks = mutableListOf<StagedTrack>()
             var order = 1
             for ((name, entry) in sorted) {
                 if (shouldStop()) return rollbackAndFail(ctx, written, L.s(R.string.imp_err_cancelled))
                 onProgress(L.s(R.string.imp_progress_extract_named, dayName), done, total)
-                val st = writeBlob(ctx, zip, entry, name, order, written)
+                val st = PackBlobWriter.writeBlob(zip, entry, name, order, written)
                     ?: return rollbackAndFail(
                         ctx, written, L.s(R.string.imp_err_write_failed, name),
                     )
@@ -511,16 +464,16 @@ object PackImporter {
     ): Staged {
         val nested = audio.firstOrNull { it.first.contains("/") }
         if (nested != null) {
-            return Staged(false, L.s(R.string.imp_err_single_nested, topUnitOf(nested.first)))
+            return Staged(false, L.s(R.string.imp_err_single_nested, PackNaming.topUnitOf(nested.first)))
         }
-        val sorted = audio.sortedWith(Comparator { a, b -> naturalCompare(fileNameOf(a.first), fileNameOf(b.first)) })
+        val sorted = audio.sortedWith(Comparator { a, b -> PackNaming.naturalCompare(PackNaming.fileNameOf(a.first), PackNaming.fileNameOf(b.first)) })
         val written = mutableListOf<String>()
         val tracks = mutableListOf<StagedTrack>()
         var order = 1
         for ((name, entry) in sorted) {
             if (shouldStop()) return rollbackAndFail(ctx, written, L.s(R.string.imp_err_cancelled))
             onProgress(L.s(R.string.imp_progress_extracting), order - 1, sorted.size)
-            val st = writeBlob(ctx, zip, entry, name, order, written)
+            val st = PackBlobWriter.writeBlob(zip, entry, name, order, written)
                 ?: return rollbackAndFail(ctx, written, L.s(R.string.imp_err_write_failed, name))
             tracks.add(st)
             order++
@@ -550,15 +503,15 @@ object PackImporter {
     ): Staged {
         val nested = audio.firstOrNull { it.first.contains("/") }
         if (nested != null) {
-            return Staged(false, L.s(R.string.imp_err_per_audio_nested, topUnitOf(nested.first)))
+            return Staged(false, L.s(R.string.imp_err_per_audio_nested, PackNaming.topUnitOf(nested.first)))
         }
-        val sorted = audio.sortedWith(Comparator { a, b -> naturalCompare(fileNameOf(a.first), fileNameOf(b.first)) })
+        val sorted = audio.sortedWith(Comparator { a, b -> PackNaming.naturalCompare(PackNaming.fileNameOf(a.first), PackNaming.fileNameOf(b.first)) })
         val written = mutableListOf<String>()
         val days = mutableListOf<StagedDay>()
         for ((idx, item) in sorted.withIndex()) {
             if (shouldStop()) return rollbackAndFail(ctx, written, L.s(R.string.imp_err_cancelled))
             onProgress(L.s(R.string.imp_progress_extracting), idx, sorted.size)
-            val st = writeBlob(ctx, zip, item.second, item.first, 1, written)
+            val st = PackBlobWriter.writeBlob(zip, item.second, item.first, 1, written)
                 ?: return rollbackAndFail(ctx, written, L.s(R.string.imp_err_write_failed, item.first))
             days.add(StagedDay(st.display, listOf(st)))
         }
@@ -586,9 +539,9 @@ object PackImporter {
         shouldStop: () -> Boolean,
     ): Staged {
         val manifestEntry = zip.entries().asSequence()
-            .firstOrNull { fileNameOf(normalizeName(it.name) ?: "").equals(MF, true) }
+            .firstOrNull { PackNaming.fileNameOf(PackNaming.normalizeName(it.name) ?: "").equals(MF, true) }
             ?: return Staged(false, L.s(R.string.imp_err_no_pack_json))
-        val manifestPath = normalizeName(manifestEntry.name) ?: MF
+        val manifestPath = PackNaming.normalizeName(manifestEntry.name) ?: MF
         // pack.json 可能在某个外层包装目录里；里面的 file 是相对它所在目录的
         val manifestBase = manifestPath.substringBeforeLast('/', "")
 
@@ -633,7 +586,7 @@ object PackImporter {
             var order = 1
             for (j in 0 until tracksArr.length()) {
                 val t = tracksArr.optJSONObject(j) ?: continue
-                val rel = normalizeName(t.optString("file"))
+                val rel = PackNaming.normalizeName(t.optString("file"))
                     ?: return Staged(false, L.s(R.string.imp_err_track_bad_path, i + 1, j + 1))
                 val match = audio.firstOrNull {
                     it.first.equals(rel, true) ||
@@ -641,8 +594,8 @@ object PackImporter {
                 } ?: return Staged(false, L.s(R.string.imp_err_missing_file, rel, i + 1))
                 if (shouldStop()) return rollbackAndFail(ctx, written, L.s(R.string.imp_err_cancelled))
                 onProgress(L.s(R.string.imp_progress_extract_day, i + 1), done, total)
-                val display = t.optString("display").ifBlank { stNameOf(rel) }
-                val st = writeBlob(ctx, zip, match.second, rel, order, written, display)
+                val display = t.optString("display").ifBlank { PackNaming.stNameOf(rel) }
+                val st = PackBlobWriter.writeBlob(zip, match.second, rel, order, written, display)
                     ?: return rollbackAndFail(ctx, written, L.s(R.string.imp_err_write_failed, rel))
                 tracks.add(st)
                 order++
@@ -670,8 +623,7 @@ object PackImporter {
 
     /**
      * 多选入口：1 个 zip 走解压；多个音频文件直接落 blob；混选报错。
-     *
-     * 界面只开一个「选择文件」，选到的东西决定走哪条 —— 模板仍然是先选的。
+     * 逻辑在 PackUriImporter（本入口保留兼容）。
      */
     suspend fun stageUris(
         ctx: Context,
@@ -679,107 +631,7 @@ object PackImporter {
         template: Template,
         onProgress: (String, Int, Int) -> Unit = { _, _, _ -> },
         shouldStop: () -> Boolean = { false },
-    ): Staged {
-        if (uris.isEmpty()) return Staged(false, L.s(R.string.imp_err_no_files))
-        val names = uris.mapIndexed { i, uri ->
-            displayName(ctx, uri) ?: fallbackName(ctx, uri, i)
-        }
-        val zips = uris.filterIndexed { i, _ ->
-            looksLikeZip(ctx, uris[i], names[i], runCatching { ctx.contentResolver.getType(uris[i]) }.getOrNull())
-        }
-        if (zips.isNotEmpty() && zips.size != uris.size) {
-            return Staged(false, L.s(R.string.imp_err_one_zip))
-        }
-        if (zips.size > 1) return Staged(false, L.s(R.string.imp_err_one_zip))
-        if (zips.size == 1) return stage(ctx, zips.first(), template, onProgress, shouldStop)
-        // 全是音频文件
-        val notAudio = names.filter { extOf(it) !in AUDIO_EXT }
-        if (notAudio.isNotEmpty()) return Staged(false, L.s(R.string.imp_err_only_audio, notAudio.first()))
-        // 直接选的音频没有目录结构，AUTO 只能落在「单日 / 每音频一天」之间
-        val effective = if (template == Template.AUTO) inferTemplate(names, false) else template
-        if (effective == Template.MULTI_DAY || effective == Template.MANIFEST) {
-            return Staged(false, L.s(R.string.imp_err_needs_zip))
-        }
-        val result = stageAudioFiles(ctx, uris, names, effective, onProgress, shouldStop)
-        return if (template == Template.AUTO) result.copy(detected = effective) else result
-    }
-
-    /** 某些文件来源（QQ / 微信 / 下载管理器）不返回 DISPLAY_NAME：按 MIME 给一个带正确扩展名的名字。 */
-    private fun fallbackName(ctx: Context, uri: Uri, index: Int): String {
-        val mime = runCatching { ctx.contentResolver.getType(uri) }.getOrNull().orEmpty().lowercase()
-        val ext = when (mime) {
-            "application/zip", "application/x-zip-compressed", "application/x-zip" -> "zip"
-            "audio/mpeg", "audio/mp3", "audio/x-mpeg" -> "mp3"
-            "audio/mp4", "audio/m4a", "audio/x-m4a" -> "m4a"
-            "audio/aac", "audio/x-aac" -> "aac"
-            "audio/ogg", "application/ogg" -> "ogg"
-            "audio/flac", "audio/x-flac" -> "flac"
-            "audio/wav", "audio/x-wav", "audio/wave" -> "wav"
-            else -> uri.lastPathSegment?.substringAfterLast('.')?.takeIf { it.length in 1..5 } ?: "bin"
-        }
-        return "file-${index + 1}.$ext"
-    }
-
-    /**
-     * 判断这个 Uri 是不是 zip：优先看扩展名与 MIME，最后偷看前 4 字节的 zip 魔数。
-     * 部分文件选择器会给 zip 标成 application/octet-stream 且名字不带 .zip。
-     */
-    private fun looksLikeZip(ctx: Context, uri: Uri, name: String, mime: String?): Boolean {
-        if (name.endsWith(".zip", true) || name.endsWith(".zipx", true)) return true
-        if (!mime.isNullOrBlank() && mime.lowercase().contains("zip")) return true
-        return runCatching {
-            ctx.contentResolver.openInputStream(uri)?.use { input ->
-                val b = ByteArray(4)
-                val n = input.read(b)
-                n >= 4 && b[0] == 0x50.toByte() && b[1] == 0x4B.toByte() &&
-                    ((b[2].toInt() == 3 && b[3].toInt() == 4) ||
-                        (b[2].toInt() == 5 && b[3].toInt() == 6) ||
-                        (b[2].toInt() == 7 && b[3].toInt() == 8))
-            } ?: false
-        }.getOrDefault(false)
-    }
-
-    /** 直接选多个音频：不解压，逐个落 blob。 */
-    private suspend fun stageAudioFiles(
-        ctx: Context,
-        uris: List<Uri>,
-        names: List<String>,
-        template: Template,
-        onProgress: (String, Int, Int) -> Unit,
-        shouldStop: () -> Boolean,
-    ): Staged {
-        val order = uris.indices.sortedWith(Comparator { a, b -> naturalCompare(names[a], names[b]) })
-        val written = mutableListOf<String>()
-        val firstName = names[order.first()]
-        val planName = firstName.substringBeforeLast('.', firstName).ifBlank { L.s(R.string.imp_default_name) }
-        val days = mutableListOf<StagedDay>()
-        var idx = 0
-        for (i in order) {
-            if (shouldStop()) return rollbackAndFail(ctx, written, L.s(R.string.imp_err_cancelled))
-            onProgress(L.s(R.string.imp_progress_reading, names[i]), idx, order.size)
-            val st = writeBlobFrom(ctx, names[i], 1, written) {
-                ctx.contentResolver.openInputStream(uris[i])
-                    ?: throw java.io.IOException(L.s(R.string.imp_err_unreadable))
-            } ?: return rollbackAndFail(ctx, written, L.s(R.string.imp_err_read_failed, names[i]))
-            if (template == Template.ONE_AUDIO_PER_DAY) {
-                days.add(StagedDay(st.display, listOf(st)))
-            } else {
-                // 单日计划：全部进第 1 天
-                if (days.isEmpty()) days.add(StagedDay("", listOf(st)))
-                else days[0] = days[0].copy(tracks = days[0].tracks + st.copy(order = days[0].tracks.size + 1))
-            }
-            idx++
-        }
-        onProgress(L.s(R.string.imp_progress_done), order.size, order.size)
-        return Staged(
-            ok = true,
-            planName = planName,
-            days = days,
-            sourceLabel = firstName,
-            writtenBlobs = written,
-            existingPlanId = existingPlanFor(ctx, planName, firstName),
-        )
-    }
+    ): PackImporter.Staged = PackUriImporter.stageUris(ctx, uris, template, onProgress, shouldStop)
 
     /** 对外：给界面拿文件名用。 */
     fun displayName(ctx: Context, uri: Uri): String? = queryName(ctx, uri)
@@ -787,52 +639,8 @@ object PackImporter {
     /** 编辑器「添加曲目」的结果：tracks 是要追加的曲目，written 是本次新写出的 blob（未保存就退出时要删）。 */
     data class AudioAddResult(val tracks: List<StagedTrack>, val written: List<String>)
 
-    /**
-     * 编辑器「添加曲目」：把用户从手机里选的一组音频（mp3/m4a/aac/ogg/flac/wav）直接写成
-     * content-addressed blob 并读时长。不新建课程、不改课程表；调用方把 tracks 追加到某一天，
-     * 点保存后才写进 plan.json。失败时回滚本次新写入的 blob。
-     */
-    suspend fun importAudioTracks(ctx: Context, uris: List<Uri>): Result<AudioAddResult> {
-        if (uris.isEmpty()) return Result.failure(IllegalStateException(L.s(R.string.imp_err_no_files)))
-        val names = uris.mapIndexed { i, uri ->
-            displayName(ctx, uri) ?: run {
-                val mime = runCatching { ctx.contentResolver.getType(uri) }.getOrNull().orEmpty().lowercase()
-                val ext = when (mime) {
-                    "audio/mpeg", "audio/mp3", "audio/x-mpeg" -> "mp3"
-                    "audio/mp4", "audio/m4a", "audio/x-m4a" -> "m4a"
-                    "audio/aac", "audio/x-aac" -> "aac"
-                    "audio/ogg", "application/ogg" -> "ogg"
-                    "audio/flac", "audio/x-flac" -> "flac"
-                    "audio/wav", "audio/x-wav", "audio/wave" -> "wav"
-                    else -> "bin"
-                }
-                "audio-${i + 1}.$ext"
-            }
-        }
-        val bad = names.firstOrNull { extOf(it) !in AUDIO_EXT }
-        if (bad != null) return Result.failure(IllegalStateException(L.s(R.string.imp_err_only_audio, bad)))
-        val order = uris.indices.sortedWith(Comparator { a, b -> naturalCompare(names[a], names[b]) })
-        val written = mutableListOf<String>()
-        val tracks = mutableListOf<StagedTrack>()
-        for (i in order) {
-            val st = try {
-                writeBlobFrom(ctx, names[i], tracks.size + 1, written) {
-                    ctx.contentResolver.openInputStream(uris[i])
-                        ?: throw java.io.IOException(L.s(R.string.imp_err_unreadable))
-                }
-            } catch (t: Throwable) {
-                rollback(ctx, written)
-                return Result.failure(t)
-            }
-            if (st == null) {
-                rollback(ctx, written)
-                return Result.failure(IllegalStateException(L.s(R.string.imp_err_read_failed, names[i])))
-            }
-            tracks.add(st)
-        }
-        return Result.success(AudioAddResult(tracks, written))
-    }
-
+    suspend fun importAudioTracks(ctx: Context, uris: List<Uri>): Result<AudioAddResult> =
+        PackUriImporter.importAudioTracks(ctx, uris)
 
     /**
      * 把一个 zip 条目写成 content-addressed 的 blob，并读时长。
@@ -840,95 +648,7 @@ object PackImporter {
      * @param written 出参：本次新写入的 blob（已存在的不入列，回滚时不该删）
      * @return 失败返回 null
      */
-    private fun writeBlob(
-        ctx: Context,
-        zip: ZipFile,
-        entry: ZipEntry,
-        entryName: String,
-        order: Int,
-        written: MutableList<String>,
-        displayOverride: String? = null,
-    ): StagedTrack? = writeBlobFrom(ctx, entryName, order, written, displayOverride) {
-        zip.getInputStream(entry)
-    }
-
-    /**
-     * 把一条音频写成 content-addressed 的 blob，并读时长。
-     *
-     * @param written 出参：本次新写入的 blob（已存在的不入列，回滚时不该删）
-     * @return 失败返回 null
-     */
-    private fun writeBlobFrom(
-        ctx: Context,
-        entryName: String,
-        order: Int,
-        written: MutableList<String>,
-        displayOverride: String? = null,
-        open: () -> java.io.InputStream,
-    ): StagedTrack? {
-        val ext = extOf(entryName).ifEmpty { "mp3" }
-        val md = MessageDigest.getInstance("SHA-1")
-        val tmp = File(AudioStore.blobDir, ".tmp-${System.nanoTime()}")
-        var size = 0L
-        try {
-            open().use { input ->
-                FileOutputStream(tmp).use { out ->
-                    val buf = ByteArray(64 * 1024)
-                    while (true) {
-                        val n = input.read(buf)
-                        if (n <= 0) break
-                        md.update(buf, 0, n)
-                        out.write(buf, 0, n)
-                        size += n
-                    }
-                }
-            }
-        } catch (t: Throwable) {
-            tmp.delete()
-            return null
-        }
-        if (size <= 0) {
-            tmp.delete()
-            return null
-        }
-        val hash = md.digest().joinToString("") { "%02x".format(it) }.take(16)
-        val blob = "$hash.$ext"
-        val dest = AudioStore.fileOf(blob)
-        if (dest.isFile && dest.length() == size) {
-            tmp.delete()   // 已有同样内容：去重
-        } else {
-            if (!tmp.renameTo(dest)) {
-                // 跨卷/占用时 rename 会失败：退化成复制
-                runCatching {
-                    tmp.copyTo(dest, overwrite = true)
-                    tmp.delete()
-                }.onFailure { tmp.delete(); return null }
-            }
-            written.add(blob)
-        }
-        val durationMs = durationOf(dest)
-        val display = displayOverride?.ifBlank { null } ?: stNameOf(entryName)
-        return StagedTrack(
-            order = order,
-            display = display,
-            file = entryName,
-            blob = blob,
-            sizeBytes = size,
-            durationMs = durationMs,
-        )
-    }
-
-    private fun durationOf(f: File): Long = runCatching {
-        val r = MediaMetadataRetriever()
-        try {
-            r.setDataSource(f.absolutePath)
-            r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
-        } finally {
-            runCatching { r.release() }
-        }
-    }.getOrDefault(0L)
-
-    private fun rollbackAndFail(ctx: Context, written: List<String>, msg: String): Staged {
+    internal fun rollbackAndFail(ctx: Context, written: List<String>, msg: String): Staged {
         rollback(ctx, written)
         return Staged(false, msg)
     }
@@ -1127,162 +847,16 @@ object PackImporter {
         val detail: String? = null,
     )
 
-    /**
-     * 导入壁纸包：**内容寻址**，文件名 = `<sha1 前 16 位>.<ext>`。
-     *
-     * 为什么不是「按原名存、同名覆盖」：
-     *  - 壁纸包会越来越大，新版包和旧版包、不同包之间**大量重复**（同一张图换个名字/换个包再发一次）。
-     *    内容寻址天然去重：同一份图只落一个文件，重复的直接跳过。
-     *  - 换版本时不用「同名覆盖」这种脆弱规则：新版包引用了哪些图由清单说了算，
-     *    旧清单里有、新清单里没有、**且别的包也没引用**的图才会被删掉。
-     *
-     * 每个包一份清单：`filesDir/uniform/_packs/<packKey>.json`
-     * `packKey` 优先取 pack.json 的 `id`，没有就用 `uniform`（界面只有一个壁纸包分区）。
-     *
-     * 保留名（`preset_desk` / `preset_lock` / `preset` / `wallpaper.png` / `bell.mp3`）一律不收。
-     * 空间检查与音频包同口径：算这次导入自己要写的空间（cache 副本 + 解压到 filesDir 的图）。
-     */
+
     suspend fun importWallpapers(
         ctx: Context,
         uri: Uri,
         onProgress: (String, Int, Int) -> Unit = { _, _, _ -> },
         shouldStop: () -> Boolean = { false },
-    ): WallpaperResult {
-        cleanupCache(ctx)
+    ): WallpaperResult = WallPackImporter.importWallpapers(ctx, uri, onProgress, shouldStop)
 
-        onProgress(L.s(R.string.imp_progress_check_space), 0, 1)
-        val zipSize = runCatching {
-            ctx.contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length }
-        }.getOrNull()?.takeIf { it > 0 } ?: querySize(ctx, uri) ?: -1L
-        if (zipSize > 0) {
-            val need = (zipSize * SPACE_FACTOR).toLong()
-            val free = runCatching { StatFs(ctx.filesDir.absolutePath).availableBytes }.getOrDefault(Long.MAX_VALUE)
-            if (free < need) {
-                return WallpaperResult(false, L.s(R.string.imp_err_space, mb(need), mb(free)))
-            }
-        }
+    fun isWallpaperImageUri(ctx: Context, uri: Uri): Boolean = WallPackImporter.isWallpaperImageUri(ctx, uri)
 
-        val cacheFile = File(ctx.cacheDir, "wall-${System.currentTimeMillis()}.zip")
-        val copyErrors = mutableListOf<Throwable>()
-        copyUri(ctx, uri, cacheFile, onProgress, shouldStop, copyErrors)?.let { err ->
-            val free = runCatching { StatFs(ctx.cacheDir.absolutePath).availableBytes }.getOrDefault(-1L)
-            val why = if (copyErrors.isEmpty()) "openInputStream returned null"
-            else copyErrors.joinToString("; ") { it.toString() }
-            return WallpaperResult(
-                false, err,
-                detail = "copy to cache failed: $why; cacheFree=$free; zipSize=$zipSize",
-            )
-        }
-        val opened = openZipWithCharset(cacheFile)
-        if (opened == null) {
-            cacheFile.delete()
-            return WallpaperResult(false, L.s(R.string.imp_err_not_zip))
-        }
-        val zip = opened.first
-        try {
-            val entries = zip.entries().asSequence()
-                .filter { !it.isDirectory }
-                .mapNotNull { e ->
-                    val n = normalizeName(e.name) ?: return@mapNotNull null
-                    if (isJunk(n)) return@mapNotNull null
-                    n to e
-                }
-                .filter { extOf(it.first) in WALL_EXT }
-                .toList()
-            if (entries.isEmpty()) return WallpaperResult(false, L.s(R.string.imp_err_no_images))
-
-            // pack.json 可选：有就取 id / version / name
-            val meta = readUniformMeta(zip)
-            var packKey = meta?.id?.takeIf { it.isNotBlank() } ?: "uniform"
-            // 没有 pack.json id 的壁纸包：第一次用 uniform；再导入一包就给独立 key，按包并存
-            if (meta?.id.isNullOrBlank() && readUniformManifest(ctx, packKey).isNotEmpty()) {
-                packKey = "uniform-${System.currentTimeMillis()}"
-            }
-            val keepEnabled = readUniformManifestEnabled(ctx, packKey)
-
-            val dest = com.local.bambi.immersive.Uniform.wallpaperDir(ctx)
-            val oldHashes = readUniformManifest(ctx, packKey)
-            var copied = 0
-            var skipped = 0
-            var failed = 0
-            var bytes = 0L
-            val newHashes = LinkedHashSet<String>()
-
-            for ((i, p) in entries.withIndex()) {
-                if (shouldStop()) return WallpaperResult(false, L.s(R.string.imp_err_cancelled), copied, skipped, 0, bytes, packKey)
-                onProgress(L.s(R.string.imp_progress_wallpaper), i, entries.size)
-                val origName = fileNameOf(p.first)
-                if (com.local.bambi.immersive.Uniform.isReservedWallpaperName(origName)) {
-                    skipped++
-                    continue
-                }
-                val written = writeWallpaperHashed(zip, p.second, dest) ?: run {
-                    failed++
-                    skipped++
-                    continue
-                }
-                val (hashName, created) = written
-                val isNewInPack = newHashes.add(hashName)
-                if (created) {
-                    copied++          // 真正新写到磁盘上的
-                    bytes += File(dest, hashName).length()
-                } else if (!isNewInPack) {
-                    skipped++         // 同一个包内部就有重复
-                } else {
-                    // 内容已在池子里：不算新增、也不算失败
-                    skipped++
-                }
-            }
-
-            // 一个图都没读出来（常见：加密 zip / 下载未完成 / 内容不是图片）：
-            // 不能写空清单并假装成功 —— 必须把真实原因报给用户和诊断日志。
-            if (newHashes.isEmpty()) {
-                return WallpaperResult(
-                    ok = false,
-                    error = L.s(R.string.imp_err_wall_none_written, failed),
-                    copied = 0,
-                    skipped = skipped,
-                    removed = 0,
-                    bytes = 0L,
-                    packKey = packKey,
-                    failed = failed,
-                )
-            }
-
-            // 写清单（覆盖这套包的旧清单）
-            writeUniformManifest(ctx, packKey, newHashes.toList(), meta, keepEnabled)
-
-            // 旧清单有、新清单没有、别的包也没引用的 → 删掉
-            var removed = 0
-            val stillReferenced = allUniformManifestHashes(ctx) - newHashes
-            (oldHashes - newHashes).forEach { h ->
-                if (h !in stillReferenced) {
-                    if (runCatching { File(dest, h).delete() }.getOrDefault(false)) removed++
-                }
-            }
-
-            onProgress(L.s(R.string.imp_progress_done), entries.size, entries.size)
-            return WallpaperResult(true, null, copied, skipped, removed, bytes, packKey, failed)
-        } finally {
-            runCatching { zip.close() }
-            cacheFile.delete()
-        }
-    }
-
-    /** 资源管理页用：选中的是不是一张壁纸图片（按名字后缀或 MIME）。 */
-    fun isWallpaperImageUri(ctx: Context, uri: Uri): Boolean {
-        val name = runCatching { displayName(ctx, uri) }.getOrNull().orEmpty()
-        if (extOf(name) in WALL_EXT) return true
-        val mime = runCatching { ctx.contentResolver.getType(uri) }.getOrNull()?.lowercase().orEmpty()
-        return mime == "image/jpeg" || mime == "image/jpg" || mime == "image/png" || mime == "image/webp"
-    }
-
-    /**
-     * 导入一张或多张零散的壁纸图片（不要求 zip）。
-     *
-     * [packKey] 指向已有壁纸包 → 把图片追加到那个包；packKey 为空 / 找不到 →
-     * 用 [packName]（空则用默认名）新建一个壁纸包。图片仍按内容寻址落盘，天然去重。
-     */
     suspend fun importWallpaperImages(
         ctx: Context,
         uris: List<Uri>,
@@ -1290,181 +864,19 @@ object PackImporter {
         packName: String?,
         onProgress: (String, Int, Int) -> Unit = { _, _, _ -> },
         shouldStop: () -> Boolean = { false },
-    ): WallpaperResult {
-        if (uris.isEmpty()) return WallpaperResult(false, L.s(R.string.imp_err_no_files))
-        cleanupCache(ctx)
-        val dest = com.local.bambi.immersive.Uniform.wallpaperDir(ctx)
-        val existing = listWallPacks(ctx).firstOrNull { it.packKey == packKey }
-        val key = existing?.packKey ?: "custom-${System.currentTimeMillis()}"
-        val mf = File(packsDir(ctx), "${safeKey(key)}.json")
-        val o = if (existing != null) {
-            readJsonObject(ctx, mf, "wallpack", mf.name) ?: JSONObject()
-        } else JSONObject()
-        val hashes = LinkedHashSet<String>()
-        o.optJSONArray("hashes")?.let { a -> for (i in 0 until a.length()) hashes.add(a.optString(i)) }
+    ): WallpaperResult = WallPackImporter.importWallpaperImages(ctx, uris, packKey, packName, onProgress, shouldStop)
 
-        var copied = 0
-        var skipped = 0
-        var failed = 0
-        var bytes = 0L
-        val copyErrors = mutableListOf<Throwable>()
+    fun listWallPacks(ctx: Context): List<WallPack> = WallPackImporter.listWallPacks(ctx)
 
-        uris.forEachIndexed { index, uri ->
-            if (shouldStop()) {
-                return WallpaperResult(false, L.s(R.string.imp_err_cancelled), copied, skipped, 0, bytes, key, failed)
-            }
-            onProgress(L.s(R.string.imp_progress_wallpaper), index, uris.size)
-            val srcName = runCatching { displayName(ctx, uri) }.getOrNull()
-                ?: uri.lastPathSegment ?: "wallpaper-$index"
-            val mime = runCatching { ctx.contentResolver.getType(uri) }.getOrNull()?.lowercase().orEmpty()
-            val ext = extOf(srcName).takeIf { it in WALL_EXT } ?: when (mime) {
-                "image/jpeg", "image/jpg" -> "jpg"
-                "image/png" -> "png"
-                "image/webp" -> "webp"
-                else -> ""
-            }
-            if (ext.isEmpty()) { failed++; return@forEachIndexed }
+    fun setWallPackEnabled(ctx: Context, packKey: String, enabled: Boolean): Boolean =
+        WallPackImporter.setWallPackEnabled(ctx, packKey, enabled)
 
-            val tmp = File(ctx.cacheDir, "wallimg-${System.currentTimeMillis()}-$index.tmp")
-            val copiedErr = copyUri(ctx, uri, tmp, { _, _, _ -> }, { shouldStop() }, copyErrors)
-            if (copiedErr != null) {
-                tmp.delete()
-                failed++
-                return@forEachIndexed
-            }
-            if (tmp.length() <= 0L) {
-                tmp.delete()
-                failed++
-                return@forEachIndexed
-            }
-            val md = MessageDigest.getInstance("SHA-1")
-            try {
-                tmp.inputStream().use { input ->
-                    val buf = ByteArray(64 * 1024)
-                    while (true) {
-                        val n = input.read(buf)
-                        if (n <= 0) break
-                        md.update(buf, 0, n)
-                    }
-                }
-            } catch (t: Throwable) {
-                tmp.delete()
-                failed++
-                return@forEachIndexed
-            }
-            val hash = md.digest().joinToString("") { "%02x".format(it) }.take(16)
-            val fileName = "$hash.$ext"
-            val target = File(dest, fileName)
-            if (target.isFile && target.length() == tmp.length()) {
-                tmp.delete()
-                if (!hashes.add(fileName)) skipped++
-            } else {
-                if (!tmp.renameTo(target)) {
-                    val movedOk = runCatching { tmp.copyTo(target, overwrite = true); true }.getOrDefault(false)
-                    tmp.delete()
-                    if (!movedOk) {
-                        failed++
-                        return@forEachIndexed
-                    }
-                }
-                copied++
-                bytes += target.length()
-                hashes.add(fileName)
-            }
-        }
+    fun deleteWallPack(ctx: Context, packKey: String): Int = WallPackImporter.deleteWallPack(ctx, packKey)
 
-        if (hashes.isEmpty()) {
-            return WallpaperResult(
-                false, L.s(R.string.imp_err_wall_none_written, failed),
-                0, skipped, 0, 0L, key, failed,
-                detail = copyErrors.joinToString("; ") { it.toString() }.takeIf { it.isNotBlank() },
-            )
-        }
-        if (existing == null) {
-            o.put("id", "")
-            o.put("name", packName?.trim().orEmpty().ifEmpty { L.s(R.string.res_wall_single_default) })
-            o.put("version", "")
-            o.put("enabled", true)
-        }
-        if (!o.has("enabled")) o.put("enabled", true)
-        o.put("packKey", key)
-        o.put("importedAt", System.currentTimeMillis())
-        o.put("hashes", JSONArray(hashes))
-        val wrote = runCatching { mf.writeText(o.toString(), Charsets.UTF_8); true }.getOrDefault(false)
-        if (!wrote) {
-            return WallpaperResult(
-                false, L.s(R.string.imp_err_write_failed, "wallpaper"),
-                copied, skipped, 0, bytes, key, failed,
-            )
-        }
-        return WallpaperResult(true, null, copied, skipped, 0, bytes, key, failed)
-    }
+    fun migrateWallpapersToHashed(ctx: Context): Int = WallPackImporter.migrateWallpapersToHashed(ctx)
 
-    private data class UniformMeta(val id: String?, val name: String?, val version: String?)
+    fun deleteWallpapers(ctx: Context): Int = WallPackImporter.deleteWallpapers(ctx)
 
-    private fun readUniformMeta(zip: ZipFile): UniformMeta? = runCatching {
-        val e = zip.entries().asSequence()
-            .firstOrNull { fileNameOf(normalizeName(it.name) ?: "").equals(MF, true) } ?: return null
-        val text = zip.getInputStream(e).bufferedReader(Charsets.UTF_8).use { it.readText() }
-        val o = JSONObject(text)
-        if (o.optString("kind", KIND_UNIFORM) != KIND_UNIFORM) return null
-        UniformMeta(
-            id = o.optString("id").ifBlank { null },
-            name = o.optString("name").ifBlank { null },
-            version = o.optString("version").ifBlank { null },
-        )
-    }.getOrNull()
-
-    private fun packsDir(ctx: Context) =
-        File(com.local.bambi.immersive.Uniform.wallpaperDir(ctx), "_packs").apply { runCatching { mkdirs() } }
-
-    private fun safeKey(k: String): String = k.replace(Regex("[^A-Za-z0-9_.-]"), "_").take(48)
-
-    private fun readUniformManifest(ctx: Context, packKey: String): Set<String> {
-        val f = File(packsDir(ctx), "${safeKey(packKey)}.json")
-        if (!f.exists()) return emptySet()
-        val o = readJsonObject(ctx, f, "wallpack", f.name) ?: return emptySet()
-        val a = o.optJSONArray("hashes") ?: return emptySet()
-        return (0 until a.length()).map { a.optString(it) }.toSet()
-    }
-
-    private fun writeUniformManifest(
-        ctx: Context,
-        packKey: String,
-        hashes: List<String>,
-        meta: UniformMeta?,
-        enabled: Boolean = true,
-    ) {
-        runCatching {
-            val o = JSONObject()
-                .put("packKey", packKey)
-                .put("id", meta?.id ?: "")
-                .put("name", meta?.name ?: "")
-                .put("version", meta?.version ?: "")
-                .put("importedAt", System.currentTimeMillis())
-                .put("enabled", enabled)
-                .put("hashes", JSONArray(hashes))
-            File(packsDir(ctx), "${safeKey(packKey)}.json").writeText(o.toString(), Charsets.UTF_8)
-        }
-    }
-
-    private fun allUniformManifestHashes(ctx: Context): Set<String> {
-        val files = packsDir(ctx).listFiles { f -> f.isFile && f.name.endsWith(".json") } ?: return emptySet()
-        return files.flatMap { f ->
-            val o = readJsonObject(ctx, f, "wallpack", f.name) ?: return@flatMap emptyList<String>()
-            val a = o.optJSONArray("hashes") ?: return@flatMap emptyList<String>()
-            (0 until a.length()).map { a.optString(it) }
-        }.toSet()
-    }
-
-    private fun readUniformManifestEnabled(ctx: Context, packKey: String): Boolean {
-        val f = File(packsDir(ctx), "${safeKey(packKey)}.json")
-        if (!f.exists()) return true
-        val o = readJsonObject(ctx, f, "wallpack", f.name) ?: return true
-        return o.optBoolean("enabled", true)
-    }
-
-    /** 资源管理页用：每个壁纸包的 key/名字/张数/占用/是否启用。 */
     data class WallPack(
         val packKey: String,
         val name: String,
@@ -1475,198 +887,15 @@ object PackImporter {
         val bytes: Long,
     )
 
-    fun listWallPacks(ctx: Context): List<WallPack> {
-        val dest = com.local.bambi.immersive.Uniform.wallpaperDir(ctx)
-        val files = runCatching {
-            packsDir(ctx).listFiles { f -> f.isFile && f.name.endsWith(".json") }
-        }.getOrNull() ?: return emptyList()
-        return files.mapNotNull { f ->
-            val o = readJsonObject(ctx, f, "wallpack", f.name) ?: return@mapNotNull null
-            val a = o.optJSONArray("hashes") ?: JSONArray()
-            val hashes = (0 until a.length()).map { a.optString(it) }
-                .filter { it.isNotBlank() }.distinct()
-            WallPack(
-                packKey = o.optString("packKey").ifBlank { f.name.removeSuffix(".json") },
-                name = o.optString("name"),
-                version = o.optString("version"),
-                importedAt = o.optLong("importedAt", 0L),
-                enabled = o.optBoolean("enabled", true),
-                hashes = hashes,
-                bytes = hashes.sumOf { h -> File(dest, h).length() },
-            )
-        }.sortedByDescending { it.importedAt }
-    }
-
-    /** 启用/停用某个壁纸包；只改清单里的 enabled，不删文件。 */
-    fun setWallPackEnabled(ctx: Context, packKey: String, enabled: Boolean): Boolean {
-        val f = File(packsDir(ctx), "${safeKey(packKey)}.json")
-        if (!f.isFile) return false
-        val o = readJsonObject(ctx, f, "wallpack", f.name) ?: return false
-        return runCatching {
-            o.put("enabled", enabled)
-            f.writeText(o.toString(), Charsets.UTF_8)
-            true
-        }.getOrDefault(false)
-    }
-
-    /** 只删一个壁纸包；共享给其它包的图不删，没有任何包再引用时才删图。 */
-    fun deleteWallPack(ctx: Context, packKey: String): Int {
-        val f = File(packsDir(ctx), "${safeKey(packKey)}.json")
-        if (!f.isFile) return 0
-        val old = readUniformManifest(ctx, packKey)
-        if (!f.delete()) return 0
-        val dest = com.local.bambi.immersive.Uniform.wallpaperDir(ctx)
-        val still = allUniformManifestHashes(ctx)
-        var n = 0
-        old.filter { it !in still }.forEach { h ->
-            if (runCatching { File(dest, h).delete() }.getOrDefault(false)) n++
-        }
-        // 删掉最后一个带清单的包后，旧版没有清单的散图也一并清掉，避免它们又变成池子
-        val anyManifest = packsDir(ctx).listFiles { x -> x.isFile && x.name.endsWith(".json") }
-            ?.isNotEmpty() == true
-        if (!anyManifest) {
-            dest.listFiles()?.forEach { x ->
-                if (x.isFile && !com.local.bambi.immersive.Uniform.isReservedWallpaperName(x.name) &&
-                    extOf(x.name) in WALL_EXT
-                ) {
-                    if (runCatching { x.delete() }.getOrDefault(false)) n++
-                }
-            }
-        }
-        return n
-    }
-
-    /**
-     * 把一张图按内容写成 `<sha1-16>.<ext>`。
-     * 返回 `(文件名, 是否真的新写了一份)`：内容已在池子里时复用原文件，不重复写盘。
-     */
-    private fun writeWallpaperHashed(zip: ZipFile, entry: ZipEntry, dest: File): Pair<String, Boolean>? {
-        val ext = extOf(entry.name).ifEmpty { "jpg" }
-        val md = MessageDigest.getInstance("SHA-1")
-        val tmp = File(dest, ".tmp-${System.nanoTime()}")
-        try {
-            zip.getInputStream(entry).use { input ->
-                FileOutputStream(tmp).use { out ->
-                    val buf = ByteArray(64 * 1024)
-                    while (true) {
-                        val n = input.read(buf)
-                        if (n <= 0) break
-                        md.update(buf, 0, n)
-                        out.write(buf, 0, n)
-                    }
-                }
-            }
-        } catch (t: Throwable) {
-            tmp.delete()
-            return null
-        }
-        if (tmp.length() <= 0L) {
-            tmp.delete()
-            return null
-        }
-        val hash = md.digest().joinToString("") { "%02x".format(it) }.take(16)
-        val name = "$hash.$ext"
-        val target = File(dest, name)
-        var created = false
-        if (target.isFile && target.length() == tmp.length()) {
-            tmp.delete()          // 内容已经有了：去重
-        } else if (tmp.renameTo(target)) {
-            created = true
-        } else {
-            runCatching { tmp.copyTo(target, overwrite = true); tmp.delete() }
-                .onFailure { tmp.delete(); return null }
-            created = true
-        }
-        return name to created
-    }
-
-    /**
-     * 老版本装的是 `001.jpg` 这种**按原名**存的图（394 张）。
-     * 迁移成内容寻址：算哈希改名；同内容的多份合成一份。只做一次，失败不影响使用
-     * （池子扫的是"目录下所有图片"，两种命名都能被抽到）。
-     */
-    fun migrateWallpapersToHashed(ctx: Context): Int {
-        val dest = com.local.bambi.immersive.Uniform.wallpaperDir(ctx)
-        val hashed = Regex("^[0-9a-f]{16}\\.[A-Za-z0-9]+$")
-        var moved = 0
-        dest.listFiles()?.forEach { f ->
-            if (!f.isFile) return@forEach
-            if (!hashed.matches(f.name)) {
-                if (extOf(f.name) !in WALL_EXT) return@forEach
-                if (com.local.bambi.immersive.Uniform.isReservedWallpaperName(f.name)) return@forEach
-                val md = MessageDigest.getInstance("SHA-1")
-                runCatching {
-                    f.inputStream().use { input ->
-                        val buf = ByteArray(64 * 1024)
-                        while (true) {
-                            val n = input.read(buf)
-                            if (n <= 0) break
-                            md.update(buf, 0, n)
-                        }
-                    }
-                }
-                val hash = md.digest().joinToString("") { "%02x".format(it) }.take(16)
-                val target = File(dest, "$hash.${extOf(f.name)}")
-                if (target.exists()) {
-                    f.delete()          // 同内容已有一份
-                } else if (f.renameTo(target)) {
-                    moved++
-                }
-            }
-        }
-        return moved
-    }
-
-    /** 删除壁纸池：删清单 + 清单引用的图 + 老式按名存的图；保留常驻壁纸与快照。 */
-    fun deleteWallpapers(ctx: Context): Int {
-        val dest = com.local.bambi.immersive.Uniform.wallpaperDir(ctx)
-        val refs = allUniformManifestHashes(ctx)
-        var n = 0
-        refs.forEach { h ->
-            if (runCatching { File(dest, h).delete() }.getOrDefault(false)) n++
-        }
-        packsDir(ctx).listFiles()?.forEach { it.delete() }
-        // 兜底：清单存在之前留下的按名文件
-        dest.listFiles()?.forEach { f ->
-            if (f.isFile && !com.local.bambi.immersive.Uniform.isReservedWallpaperName(f.name) &&
-                extOf(f.name) in WALL_EXT
-            ) {
-                if (runCatching { f.delete() }.getOrDefault(false)) n++
-            }
-        }
-        return n
-    }
-
-    private val WALL_EXT = setOf("jpg", "jpeg", "png", "webp")
-
     // ==========================================================
     // planId / 工具
     // ==========================================================
 
-    private val BUILTIN_IDS = setOf("20day", "20day-en", "slavedoll9")
-
-    /**
-     * 生成 planId：`imp-<slug>`。
-     *
-     * 必须有确定性 —— 同一个包再导入要落到同一个 id（覆盖更新、进度保留）。
-     * 中文名没法塞进文件名/键名，直接取名字的 SHA-1 前 8 位。
-     */
-    fun planIdFor(name: String, existing: Set<String> = emptySet()): String {
-        val slug = name.lowercase()
-            .map { if (it in 'a'..'z' || it in '0'..'9') it else '-' }
-            .joinToString("")
-            .replace(Regex("-+"), "-")
-            .trim('-')
-            .take(24)
-        val base = if (slug.length >= 2) "imp-$slug" else "imp-" + shortHash(name)
-        if (base !in BUILTIN_IDS && base !in existing) return base
-        var i = 2
-        while ("$base-$i" in existing) i++
-        return "$base-$i"
-    }
+    /** planId 生成（纯逻辑在 PackNaming，保留对外入口）。 */
+    fun planIdFor(name: String, existing: Set<String> = emptySet()): String = PackNaming.planIdFor(name, existing)
 
     /** 已存在同名导入课程时返回它的 planId（界面用来问"覆盖还是新建"）。 */
-    private fun existingPlanFor(ctx: Context, name: String, source: String): String? {
+    internal fun existingPlanFor(ctx: Context, name: String, source: String): String? {
         // 同一个来源文件 + 同名 → 就是"再导入同一个包"，默认覆盖那一份（进度保留）
         list(ctx).firstOrNull { it.name == name && it.source == source }?.let { return it.planId }
         val id = planIdFor(name)
@@ -1681,68 +910,6 @@ object PackImporter {
         return planIdFor(name, existing)
     }
 
-    private fun shortHash(s: String): String =
-        MessageDigest.getInstance("SHA-1").digest(s.toByteArray())
-            .joinToString("") { "%02x".format(it) }.take(8)
-
-    private fun normalizeName(raw: String): String? {
-        if (raw.isBlank()) return null
-        var n = raw.replace('\\', '/').trim()
-        while (n.startsWith("./")) n = n.substring(2)
-        n = n.trimStart('/')
-        if (n.isBlank()) return null
-        if (n.contains("..")) return null
-        return n
-    }
-
-    /** macOS/Windows 打 zip 时塞进来的垃圾条目，不是用户的内容。 */
-    private fun isJunk(path: String): Boolean {
-        val segs = path.split('/')
-        if (segs.firstOrNull()?.equals("__MACOSX", true) == true) return true
-        if (segs.any { it.startsWith(".") }) return true
-        val f = fileNameOf(path).lowercase()
-        return f == "thumbs.db" || f == "desktop.ini"
-    }
-
-    private fun topUnitOf(path: String): String {
-        val i = path.indexOf('/')
-        return if (i < 0) path else path.substring(0, i)
-    }
-
-    private fun fileNameOf(path: String): String = path.substringAfterLast('/')
-
-    private fun extOf(path: String): String = path.substringAfterLast('.', "").lowercase()
-
-    private fun stNameOf(path: String): String = fileNameOf(path).substringBeforeLast('.', fileNameOf(path))
-
-    /** 自然排序：2 在 10 前面。 */
-    private fun naturalCompare(a: String, b: String): Int {
-        var i = 0
-        var j = 0
-        while (i < a.length && j < b.length) {
-            val ca = a[i]
-            val cb = b[j]
-            if (ca.isDigit() && cb.isDigit()) {
-                var x = i
-                while (x < a.length && a[x].isDigit()) x++
-                var y = j
-                while (y < b.length && b[y].isDigit()) y++
-                val na = a.substring(i, x).trimStart('0').ifEmpty { "0" }
-                val nb = b.substring(j, y).trimStart('0').ifEmpty { "0" }
-                val c = if (na.length != nb.length) na.length - nb.length else na.compareTo(nb)
-                if (c != 0) return c
-                i = x
-                j = y
-            } else {
-                val c = ca.lowercaseChar().compareTo(cb.lowercaseChar())
-                if (c != 0) return c
-                i++
-                j++
-            }
-        }
-        return (a.length - i) - (b.length - j)
-    }
-
     // ==========================================================
     // 文件 / zip 基础设施
     // ==========================================================
@@ -1755,7 +922,7 @@ object PackImporter {
     }.getOrNull()?.takeIf { it.isNotBlank() }
 
     /** 某些 provider 的 AssetFileDescriptor.length 拿不到（-1），退一步问 OpenableColumns.SIZE。 */
-    private fun querySize(ctx: Context, uri: Uri): Long? = runCatching {
+    internal fun querySize(ctx: Context, uri: Uri): Long? = runCatching {
         ctx.contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { c ->
             val idx = c.getColumnIndex(OpenableColumns.SIZE)
             if (idx >= 0 && c.moveToFirst() && !c.isNull(idx)) c.getLong(idx) else null
@@ -1774,7 +941,7 @@ object PackImporter {
         }
     }
 
-    private fun copyUri(
+    internal fun copyUri(
         ctx: Context,
         uri: Uri,
         dest: File,
@@ -1808,7 +975,7 @@ object PackImporter {
         }
     }
 
-    private fun openZipWithCharset(file: File): Pair<ZipFile, java.nio.charset.Charset?>? {
+    internal fun openZipWithCharset(file: File): Pair<ZipFile, java.nio.charset.Charset?>? {
         val utf8 = runCatching { ZipFile(file, Charsets.UTF_8) }.getOrNull()
         if (utf8 != null) {
             val bad = runCatching {

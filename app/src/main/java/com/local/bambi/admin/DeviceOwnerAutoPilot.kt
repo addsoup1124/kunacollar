@@ -35,27 +35,7 @@ import com.local.bambi.R
  */
 object DeviceOwnerAutoPilot {
 
-    enum class Stage {
-        IDLE,
-        /** 在找「版本号」连点 7 次开启开发者选项 */
-        DEV_WAIT,
-        /** 在开发者选项页找「无线调试」 */
-        DEV_LIST,
-        /** 在无线调试页打开开关并点「使用配对码配对设备」 */
-        WIRELESS_PAGE,
-        /** 配对码弹窗已打开，等读取 6 位码 */
-        PAIRING_WAIT,
-        /** 后台配对中 */
-        PAIRING,
-        /** 后台激活中 */
-        ACTIVATING,
-        DONE,
-        FAILED,
-    }
-
     private const val TAG = "AutoPilot"
-    private const val ACTION_GAP_MS = 650L
-    private const val TIMEOUT_MS = 180_000L
     private const val MAX_NODES = 2500
 
     private val WIRELESS_LABELS = listOf(
@@ -142,7 +122,7 @@ object DeviceOwnerAutoPilot {
 
     var running by mutableStateOf(false)
         private set
-    var stage by mutableStateOf(Stage.IDLE)
+    internal var stage by mutableStateOf(AutoPilotStage.IDLE)
         private set
     var detail by mutableStateOf("")
         private set
@@ -154,21 +134,9 @@ object DeviceOwnerAutoPilot {
 
     private var app: Context? = null
     private val handler = Handler(Looper.getMainLooper())
-    private var startedAt = 0L
-    private var lastActionAt = 0L
-    private var devTapCount = 0
+    /** 阶段/计数器/超时/失败码都在这个纯状态机里（JVM 单测覆盖）；这里只保留 Android 薄层。 */
+    private val machine = AutoPilotMachine()
     private var busy = false
-    private var lastRootNullLogAt = 0L
-    private var devResetLeft = 0
-    private var usbDebugAttempts = 0
-    private var usbSecurityAttempts = 0
-    private var devForwardCount = 0
-    private var wirelessScrollCount = 0
-    private var lastOpenAt = 0L
-    /** 上一次滑动手势之前的屏幕内容指纹 + 方向（-1 回退 / +1 下滑）；用于判断是否已经到顶/到底。 */
-    private var lastSwipeSig: String? = null
-    private var lastSwipeDir = 0
-    private var disconnectedSince = 0L
     /** 手动配对兜底：不依赖系统界面文案，只等用户在系统的配对码页面显示出 6 位码。 */
     private var manualMode = false
     /** 已佩戴状态下切换 DO/PO：配对完成后才释放旧身份，再在同一条 ADB 连接上设置新身份。 */
@@ -190,41 +158,38 @@ object DeviceOwnerAutoPilot {
         override fun run() {
             if (!running) return
             val now = SystemClock.elapsedRealtime()
-            val limit = if (manualMode) 300_000L else TIMEOUT_MS
-            if (now - startedAt > limit) {
-                fail("timeout", timeoutStage())
-                return
-            }
-            // 只有还依赖无障碍 tick 的阶段才检查服务连接；PAIRING/ACTIVATING 线程可独立完成。
-            val needTick = stage == Stage.DEV_WAIT || stage == Stage.DEV_LIST ||
-                stage == Stage.WIRELESS_PAGE || stage == Stage.PAIRING_WAIT
-            if (needTick) {
-                if (!com.local.bambi.immersive.BambiAccessibilityService.connected) {
-                    if (disconnectedSince == 0L) disconnectedSince = now
-                    if (now - disconnectedSince > 5_000L) {
-                        fail("accessibility service disconnected", ActivationStage.A11Y_DISCONNECTED)
-                        return
-                    }
-                } else {
-                    disconnectedSince = 0L
+            when (val d = machine.watchdog(
+                now = now,
+                manual = manualMode,
+                accessibilityConnected = com.local.bambi.immersive.BambiAccessibilityService.connected,
+            )) {
+                AutoPilotWatchdogDecision.Idle -> return
+                is AutoPilotWatchdogDecision.Fail -> {
+                    fail(d.message, d.stageCode)
+                    return
                 }
+                AutoPilotWatchdogDecision.Continue -> handler.postDelayed(this, 1_000L)
             }
-            handler.postDelayed(this, 1_000L)
         }
     }
 
     private fun armWatchdog() {
         handler.removeCallbacks(watchdog)
-        disconnectedSince = 0L
         handler.postDelayed(watchdog, 1_000L)
+    }
+
+    /** 把纯状态机的阶段/运行标记同步到 Compose 可观察属性和本地 busy。 */
+    private fun sync() {
+        running = machine.running
+        stage = machine.stage
+        busy = machine.busy
     }
 
     /** 关闭「防卸载」/ 重置状态时清掉上一次的提示。 */
     fun reset() {
         handler.removeCallbacks(watchdog)
-        running = false
-        busy = false
-        stage = Stage.IDLE
+        machine.reset()
+        sync()
         detail = ""
         manualMode = false
         switchingFlow = false
@@ -241,18 +206,6 @@ object DeviceOwnerAutoPilot {
         val c = ctx.applicationContext
         app = c
         detail = ""
-        devTapCount = 0
-        busy = false
-        lastActionAt = 0L
-        devResetLeft = 12
-        usbDebugAttempts = 0
-        usbSecurityAttempts = 0
-        devForwardCount = 0
-        wirelessScrollCount = 0
-        lastOpenAt = 0L
-        lastSwipeSig = null
-        lastSwipeDir = 0
-        startedAt = SystemClock.elapsedRealtime()
         manualMode = false
         pendingPairAddress = null
         pendingConnectAddress = null
@@ -266,17 +219,12 @@ object DeviceOwnerAutoPilot {
             return
         }
         if (!switching && alreadyOwnerOrWrongMode(c)) return
-        running = true
-        armWatchdog()
         val dev = devOptionsEnabled(c)
+        machine.beginAuto(dev, SystemClock.elapsedRealtime())
+        sync()
+        armWatchdog()
         Log.i(TAG, "start: devOptionsEnabled=$dev")
-        if (dev) {
-            stage = Stage.DEV_LIST
-            openDevOptions(c)
-        } else {
-            stage = Stage.DEV_WAIT
-            openDeviceInfo(c)
-        }
+        if (dev) openDevOptions(c) else openDeviceInfo(c)
     }
 
     /**
@@ -288,18 +236,6 @@ object DeviceOwnerAutoPilot {
         val c = ctx.applicationContext
         app = c
         detail = ""
-        devTapCount = 0
-        busy = false
-        lastActionAt = 0L
-        devResetLeft = 12
-        usbDebugAttempts = 0
-        usbSecurityAttempts = 0
-        devForwardCount = 0
-        wirelessScrollCount = 0
-        lastOpenAt = 0L
-        lastSwipeSig = null
-        lastSwipeDir = 0
-        startedAt = SystemClock.elapsedRealtime()
         manualMode = true
         switchingFlow = false
         pendingPairAddress = null
@@ -314,8 +250,8 @@ object DeviceOwnerAutoPilot {
             return
         }
         if (alreadyOwnerOrWrongMode(c)) return
-        running = true
-        stage = Stage.PAIRING_WAIT
+        machine.beginManual(SystemClock.elapsedRealtime())
+        sync()
         armWatchdog()
         Log.i(TAG, "start manual pairing")
     }
@@ -339,10 +275,8 @@ object DeviceOwnerAutoPilot {
         val code = rawCode.filter { it.isDigit() }
         app = c
         detail = ""
-        startedAt = SystemClock.elapsedRealtime()
         manualMode = true
         switchingFlow = false
-        busy = false
         pendingPairAddress = pairAddress.trim().ifBlank { null }
         pendingConnectAddress = connectAddress.trim().ifBlank { null }
         if (!androidVersionSupported()) {
@@ -375,11 +309,9 @@ object DeviceOwnerAutoPilot {
             pendingConnectAddress = "${ep.host}:${ep.port}"
         }
         com.local.bambi.immersive.ImmersivePrefs.prepareCollarMode(c)
-        running = true
-        stage = Stage.PAIRING
-        busy = true
+        machine.beginCode(SystemClock.elapsedRealtime())
+        sync()
         armWatchdog()
-        lastActionAt = SystemClock.elapsedRealtime()
         Log.i(TAG, "manual code start")
         Thread {
             val pair = WirelessAdb.pair(c, code, pendingPairAddress)
@@ -387,7 +319,10 @@ object DeviceOwnerAutoPilot {
                 handler.post { failFrom(pair.exceptionOrNull(), ActivationStage.PAIR_ERROR, "pair failed") }
                 return@Thread
             }
-            handler.post { stage = Stage.ACTIVATING }
+            handler.post {
+                machine.enterActivating()
+                sync()
+            }
             Thread.sleep(700L)
             val forceDo = forceDoDespitePrivateSpace
             forceDoDespitePrivateSpace = false
@@ -412,18 +347,6 @@ object DeviceOwnerAutoPilot {
         val c = ctx.applicationContext
         app = c
         detail = ""
-        devTapCount = 0
-        busy = false
-        lastActionAt = 0L
-        devResetLeft = 12
-        usbDebugAttempts = 0
-        usbSecurityAttempts = 0
-        devForwardCount = 0
-        wirelessScrollCount = 0
-        lastOpenAt = 0L
-        lastSwipeSig = null
-        lastSwipeDir = 0
-        startedAt = SystemClock.elapsedRealtime()
         manualMode = false
         pendingPairAddress = null
         pendingConnectAddress = null
@@ -452,11 +375,9 @@ object DeviceOwnerAutoPilot {
             fail("Shizuku 切换：当前没有项圈管理员身份", ActivationStage.SWITCH_NOT_OWNER)
             return
         }
-        running = true
-        stage = Stage.ACTIVATING
-        busy = true
+        machine.beginShizuku(SystemClock.elapsedRealtime())
+        sync()
         armWatchdog()
-        lastActionAt = SystemClock.elapsedRealtime()
         Log.i(TAG, "shizuku start switching=$switching oldMode=$oldMode")
         Thread {
             val act = WirelessAdb.activate(
@@ -534,9 +455,8 @@ object DeviceOwnerAutoPilot {
         }
 
         handler.removeCallbacks(watchdog)
-        running = false
-        busy = false
-        stage = Stage.DONE
+        machine.doneState()
+        sync()
         switchingFlow = false
         detail = ""
         pendingPairAddress = null
@@ -552,9 +472,8 @@ object DeviceOwnerAutoPilot {
 
     private fun fail(msg: String, stageCode: String = ActivationStage.UNKNOWN) {
         handler.removeCallbacks(watchdog)
-        running = false
-        busy = false
-        stage = Stage.FAILED
+        machine.failState()
+        sync()
         switchingFlow = false
         detail = msg
         Log.w(TAG, "failed: $msg")
@@ -611,13 +530,6 @@ object DeviceOwnerAutoPilot {
     fun lastFailureStage(ctx: Context): String? =
         ctx.getSharedPreferences(DIAG_PREFS, Context.MODE_PRIVATE).getString(KEY_LAST_FAIL_STAGE, null)
 
-    /** 超时也要分阶段：导航等待超时 / 等配对码超时 / 其它（配对/激活后台超时）。 */
-    private fun timeoutStage(): String = when (stage) {
-        Stage.DEV_WAIT, Stage.DEV_LIST, Stage.WIRELESS_PAGE -> ActivationStage.NAV_TIMEOUT
-        Stage.PAIRING_WAIT -> ActivationStage.PAIRING_TIMEOUT
-        else -> ActivationStage.TIMEOUT
-    }
-
     private fun failFrom(t: Throwable?, fallbackStage: String, fallbackMsg: String) {
         val f = t as? ActivationFailure
         fail(t?.message ?: fallbackMsg, f?.stage ?: fallbackStage)
@@ -647,7 +559,7 @@ object DeviceOwnerAutoPilot {
                 Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             )
-            lastOpenAt = SystemClock.elapsedRealtime()
+            machine.markOpened(SystemClock.elapsedRealtime())
         }
     }
 
@@ -657,23 +569,21 @@ object DeviceOwnerAutoPilot {
                 Intent(Settings.ACTION_DEVICE_INFO_SETTINGS)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             )
-            lastOpenAt = SystemClock.elapsedRealtime()
+            machine.markOpened(SystemClock.elapsedRealtime())
         }
     }
 
     /** 无障碍服务事件 / 轮询里调用；按当前屏幕内容推进一步。 */
     fun tick(service: AccessibilityService) {
         val c = app ?: return
-        if (!running || busy) return
-        if (stage == Stage.PAIRING || stage == Stage.ACTIVATING || stage == Stage.DONE) return
         val now = SystemClock.elapsedRealtime()
-        val limit = if (manualMode) 300_000L else TIMEOUT_MS
-        if (now - startedAt > limit) {
-            fail("timeout", timeoutStage())
-            return
-        }
-        if (now - lastActionAt < ACTION_GAP_MS) {
-            return
+        when (machine.gate(now, manualMode)) {
+            AutoPilotGate.SKIP -> return
+            AutoPilotGate.TIMEOUT -> {
+                fail("timeout", machine.timeoutStage())
+                return
+            }
+            AutoPilotGate.RUN -> Unit
         }
         if (!switchingFlow && alreadyOwnerOrWrongMode(c)) return
         // 个别 ROM（HyperOS）上 getRootInActiveWindow 在切换窗口后会返回 null；
@@ -686,8 +596,7 @@ object DeviceOwnerAutoPilot {
                 service.windows.firstOrNull { it.type == AccessibilityWindowInfo.TYPE_APPLICATION }?.root
             }.getOrNull()
         if (root == null) {
-            if (now - lastRootNullLogAt > 5000L) {
-                lastRootNullLogAt = now
+            if (machine.shouldLogRootNull(now)) {
                 val wins = runCatching {
                     service.windows.map { "type=${it.type} active=${it.isActive} focused=${it.isFocused} title=${it.title}" }
                 }.getOrNull()
@@ -699,18 +608,18 @@ object DeviceOwnerAutoPilot {
         // 或玩家退回来了）—— 隔 1.2 秒重新打开对应设置页。
         val rootPkg = runCatching { root.packageName?.toString() }.getOrNull()
         if (rootPkg == c.packageName) {
-            if (now - lastOpenAt > 1200L) {
-                when (stage) {
-                    Stage.DEV_LIST, Stage.WIRELESS_PAGE -> {
-                        stage = Stage.DEV_LIST
-                        resetScanFeedback()
-                        openDevOptions(c)
-                    }
-                    Stage.DEV_WAIT -> openDeviceInfo(c)
-                    else -> Unit
+            when (machine.onOwnWindow(now)) {
+                AutoPilotOwnWindowDecision.OpenDevOptions -> {
+                    sync()
+                    openDevOptions(c)
                 }
-                lastActionAt = now
+                AutoPilotOwnWindowDecision.OpenDeviceInfo -> {
+                    sync()
+                    openDeviceInfo(c)
+                }
+                AutoPilotOwnWindowDecision.Cooldown, AutoPilotOwnWindowDecision.None -> Unit
             }
+            sync()
             return
         }
         // 只对设置/安全/权限相关的窗口动手；别的 App 刚好弹了个“允许”不能误点。
@@ -718,226 +627,93 @@ object DeviceOwnerAutoPilot {
         val nodes = mutableListOf<AccessibilityNodeInfo>()
         collect(root, nodes, 0)
 
-        when (stage) {
-            Stage.DEV_WAIT -> stepDevWait(service, c, nodes, now)
-            Stage.DEV_LIST -> stepDevList(service, c, nodes, now)
-            Stage.WIRELESS_PAGE -> stepWirelessPage(service, c, nodes, now)
-            Stage.PAIRING_WAIT -> stepPairingWait(service, c, nodes, now)
-            else -> Unit
+        val ui = screenUi(service, nodes)
+        val effect = when (machine.stage) {
+            AutoPilotStage.DEV_WAIT -> machine.stepDevWait(ui, now)
+            AutoPilotStage.DEV_LIST -> machine.stepDevList(ui, now)
+            AutoPilotStage.WIRELESS_PAGE -> machine.stepWirelessPage(ui, now)
+            AutoPilotStage.PAIRING_WAIT -> machine.stepPairingWait(ui, now)
+            else -> AutoPilotEffect.None
         }
+        sync()
+        handleEffect(effect, c, service)
     }
 
-    // ---------------- 各步 ----------------
-
-    private fun stepDevWait(
+    /** 把 Android 节点/手势操作的薄层适配器交给纯状态机。 */
+    private fun screenUi(
         service: AccessibilityService,
-        ctx: Context,
         nodes: List<AccessibilityNodeInfo>,
-        now: Long,
-    ) {
-        val confirm = findAllowButton(nodes)
-        if (confirm != null) {
-            tap(service, confirm)
-            lastActionAt = now
-            handler.postDelayed({ openDevOptions(ctx) }, 450L)
-            stage = Stage.DEV_LIST
-            return
+    ): AutoPilotUi<AccessibilityNodeInfo> = object : AutoPilotUi<AccessibilityNodeInfo> {
+        override fun allowButton(): AccessibilityNodeInfo? = findAllowButton(nodes)
+        override fun wirelessEntry(): AccessibilityNodeInfo? = findByAny(nodes, WIRELESS_LABELS)
+        override fun pairEntry(): AccessibilityNodeInfo? = findByAny(nodes, PAIR_LABELS)
+        override fun wirelessMarker(): AccessibilityNodeInfo? = findByAny(nodes, WIRELESS_MARKERS)
+        override fun buildLabel(): AccessibilityNodeInfo? = findByAny(nodes, BUILD_LABELS)
+        override fun specsLabel(): AccessibilityNodeInfo? = findByAny(nodes, SPECS_LABELS)
+        override fun devTopLabel(): AccessibilityNodeInfo? = findByAny(nodes, DEV_TOP_LABELS)
+        override fun usbDebugToggle(): AutoPilotToggle<AccessibilityNodeInfo>? =
+            toggleFor(findByExact(nodes, USB_DEBUG_LABELS), nodes)
+        override fun usbSecurityToggle(): AutoPilotToggle<AccessibilityNodeInfo>? =
+            toggleFor(findByExact(nodes, USB_DEBUG_SECURITY_LABELS), nodes)
+        override fun firstSwitch(): AutoPilotToggle<AccessibilityNodeInfo>? {
+            val sw = findSwitch(nodes) ?: return null
+            return AutoPilotToggle(sw, sw.isChecked)
         }
-        // 已经在开发者选项页（有无线调试入口）→ 直接进下一步
-        if (findByAny(nodes, WIRELESS_LABELS) != null && findByAny(nodes, PAIR_LABELS) == null) {
-            stage = Stage.DEV_LIST
-            return
-        }
-        val build = findByAny(nodes, BUILD_LABELS)
-        if (build != null) {
-            devTapCount++
-            tap(service, build)
-            lastActionAt = now
-            Log.i(TAG, "tap build number $devTapCount")
-            if (devTapCount >= 7) {
-                handler.postDelayed({ openDevOptions(ctx) }, 450L)
-                stage = Stage.DEV_LIST
-        devResetLeft = 12
-        usbDebugAttempts = 0
-        usbSecurityAttempts = 0
-                devForwardCount = 0
-                lastActionAt = now
+        override fun pairingCode(): String? = findPairingCode(nodes)
+        override fun signature(): String = screenSig(nodes)
+        override fun tap(node: AccessibilityNodeInfo, atStage: AutoPilotStage) {
+            Log.i(TAG, "tap stage=$atStage text=${nodeTexts(node).joinToString("|").take(40)}")
+            if (!GestureDriver.tap(service, node)) {
+                Log.w(TAG, "tap not accepted stage=$atStage")
             }
-            return
         }
-        val specs = findByAny(nodes, SPECS_LABELS)
-        if (specs != null) {
-            tap(service, specs)
-            lastActionAt = now
-            return
-        }
-        // 找不到就滚一下；滚动本身也算动作，避免每拍都刷
-        if (scrollForward(service, nodes)) lastActionAt = now
+        override fun scroll(forward: Boolean): Boolean =
+            if (forward) scrollForward(service, nodes) else scrollBackward(service, nodes)
+        override fun logInfo(message: String) { Log.i(TAG, message) }
     }
 
-    private fun stepDevList(
-        service: AccessibilityService,
-        ctx: Context,
+    private fun toggleFor(
+        label: AccessibilityNodeInfo?,
         nodes: List<AccessibilityNodeInfo>,
-        now: Long,
+    ): AutoPilotToggle<AccessibilityNodeInfo>? {
+        if (label == null) return null
+        val sw = switchFor(label, nodes) ?: return null
+        return AutoPilotToggle(sw, sw.isChecked)
+    }
+
+    /** 执行状态机返回的后续动作（打开设置页 / 启动后台线程 / 报失败）。 */
+    private fun handleEffect(
+        effect: AutoPilotEffect,
+        ctx: Context,
+        service: AccessibilityService,
     ) {
-        // 「要开启开发者选项吗？」之类的确认框
-        val confirm = findAllowButton(nodes)
-        if (confirm != null) {
-            tap(service, confirm)
-            lastActionAt = now
-            handler.postDelayed({ openDevOptions(ctx) }, 450L)
-            return
-        }
-        // 已经到无线调试页（有配对入口，或至少有「IP 地址…」；后者在配对入口被挤到屏幕外时也能识别）
-        if (findByAny(nodes, PAIR_LABELS) != null || findByAny(nodes, WIRELESS_MARKERS) != null) {
-            stage = Stage.WIRELESS_PAGE
-            wirelessScrollCount = 0
-            resetScanFeedback()
-            return
-        }
-        val wl = findByAny(nodes, WIRELESS_LABELS)
-        // Redmi Turbo 3 等 HyperOS 机型：未开 USB 调试时无线调试可能开不了；先在开发者选项里把 USB 调试打开。
-        val usb = findByExact(nodes, USB_DEBUG_LABELS)
-        if (usb != null) {
-            val usbSwitch = switchFor(usb, nodes)
-            if (usbSwitch != null && !usbSwitch.isChecked && usbDebugAttempts < 4) {
-                usbDebugAttempts++
-                tap(service, usbSwitch)
-                Log.i(TAG, "tap USB debugging to enable ($usbDebugAttempts)")
-                lastActionAt = now
-                return
-            }
-        }
-        // 小米 / Redmi HyperOS 的「USB调试（安全设置）」：不打开时 ADB 可能无法改权限 / 模拟点击 / 完成部分 dpm 操作。
-        val usbSec = findByExact(nodes, USB_DEBUG_SECURITY_LABELS)
-        if (usbSec != null) {
-            val secSwitch = switchFor(usbSec, nodes)
-            if (secSwitch != null && !secSwitch.isChecked && usbSecurityAttempts < 3) {
-                usbSecurityAttempts++
-                tap(service, secSwitch)
-                Log.i(TAG, "tap USB debugging security settings to enable ($usbSecurityAttempts)")
-                lastActionAt = now
-                return
-            }
-        }
-        if (wl != null) {
-            tap(service, wl)
-            lastActionAt = now
-            return
-        }
-        // 上一次滑动手势前后屏幕内容一样 → 已经到顶或到底，不再重复拉。
-        if (lastSwipeDir != 0) {
-            val dir = lastSwipeDir
-            val moved = screenSig(nodes) != lastSwipeSig
-            lastSwipeDir = 0
-            lastSwipeSig = null
-            if (!moved) {
-                if (dir < 0) {
-                    devResetLeft = 0
+        when (effect) {
+            AutoPilotEffect.None -> Unit
+            is AutoPilotEffect.OpenDevOptions -> {
+                if (effect.delayMs > 0L) {
+                    handler.postDelayed({ openDevOptions(ctx) }, effect.delayMs)
                 } else {
-                    fail("bottom reached: wireless entry not found", ActivationStage.DEV_OPTIONS_NAV_FAILED)
-                    return
+                    openDevOptions(ctx)
                 }
             }
-        }
-        // 先往下滑到顶，再从顶往下扫——开发者选项会记住上次滚动位置，
-        // 只向下滚会错过已经在屏幕上方的「无线调试」。
-        if (devResetLeft > 0) {
-            // 回到顶部（最多 12 次下滑手势）；看到「开启开发者选项」说明已到顶，就直接转到向下扫。
-            if (findByAny(nodes, DEV_TOP_LABELS) != null) {
-                devResetLeft = 0
-            } else {
-                devResetLeft--
-                val before = screenSig(nodes)
-                if (scrollBackward(service, nodes)) {
-                    lastSwipeSig = before
-                    lastSwipeDir = -1
-                    lastActionAt = now
+            is AutoPilotEffect.OpenDeviceInfo -> {
+                if (effect.delayMs > 0L) {
+                    handler.postDelayed({ openDeviceInfo(ctx) }, effect.delayMs)
+                } else {
+                    openDeviceInfo(ctx)
                 }
-                return
             }
-        }
-        if (devForwardCount < 8) {
-            val before = screenSig(nodes)
-            if (scrollForward(service, nodes)) {
-                devForwardCount++
-                lastSwipeSig = before
-                lastSwipeDir = 1
-                lastActionAt = now
-            }
-            return
-        }
-        // 找过了还是找不到就停，不再在底部无限上滑
-        fail("wireless entry not found", ActivationStage.DEV_OPTIONS_NAV_FAILED)
-    }
-
-    private fun stepWirelessPage(
-        service: AccessibilityService,
-        ctx: Context,
-        nodes: List<AccessibilityNodeInfo>,
-        now: Long,
-    ) {
-        // 系统弹窗「允许在此网络进行无线调试？」→ 点允许
-        val allow = findAllowButton(nodes)
-        if (allow != null) {
-            tap(service, allow)
-            lastActionAt = now
-            return
-        }
-        val pair = findByAny(nodes, PAIR_LABELS)
-        val sw = findSwitch(nodes)
-        // 先把主开关打开；关着的时候系统不展开「使用配对码配对设备」
-        if (sw != null && !sw.isChecked) {
-            tap(service, sw)
-            lastActionAt = now
-            return
-        }
-        if (pair != null) {
-            tap(service, pair)
-            lastActionAt = now
-            stage = Stage.PAIRING_WAIT
-            return
-        }
-        if (lastSwipeDir == 1) {
-            val moved = screenSig(nodes) != lastSwipeSig
-            lastSwipeDir = 0
-            lastSwipeSig = null
-            if (!moved) {
-                fail("pair entry not found", ActivationStage.PAIRING_PAGE_NAV_FAILED)
-                return
-            }
-        }
-        // 配对入口不在当前可见区域（已配对设备多时会被挤下去，或开关刚打开页面还在刷新）：
-        // 用上滑手势翻页；最多 5 次，找不到就停，不能无限拉。
-        if (wirelessScrollCount < 5) {
-            val before = screenSig(nodes)
-            if (scrollForward(service, nodes)) {
-                wirelessScrollCount++
-                lastSwipeSig = before
-                lastSwipeDir = 1
-                lastActionAt = now
-            }
-        } else {
-            fail("pair entry not found", ActivationStage.PAIRING_PAGE_NAV_FAILED)
+            is AutoPilotEffect.StartPairing -> startPairingThread(ctx, service, effect.code)
+            is AutoPilotEffect.Fail -> fail(effect.message, effect.stageCode)
         }
     }
 
-    private fun stepPairingWait(
-        service: AccessibilityService,
+    /** 读到配对码后：后台配对、成功则切到激活阶段（并关掉弹窗）、再激活。 */
+    private fun startPairingThread(
         ctx: Context,
-        nodes: List<AccessibilityNodeInfo>,
-        now: Long,
+        service: AccessibilityService,
+        code: String,
     ) {
-        val code = findPairingCode(nodes)
-        if (code == null) {
-            // 配对码弹窗可能还没出来或者需要通知栏读取；先等
-            return
-        }
-        Log.i(TAG, "pairing code found (6 digits)")
-        busy = true
-        stage = Stage.PAIRING
-        lastActionAt = now
         Thread {
             val pair = WirelessAdb.pair(ctx, code, pendingPairAddress)
             if (pair.isFailure) {
@@ -945,7 +721,8 @@ object DeviceOwnerAutoPilot {
                 return@Thread
             }
             handler.post {
-                stage = Stage.ACTIVATING
+                machine.enterActivating()
+                sync()
                 // 关掉配对码弹窗，回到无线调试页
                 runCatching { service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK) }
             }
@@ -1023,10 +800,7 @@ object DeviceOwnerAutoPilot {
                 if (!n.isVisibleToUser) continue
                 if (clickableOnly && !n.isClickable) continue
                 for (raw in nodeTexts(n)) {
-                    val t = raw.trim()
-                    if (t.isBlank()) continue
-                    if (DENY_HINTS.any { t.contains(it, ignoreCase = true) }) continue
-                    if (ALLOW_LABELS.any { t.equals(it, ignoreCase = true) }) return n
+                    if (AutoPilotPolicy.isAllowLabel(raw, ALLOW_LABELS, DENY_HINTS)) return n
                 }
             }
         }
@@ -1074,26 +848,13 @@ object DeviceOwnerAutoPilot {
         nodes.firstOrNull { it.isCheckable && it.isVisibleToUser && onScreen(it) }
 
     private fun findPairingCode(nodes: List<AccessibilityNodeInfo>): String? {
-        val direct = Regex("^\\d{6}$")
-        val loose = Regex("(?<!\\d)(\\d{3})[\\s-]?(\\d{3})(?!\\d)")
         for (n in nodes) {
             if (!n.isVisibleToUser) continue
             for (t in nodeTexts(n)) {
-                val s = t.trim()
-                if (direct.matches(s)) return s
-                val m = loose.find(s)
-                if (m != null) return m.groupValues[1] + m.groupValues[2]
+                AutoPilotPolicy.pairingCodeFromText(t)?.let { return it }
             }
         }
         return null
-    }
-
-    private fun tap(service: AccessibilityService, node: AccessibilityNodeInfo) {
-        resetScanFeedback()
-        Log.i(TAG, "tap stage=$stage text=${nodeTexts(node).joinToString("|").take(40)}")
-        if (!GestureDriver.tap(service, node)) {
-            Log.w(TAG, "tap not accepted stage=$stage")
-        }
     }
 
     /**
@@ -1101,10 +862,7 @@ object DeviceOwnerAutoPilot {
      * 覆盖 MIUI/HyperOS、AOSP、各家 Settings 的常见包名；其它 App 不动。
      */
     private fun isTrustedAutomationWindow(pkg: String?): Boolean {
-        if (pkg.isNullOrBlank()) return false
-        if (pkg == "android" || pkg == "com.android.systemui") return true
-        val p = pkg.lowercase(java.util.Locale.US)
-        return p.contains("settings") || p.contains("security") || p.contains("permission")
+        return AutoPilotPolicy.isTrustedAutomationWindow(pkg)
     }
 
     private fun onScreen(node: AccessibilityNodeInfo): Boolean {
@@ -1134,20 +892,11 @@ object DeviceOwnerAutoPilot {
         return sb.toString()
     }
 
-    private fun resetScanFeedback() {
-        lastSwipeDir = 0
-        lastSwipeSig = null
-    }
-
     private fun scrollBackward(service: AccessibilityService, nodes: List<AccessibilityNodeInfo>): Boolean {
-        val ok = GestureDriver.swipe(service, nodes, forward = false)
-        if (ok) lastActionAt = SystemClock.elapsedRealtime()
-        return ok
+        return GestureDriver.swipe(service, nodes, forward = false)
     }
 
     private fun scrollForward(service: AccessibilityService, nodes: List<AccessibilityNodeInfo>): Boolean {
-        val ok = GestureDriver.swipe(service, nodes, forward = true)
-        if (ok) lastActionAt = SystemClock.elapsedRealtime()
-        return ok
+        return GestureDriver.swipe(service, nodes, forward = true)
     }
 }

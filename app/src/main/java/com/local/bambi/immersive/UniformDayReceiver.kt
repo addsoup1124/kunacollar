@@ -1,4 +1,4 @@
-package com.local.bambi.immersive
+﻿package com.local.bambi.immersive
 
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -17,7 +17,7 @@ class UniformDayReceiver : BroadcastReceiver() {
         Thread {
             try {
                 runCatching { Uniform.refreshWallpaperForToday(app) }
-                runCatching { Uniform.rescheduleDayAlarm(app) }
+                runCatching { UniformDayAlarm.reschedule(app) }
             } finally {
                 runCatching { pending.finish() }
             }

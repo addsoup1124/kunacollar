@@ -25,7 +25,12 @@ data class Reminder(
         if (weekdaysMask == 0b1100000) return com.local.bambi.i18n.L.s(R.string.sc_weekend)
         val names = listOf(com.local.bambi.i18n.L.s(R.string.sc_mon), com.local.bambi.i18n.L.s(R.string.sc_tue), com.local.bambi.i18n.L.s(R.string.sc_wed), com.local.bambi.i18n.L.s(R.string.sc_thu), com.local.bambi.i18n.L.s(R.string.sc_fri), com.local.bambi.i18n.L.s(R.string.sc_sat), com.local.bambi.i18n.L.s(R.string.sc_sun))
         val on = names.filterIndexed { i, _ -> (weekdaysMask shr i) and 1 == 1 }
-        return if (on.isEmpty()) com.local.bambi.i18n.L.s(R.string.sc_daily) else com.local.bambi.i18n.L.s(R.string.sc_all) + on.joinToString("")
+        // 德语 / 巴西葡语用「前缀 + 逗号分隔的星期缩写」；中文「周一三五」与日语保持无分隔拼接。
+        val lang = com.local.bambi.i18n.LocalePrefs.lang(com.local.bambi.BambiApp.instance)
+        val sep = if (lang == com.local.bambi.i18n.LocalePrefs.Lang.DE ||
+            lang == com.local.bambi.i18n.LocalePrefs.Lang.PT
+        ) ", " else ""
+        return if (on.isEmpty()) com.local.bambi.i18n.L.s(R.string.sc_daily) else com.local.bambi.i18n.L.s(R.string.sc_all) + on.joinToString(sep)
     }
 }
 

@@ -856,6 +856,8 @@ bambi を離れる（ホーム・他のアプリ・ブロック画面に覆わ�
     <string name="imp_progress_wallpaper">壁紙を書き込み中</string>
     <string name="lang_first_title">言語 / Language</string>
     <string name="s_lang_ja">日本語</string>
+    <string name="s_lang_de">Deutsch</string>
+    <string name="s_lang_pt">Português (Brasil)</string>
 
     <!-- 防卸载 / 设备所有者 -->
     <string name="s_anti_uninstall">首輪</string>

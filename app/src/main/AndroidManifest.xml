@@ -356,6 +356,11 @@
             android:name=".immersive.UniformDayReceiver"
             android:exported="false" />
 
+        <!-- 锁定期每日放行 24h 到点：主动唤醒进程，重新接管受限制 App -->
+        <receiver
+            android:name=".immersive.LockTermReturnReceiver"
+            android:exported="false" />
+
         <!-- 原来的 UniformCommandReceiver（调试用、带硬编码 token、exported=true）已删除：
              任何 App 只要反编译看到 token 就能改壁纸/铃声/桌面名字，不该进发布包。 -->
 

@@ -5,9 +5,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 
 /**
- * 项圈页附加入口的空实现（src/nohook）。
+ * 普通发布包的项圈页附加入口空实现（src/nohook）。
  *
- * 这里没有长按手势、没有调试面板、没有隐藏解锁入口。
+ * 发布构建只会编译这个文件：没有长按手势、没有测试弹窗、没有 unlock 文件后门、
+ * 没有测试文案。测试构建才会用 src/testhook 里的同名文件替换它。
  */
 internal fun collarStartupHook(ctx: Context) = Unit
 

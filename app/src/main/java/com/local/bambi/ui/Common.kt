@@ -450,7 +450,7 @@ private fun ConsentRow(group: String, items: String) {
 /**
  * 首次启动的语言选择（在权限说明之前弹）。
  *
- * 两个选项都用**自称**：「中文」「English」，因为此时还没有"当前语言"可言。
+ * 各选项都用**语言自称**：中文 / English / 日本語 / Deutsch / Português (Brasil)，此时还没有“当前语言”。
  * 选完写偏好并重建 Activity，界面按新语言重新求值。
  */
 @Composable
@@ -478,6 +478,10 @@ fun FirstRunLanguageDialog(onPick: (com.local.bambi.i18n.LocalePrefs.Lang) -> Un
                 LanguageChoice("English") { onPick(com.local.bambi.i18n.LocalePrefs.Lang.EN) }
                 Spacer(Modifier.height(8.dp))
                 LanguageChoice("日本語") { onPick(com.local.bambi.i18n.LocalePrefs.Lang.JA) }
+                Spacer(Modifier.height(8.dp))
+                LanguageChoice("Deutsch") { onPick(com.local.bambi.i18n.LocalePrefs.Lang.DE) }
+                Spacer(Modifier.height(8.dp))
+                LanguageChoice("Português (Brasil)") { onPick(com.local.bambi.i18n.LocalePrefs.Lang.PT) }
             }
         }
     }

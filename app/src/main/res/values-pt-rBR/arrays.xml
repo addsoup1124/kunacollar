@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string-array name="widget_role_titles">
+        <item>Escrava aprendiz</item>
+        <item>Ninfomaníaca</item>
+        <item>Vadia</item>
+        <item>Cadela</item>
+        <item>Urinol</item>
+        <item>Escrava sexual</item>
+    </string-array>
+</resources>

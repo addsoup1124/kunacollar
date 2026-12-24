@@ -154,6 +154,7 @@ object LockTerm {
             // 进程重启后继续扣着（期内不跨天解）
             runCatching { Held.holdForTerm(ctx) }
         }
+        runCatching { LockTermAlarm.scheduleForState(ctx) }
     }
 
     /**
@@ -194,6 +195,7 @@ object LockTerm {
         save(ctx)
 
         runCatching { Held.holdForTerm(ctx) }
+        runCatching { LockTermAlarm.cancel(ctx) }
 
         // 期状态（active / 天数 / 进度）上面已经同步落好了，界面可以立刻切到"进行中"；
         // 穿制服这一步很重（解码壁纸 + 写系统壁纸 + 铃声 + 桌面名），丢到 IO 去做，
@@ -223,6 +225,7 @@ object LockTerm {
         )
         applyState(next)
         save(ctx)
+        runCatching { LockTermAlarm.scheduleForState(ctx) }
     }
 
     /**
@@ -240,6 +243,7 @@ object LockTerm {
         if (result == DailyReleaseResult.OK) {
             applyState(next)
             save(ctx)
+            runCatching { LockTermAlarm.scheduleForState(ctx) }
         }
         return result
     }
@@ -281,6 +285,7 @@ object LockTerm {
     private fun end(ctx: Context) {
         applyState(LockTermMachine.ended(snapshot()))
         save(ctx)
+        runCatching { LockTermAlarm.cancel(ctx) }
         runCatching { Held.release(ctx) }
         // 还原壁纸同样很重（解码原图 + 写系统壁纸），别堵在输入期末码这一刻的主线程上
         val appCtx = ctx.applicationContext

@@ -823,6 +823,8 @@
     <string name="imp_progress_wallpaper">正在写入壁纸</string>
     <string name="lang_first_title">语言 / Language</string>
     <string name="s_lang_ja">日本語</string>
+    <string name="s_lang_de">Deutsch</string>
+    <string name="s_lang_pt">Português (Brasil)</string>
 
     <!-- 防卸载 / 设备所有者 -->
     <string name="s_anti_uninstall">项圈</string>

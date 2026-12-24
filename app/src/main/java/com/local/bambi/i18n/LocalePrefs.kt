@@ -1,4 +1,4 @@
-﻿package com.local.bambi.i18n
+package com.local.bambi.i18n
 
 import android.content.Context
 import android.content.res.Configuration
@@ -16,7 +16,7 @@ import java.util.Locale
  */
 object LocalePrefs {
 
-    enum class Lang { ZH, EN, JA }
+    enum class Lang { ZH, EN, JA, DE, PT }
 
     private const val PREF = "bambi_lang"
     private const val KEY = "lang"
@@ -28,11 +28,16 @@ object LocalePrefs {
     /** 当前语言。没存过时：英文包默认 English，其余默认中文。 */
     fun lang(ctx: Context): Lang {
         cached?.let { return it }
+        // 进程刚起、还没走 wrap() 时也以系统 per-app 语言为准（与 wrap() 的采纳逻辑一致）。
+        systemLang(ctx)?.let { cached = it; return it }
         val resolved = runCatching {
             when (ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE).getString(KEY, null)) {
                 "en" -> Lang.EN
                 "zh" -> Lang.ZH
                 "ja" -> Lang.JA
+                "de" -> Lang.DE
+                // 葡语统一按巴西葡萄牙语处理，兼容带地区码的旧值
+                "pt", "pt-BR" -> Lang.PT
                 // 没设置过：沿用构建期的默认语言（英文包默认英文，中文包默认中文）
                 else -> if (com.local.bambi.BuildConfig.BAMBI_EN_BUILD) Lang.EN else Lang.ZH
             }
@@ -54,7 +59,7 @@ object LocalePrefs {
         runCatching {
             ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE)
                 .edit()
-                .putString(KEY, when (l) { Lang.EN -> "en"; Lang.JA -> "ja"; else -> "zh" })
+                .putString(KEY, prefCode(l))
                 .apply()
         }
         L.invalidate()
@@ -68,6 +73,8 @@ object LocalePrefs {
                     Lang.ZH -> "zh-CN"
                     Lang.EN -> "en"
                     Lang.JA -> "ja"
+                    Lang.DE -> "de"
+                    Lang.PT -> "pt-BR"
                 }
                 val lm = ctx.getSystemService(android.app.LocaleManager::class.java)
                 lm.applicationLocales = android.os.LocaleList.forLanguageTags(tags)
@@ -75,12 +82,7 @@ object LocalePrefs {
         }
     }
 
-    fun localeFor(base: Context): Locale =
-        when (lang(base)) {
-            Lang.EN -> Locale.ENGLISH
-            Lang.JA -> Locale.JAPANESE
-            Lang.ZH -> Locale.SIMPLIFIED_CHINESE
-        }
+    fun localeFor(base: Context): Locale = localeForLang(lang(base))
 
     /**
      * 进程默认 Locale 也要跟着应用语言走。
@@ -103,7 +105,19 @@ object LocalePrefs {
     fun wrap(base: Context): Context {
         // Application.attachBaseContext 里也走这条路，那时 base 刚到、异常没处报，
         // 任何问题都退化成"跟随系统"，别因为读资源失败把进程带走。
-        val l = runCatching { localeFor(base) }.getOrNull() ?: return base
+        val l = runCatching {
+            // Android 13+ 用户可能在系统「应用语言」里切语言：那边是权威来源，采纳并同步回偏好。
+            // 系统未设置 per-app 语言（applicationLocales 为空）时仍用应用内偏好。
+            val sys = systemLang(base)
+            if (sys != null) {
+                cached = sys
+                base.getSharedPreferences(PREF, Context.MODE_PRIVATE)
+                    .edit().putString(KEY, prefCode(sys)).apply()
+                localeForLang(sys)
+            } else {
+                localeFor(base)
+            }
+        }.getOrNull() ?: return base
         return runCatching {
             val cfg = Configuration(base.resources.configuration)
             cfg.setLocale(l)
@@ -114,4 +128,38 @@ object LocalePrefs {
 
     /** 给 Service / Receiver / 小组件这类拿不到 Activity context 的地方。 */
     fun localized(ctx: Context): Context = wrap(ctx)
+
+    private fun prefCode(l: Lang): String = when (l) {
+        Lang.EN -> "en"
+        Lang.JA -> "ja"
+        Lang.DE -> "de"
+        Lang.PT -> "pt"
+        Lang.ZH -> "zh"
+    }
+
+    private fun localeForLang(l: Lang): Locale = when (l) {
+        Lang.EN -> Locale.ENGLISH
+        Lang.JA -> Locale.JAPANESE
+        Lang.DE -> Locale.GERMAN
+        Lang.PT -> Locale.forLanguageTag("pt-BR")
+        Lang.ZH -> Locale.SIMPLIFIED_CHINESE
+    }
+
+    /** 读 Android 13+ 系统 per-app 语言；未设置或不是我们支持的语言返回 null。 */
+    private fun systemLang(base: Context): Lang? {
+        if (android.os.Build.VERSION.SDK_INT < 33) return null
+        return runCatching {
+            val locales = base.getSystemService(android.app.LocaleManager::class.java)
+                ?.applicationLocales
+            if (locales == null || locales.isEmpty) return@runCatching null
+            when (locales[0]?.language?.lowercase(Locale.US)) {
+                "zh" -> Lang.ZH
+                "en" -> Lang.EN
+                "ja" -> Lang.JA
+                "de" -> Lang.DE
+                "pt" -> Lang.PT
+                else -> null
+            }
+        }.getOrNull()
+    }
 }

@@ -76,6 +76,9 @@ import com.local.bambi.data.UiPrefs
 import com.local.bambi.map.LocationSource
 import com.local.bambi.perm.PermNeed
 import com.local.bambi.perm.Permissions
+import com.local.bambi.perm.PermissionFlowPlanner
+import com.local.bambi.perm.PermissionSnapshot
+import com.local.bambi.perm.PermissionStep
 import com.local.bambi.ui.theme.BambiTheme
 import kotlinx.coroutines.launch
 import androidx.compose.ui.graphics.graphicsLayer
@@ -89,11 +92,8 @@ class MainActivity : ComponentActivity() {
         super.attachBaseContext(com.local.bambi.i18n.LocalePrefs.wrap(newBase))
 
     }
-    /** 当前正在为什么功能要权限 */
-    private var pendingNeed: PermNeed? = null
-
-    /** 本次流程里已经问过的项，避免用户拒绝后无限重弹 */
-    private val asked = mutableSetOf<String>()
+    /** 权限补齐顺序/去重规则在纯逻辑 PermissionFlowPlanner（JVM 单测覆盖）；这里只读状态并发起系统弹窗。 */
+    private val permissionFlow = PermissionFlowPlanner()
 
     private val notifLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { advance() }
@@ -127,8 +127,7 @@ class MainActivity : ComponentActivity() {
 
     /** 用到某功能时才调这个。会按顺序把缺的权限一项项要过来。 */
     fun requestFor(need: PermNeed) {
-        pendingNeed = need
-        asked.clear()
+        permissionFlow.request(need)
         advance()
 
     }
@@ -137,133 +136,82 @@ class MainActivity : ComponentActivity() {
      * 已经有的直接跳过，所以重复调用不会打扰用户。
      */
     private fun advance() {
-        val need = pendingNeed ?: return
-
-        // 「一键补齐」：通知 → 蓝牙 → 定位 → 精确闹钟 → 电池白名单
-        if (need == PermNeed.ALL) {
-            if (!Permissions.notificationsGranted(this) && asked.add("notif")) {
-                runCatching { notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) }
-                return
+        if (permissionFlow.pending == null) return
+        val step = permissionFlow.next(permissionSnapshot())
+        when (step) {
+            PermissionStep.NOTIFICATIONS -> runCatching {
+                notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
             }
-            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S &&
-                !com.local.bambi.immersive.Coyote.hasPermissions(this) && asked.add("bt")
-            ) {
-                runCatching { btLauncher.launch(com.local.bambi.immersive.Coyote.permissions()) }
-                return
+            PermissionStep.BLUETOOTH -> runCatching {
+                btLauncher.launch(com.local.bambi.immersive.Coyote.permissions())
             }
-            if (!LocationSource.anyPermission(this) && asked.add("loc")) {
-                runCatching {
-                    locLauncher.launch(
-                        arrayOf(
-                            Manifest.permission.ACCESS_FINE_LOCATION,
-                            Manifest.permission.ACCESS_COARSE_LOCATION,
-                        )
+            PermissionStep.LOCATION -> runCatching {
+                locLauncher.launch(
+                    arrayOf(
+                        Manifest.permission.ACCESS_FINE_LOCATION,
+                        Manifest.permission.ACCESS_COARSE_LOCATION,
                     )
-                }
-                return
+                )
             }
-            if (!Permissions.exactAlarmOk(this) && asked.add("exact")) {
-                runCatching { settingsLauncher.launch(Permissions.exactAlarmIntent(this)) }
-                return
+            PermissionStep.EXACT_ALARM -> runCatching {
+                settingsLauncher.launch(Permissions.exactAlarmIntent(this))
             }
-            if (!Permissions.batteryOk(this) && asked.add("battery")) {
-                runCatching { settingsLauncher.launch(Permissions.batteryIntent(this)) }
-                return
+            PermissionStep.BATTERY -> runCatching {
+                settingsLauncher.launch(Permissions.batteryIntent(this))
             }
-            // 下面两项不在提醒那条链路上，但「权限体检」会把它们列出来，
-            // 所以「一键补齐」也要一起走完，否则清单里永远有红的、按钮却不管。
-            if (!Permissions.overlayOk(this) && asked.add("overlay")) {
-                runCatching { settingsLauncher.launch(Permissions.overlayIntent(this)) }
-                return
+            PermissionStep.OVERLAY -> runCatching {
+                settingsLauncher.launch(Permissions.overlayIntent(this))
             }
-            if (!Permissions.writeSettingsOk(this) && asked.add("writeSettings")) {
-                runCatching { settingsLauncher.launch(Permissions.writeSettingsIntent(this)) }
-                return
+            PermissionStep.WRITE_SETTINGS -> runCatching {
+                settingsLauncher.launch(Permissions.writeSettingsIntent(this))
             }
-            // 勿扰访问 / 使用情况访问没有普通运行时权限框，只能跳系统特殊权限页；
-            // 不戴项圈时「补齐权限」也要覆盖它们，否则权限页里永远有红的却点不了。
-            val nm = getSystemService(android.app.NotificationManager::class.java)
-            if (nm?.isNotificationPolicyAccessGranted != true && asked.add("dnd")) {
-                runCatching {
-                    settingsLauncher.launch(
-                        android.content.Intent(android.provider.Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)
+            PermissionStep.DND_ACCESS -> runCatching {
+                settingsLauncher.launch(
+                    android.content.Intent(
+                        android.provider.Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS
                     )
-                }
-                return
+                )
             }
-            if (!com.local.bambi.immersive.UsageAccess.granted(this) && asked.add("usage")) {
-                runCatching {
-                    settingsLauncher.launch(com.local.bambi.immersive.UsageAccess.settingsIntent())
-                }
-                return
+            PermissionStep.USAGE_ACCESS -> runCatching {
+                settingsLauncher.launch(
+                    com.local.bambi.immersive.UsageAccess.settingsIntent()
+                )
             }
-            // 权限体检「锁打卡所需 → 相机」也属于一键补齐的清单，缺了要一起要
-            if (!Permissions.cameraGranted(this) && asked.add("camera")) {
-                runCatching { cameraLauncher.launch(Manifest.permission.CAMERA) }
-                return
+            PermissionStep.CAMERA -> runCatching {
+                cameraLauncher.launch(Manifest.permission.CAMERA)
             }
-            // 旧版（包括早期独立英文包）的提示音可能 leftovers 在公共 Ringtones 里，
-            // 需要读音频媒体权限才能看见并还原；放在一键补齐里一起要。
-            if (!Permissions.audioReadGranted(this) && asked.add("audioRead")) {
+            PermissionStep.AUDIO_READ -> {
                 val perm = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
                     Manifest.permission.READ_MEDIA_AUDIO
                 } else {
                     Manifest.permission.READ_EXTERNAL_STORAGE
                 }
                 runCatching { audioLauncher.launch(perm) }
-                return
             }
-            pendingNeed = null
-            return
-
+            PermissionStep.DONE -> Unit
         }
-        if (need == PermNeed.CAMERA) {
-            if (!Permissions.cameraGranted(this) && asked.add("camera")) {
-                runCatching { cameraLauncher.launch(Manifest.permission.CAMERA) }
-                return
-            }
-            pendingNeed = null
-            return
-        }
-        if (need == PermNeed.LOCATION) {
-            if (!LocationSource.anyPermission(this) && asked.add("loc")) {
-                runCatching {
-                    locLauncher.launch(
-                        arrayOf(
-                            Manifest.permission.ACCESS_FINE_LOCATION,
-                            Manifest.permission.ACCESS_COARSE_LOCATION,
-                        )
-                    )
-                }
-                return
-            }
-            pendingNeed = null
-            return
-
-        }
-        if (!Permissions.notificationsGranted(this) && asked.add("notif")) {
-            runCatching { notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) }
-            return
-
-        }
-        if (need == PermNeed.REMINDER) {
-            // 没有精确闹钟权限，提醒只能"差不多"到点才响
-            if (!Permissions.exactAlarmOk(this) && asked.add("exact")) {
-                runCatching { settingsLauncher.launch(Permissions.exactAlarmIntent(this)) }
-                return
-            }
-            // 不加电池白名单，后台容易被杀，闹钟会漏
-            if (!Permissions.batteryOk(this) && asked.add("battery")) {
-                runCatching { settingsLauncher.launch(Permissions.batteryIntent(this)) }
-                return
-
-            }
-        }
-        pendingNeed = null
-
     }
-    /** 上次真正执行 hide 的时刻，用来给「露一下就缩」去抖 */
-    private var lastHideAt = 0L
+
+    /** 读取当前系统权限状态，交给 PermissionFlowPlanner 决定下一步。 */
+    private fun permissionSnapshot(): PermissionSnapshot {
+        val nm = getSystemService(android.app.NotificationManager::class.java)
+        return PermissionSnapshot(
+            notificationsGranted = Permissions.notificationsGranted(this),
+            bluetoothMissing = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S &&
+                !com.local.bambi.immersive.Coyote.hasPermissions(this),
+            locationGranted = LocationSource.anyPermission(this),
+            exactAlarmOk = Permissions.exactAlarmOk(this),
+            batteryOk = Permissions.batteryOk(this),
+            overlayOk = Permissions.overlayOk(this),
+            writeSettingsOk = Permissions.writeSettingsOk(this),
+            dndAccessOk = nm?.isNotificationPolicyAccessGranted == true,
+            usageAccessOk = com.local.bambi.immersive.UsageAccess.granted(this),
+            cameraGranted = Permissions.cameraGranted(this),
+            audioReadGranted = Permissions.audioReadGranted(this),
+        )
+    }
+    /** 收起导航栏（带 400ms 去抖），从 MainActivity 拆出。 */
+    private val systemBars = SystemBarsController()
 
     /**
      * 收起系统导航栏（三大金刚键 / 手势条）。状态栏保留 —— 时间电量还是要看的。
@@ -274,14 +222,7 @@ class MainActivity : ComponentActivity() {
      * 表现就是「设置页点不动，滑动把导航栏唤出来才恢复」。这里 400ms 内最多收一次。
      */
     private fun applyImmersive() {
-        val now = android.os.SystemClock.elapsedRealtime()
-        if (now - lastHideAt < 400) return
-        lastHideAt = now
-        WindowCompat.getInsetsController(window, window.decorView).apply {
-            systemBarsBehavior =
-                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            hide(WindowInsetsCompat.Type.navigationBars())
-        }
+        systemBars.apply(this)
     }
     /**
      * 从后台回来、或者系统栏被系统自己弹出来之后，重新收一次。
@@ -723,129 +664,3 @@ class MainActivity : ComponentActivity() {
 private const val TAB_MAP = 2
 
 /** 内容底部要给悬浮栏让出的高度（栏 64 + 底边距 22 + 一点呼吸） */
-private val NAV_SPACE = 104.dp
-
-/** 收起时导航栏往屏幕外移多少 */
-private val NAV_OFFSCREEN = 118.dp
-
-/**
- * 悬浮导航栏。
- *
- * 从 Scaffold.bottomBar 挪出来做成覆盖层，两个原因：
- *   1. 要圆角 + 留边 + 悬浮观感，bottomBar 那个槽位只能贴边画一整条
- *   2. 要能在任何页面收起
- *
- * ⚠️ 这里只发一个 Surface，外面不套任何 Box。
- *    之前套了一层容器，那层容器本身占满整条底边，看起来就是"导航栏外面有个大方框"，
- *    而且会把下面界面的点击吃掉。
- */
-/** 底栏上的一个页签。labelRes 是字符串资源 id —— 界面语言要在运行时能切。 */
-private data class NavTab(val index: Int, val icon: Int, val labelRes: Int)
-
-/**
- * 当前该显示哪些页签。
- *
- * 「论坛」「地图」「锁」默认关闭 —— 一装上就摆五个页签太满，
- * 而且这三个都是可选玩法。用户想要就去设置里打开。
- */
-/**
- * 论坛 / 地图这两个模块有大量原创中文语料，英文版还没做，先不给入口。
- * 用构建期常量判，不做成运行期开关 —— 英文包里这两页就是不存在。
- */
-private val forumMapAvailable: Boolean
-    get() = com.local.bambi.i18n.LocalePrefs.isChinese(com.local.bambi.BambiApp.instance)
-
-private fun visibleTabs(): List<NavTab> = buildList {
-    add(NavTab(0, R.drawable.ic_tab_plan, R.string.nav_plan))
-    if (forumMapAvailable && UiPrefs.showForum) {
-        add(NavTab(1, R.drawable.ic_tab_board, R.string.nav_forum))
-    }
-    if (forumMapAvailable && UiPrefs.showMap) {
-        add(NavTab(2, R.drawable.ic_tab_map, R.string.nav_map))
-    }
-    if (UiPrefs.showLock) add(NavTab(3, R.drawable.ic_tab_lock, R.string.nav_lock))
-    add(NavTab(4, R.drawable.ic_tab_settings, R.string.nav_settings))
-
-}
-@Composable
-private fun FloatingNavBar(
-    modifier: Modifier = Modifier,
-    tab: Int,
-    tabs: List<NavTab>,
-    slide: Animatable<Float, androidx.compose.animation.core.AnimationVector1D>,
-    onSelect: (Int) -> Unit,
-) {
-    val c = MaterialTheme.colorScheme
-    // 收起的位移量：NAV_OFFSCREEN 是导航栏高度 + 边距，够把它整个推出屏幕
-    val hidePx = with(LocalDensity.current) { NAV_OFFSCREEN.toPx() }
-
-    Surface(
-        modifier = modifier
-            .navigationBarsPadding()
-            // 抬高一点，之前贴着系统手势条太近
-            .padding(start = 20.dp, end = 20.dp, bottom = 22.dp)
-            .fillMaxWidth()
-            // 用 graphicsLayer 的 translationY 做收放：
-            // 只在绘制阶段平移，不触发重排，也不会让下面的内容跟着动。
-            // （以前用 layout 的 offset，动画时整块重新布局，容易把点击吃掉。）
-            .graphicsLayer { translationY = (1f - slide.value) * hidePx },
-        shape = RoundedCornerShape(30.dp),
-        color = c.surface,
-        // 用一道很淡的描边代替重阴影，避免看着像一块白板
-        border = BorderStroke(1.dp, c.outlineVariant.copy(alpha = 0.7f)),
-        shadowElevation = 4.dp,
-    ) {
-        Row(
-            Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 6.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            tabs.forEach { t ->
-                BarItem(tab == t.index, t.icon, stringResource(t.labelRes)) { onSelect(t.index) }
-
-        }
-    }
-}
-}
-@Composable
-private fun RowScope.BarItem(
-    selected: Boolean,
-    iconRes: Int,
-    label: String,
-    onClick: () -> Unit,
-) {
-    val c = MaterialTheme.colorScheme
-    val content = if (selected) c.onPrimary else c.outline
-    Box(
-        Modifier
-            .weight(1f)
-            .fillMaxHeight()
-            .padding(vertical = 6.dp, horizontal = 2.dp)
-            .clip(RoundedCornerShape(20.dp))
-            // 选中项做成实心胶囊。之前只是换个文字颜色，五个页签挤在一起分不清哪个是当前页。
-            .background(if (selected) c.primary else Color.Transparent)
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = ripple(bounded = true),
-                onClick = onClick,
-            ),
-        contentAlignment = Alignment.Center,
-    ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(
-                painter = painterResource(iconRes),
-                contentDescription = label,
-                tint = content,
-                modifier = Modifier.size(21.dp),
-            )
-            Spacer(Modifier.height(3.dp))
-            Text(
-                label,
-                fontSize = 10.sp,
-                lineHeight = 11.sp,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                color = content,
-            )
-        }
-    }
-}

@@ -824,6 +824,8 @@
     <string name="intro_9_note">Updated when new tracks are released.</string>
     <string name="lang_first_title">Language / 语言</string>
     <string name="s_lang_ja">日本語</string>
+    <string name="s_lang_de">Deutsch</string>
+    <string name="s_lang_pt">Português (Brasil)</string>
 
     <!-- 防卸载 / 设备所有者 -->
     <string name="s_anti_uninstall">Collar</string>

@@ -1,4 +1,4 @@
-package com.local.bambi.ui
+﻿package com.local.bambi.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -159,49 +159,6 @@ fun PlanEditorScreen(planId: String, onBack: () -> Unit) {
     val dayRects = remember { mutableStateMapOf<Long, Rect>() }
     var trashRect by remember { mutableStateOf<Rect?>(null) }
 
-    fun structureChanged(): Boolean {
-        if (days.size != original.size) return true
-        for (i in original.indices) {
-            val a = original[i].tracks
-            val b = days[i].tracks
-            if (a.size != b.size) return true
-            for (j in a.indices) if (a[j].blob != b[j].blob) return true
-        }
-        return false
-    }
-
-    fun normalize(list: List<EDay>): List<EDay> {
-        if (list.size <= 1) return list
-        val kept = list.filter { it.tracks.isNotEmpty() }
-        return kept.ifEmpty { list }
-    }
-
-    /** 拖动过程中实时算落点：手指在哪一行上，就提示会插到哪儿。 */
-    fun hintAt(d: DragNode, pos: Offset): DropHint? {
-        if (trashRect?.contains(pos) == true) return DropHint.Trash
-
-        val hitTrack = days.asSequence()
-            .flatMap { day -> day.tracks.asSequence().map { tr -> day to tr } }
-            .firstOrNull { (_, tr) -> trackRects[tr.id]?.contains(pos) == true }
-        val hitDay = days.firstOrNull { dayRects[it.id]?.contains(pos) == true }
-
-        return if (d.isDay) {
-            val target = hitDay ?: hitTrack?.first ?: return null
-            if (target.id == d.dayId) null else DropHint.Day(target.id)
-        } else {
-            if (hitTrack != null) {
-                val (day, tr) = hitTrack
-                if (tr.id == d.nodeId) null
-                else {
-                    val after = trackRects[tr.id]?.let { pos.y > it.center.y } == true
-                    DropHint.Track(day.id, tr.id, after)
-                }
-            } else if (hitDay != null) {
-                DropHint.DayEnd(hitDay.id)
-            } else null
-        }
-    }
-
     fun commitDrop() {
         val d = dragNode ?: return
         val hint = dropHint
@@ -217,7 +174,7 @@ fun PlanEditorScreen(planId: String, onBack: () -> Unit) {
                     if (days.size <= 1) err = ctx.getString(R.string.ed_last_day)
                     else confirmDelDay = day
                 } else {
-                    days = normalize(
+                    days = PlanEditorLogic.normalizeDays(
                         days.map { day ->
                             if (day.id == d.dayId) {
                                 day.copy(tracks = day.tracks.filterNot { it.id == d.nodeId })
@@ -289,7 +246,7 @@ fun PlanEditorScreen(planId: String, onBack: () -> Unit) {
                     d.tracks.map { PackImporter.PlanTrack(it.display, it.file, it.blob, it.size, it.durationMs) },
                 )
             },
-            clearProgress = structureChanged(),
+            clearProgress = PlanEditorLogic.structureChanged(original, days),
         )
         if (ok) {
             saved = true
@@ -480,7 +437,7 @@ fun PlanEditorScreen(planId: String, onBack: () -> Unit) {
             }
 
             // ---------- 常驻提示条（不是弹窗）----------
-            if (structureChanged()) {
+            if (PlanEditorLogic.structureChanged(original, days)) {
                 Banner(
                     text = stringResource(R.string.ed_clear_progress_badge),
                     bg = MaterialTheme.colorScheme.primaryContainer,
@@ -728,7 +685,7 @@ fun PlanEditorScreen(planId: String, onBack: () -> Unit) {
                                                         change.consume()
                                                         dragDelta += delta
                                                         fingerPos += delta
-                                                        dropHint = hintAt(dragNode!!, fingerPos)
+                                                        dropHint = PlanEditorLogic.hintAt(dragNode!!, fingerPos, days, trackRects, dayRects, trashRect)
                                                     },
                                                     onDragEnd = { commitDrop() },
                                                     onDragCancel = {
@@ -858,128 +815,50 @@ fun PlanEditorScreen(planId: String, onBack: () -> Unit) {
     }
 
     // ================= 底部面板 =================
+    // 面板 UI 在 PlanEditorSheets.kt；这里保留各面板的开关状态、days 更新与保存/返回回调。
 
     // 天的 ⋮ 菜单
     openMenuDayId?.let { dayId ->
         val idx = days.indexOfFirst { it.id == dayId }
-        if (idx < 0) { openMenuDayId = null } else {
-            SheetPanel(onDismiss = { openMenuDayId = null }) {
-                Text(
-                    stringResource(R.string.ed_day_menu),
-                    fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(start = 4.dp, bottom = 6.dp),
-                )
-                SheetItem(stringResource(R.string.ed_up), idx > 0) {
-                    days = days.toMutableList().also { it.add(idx - 1, it.removeAt(idx)) }
-                    openMenuDayId = null
-                }
-                SheetItem(stringResource(R.string.ed_down), idx in 0 until days.lastIndex) {
-                    days = days.toMutableList().also { it.add(idx + 1, it.removeAt(idx)) }
-                    openMenuDayId = null
-                }
-                SheetItem(
-                    stringResource(R.string.ed_split),
-                    days[idx].tracks.size >= 2,
-                ) {
-                    splittingDayId = dayId
-                    splitAt = 1
-                    openMenuDayId = null
-                }
-                SheetItem(
-                    stringResource(R.string.ed_merge),
-                    idx < days.lastIndex && days[idx + 1].tracks.isNotEmpty(),
-                ) {
-                    val cur = days[idx]
-                    val next = days[idx + 1]
-                    days = days.toMutableList().also {
-                        it[idx] = cur.copy(tracks = cur.tracks + next.tracks)
-                        it.removeAt(idx + 1)
-                    }
-                    openMenuDayId = null
-                }
-                SheetItem(stringResource(R.string.ed_delete), days.size > 1, danger = true) {
-                    confirmDelDay = days[idx]
-                    openMenuDayId = null
-                }
-                SheetCancel(stringResource(R.string.imp_cancel)) { openMenuDayId = null }
-            }
+        if (idx < 0) {
+            openMenuDayId = null
+        } else {
+            DayMenuSheet(
+                days = days,
+                idx = idx,
+                onDaysChange = { days = it },
+                onDismiss = { openMenuDayId = null },
+                onSplit = { splittingDayId = it; splitAt = 1 },
+                onDelete = { confirmDelDay = it },
+            )
         }
     }
 
     // 新增一天：选择插到哪一天之前（或末尾）
     if (insertingDay) {
-        SheetPanel(onDismiss = { insertingDay = false }) {
-            Text(
-                stringResource(R.string.ed_insert_title),
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Medium,
-            )
-            Spacer(Modifier.height(4.dp))
-            Text(
-                stringResource(R.string.ed_insert_hint),
-                fontSize = 12.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.height(8.dp))
-            days.indices.forEach { i ->
-                SheetItem(
-                    stringResource(R.string.ed_insert_before, i + 1),
-                    true,
-                ) {
-                    days = days.toMutableList().also { it.add(i, EDay(newId(), "", emptyList())) }
-                    insertingDay = false
-                }
-            }
-            SheetItem(
-                stringResource(R.string.ed_insert_at_end, days.size + 1),
-                true,
-            ) {
-                days = days + EDay(newId(), "", emptyList())
-                insertingDay = false
-            }
-            SheetCancel(stringResource(R.string.imp_cancel)) { insertingDay = false }
-        }
+        InsertDaySheet(
+            days = days,
+            allocId = { newId() },
+            onDaysChange = { days = it },
+            onDismiss = { insertingDay = false },
+        )
     }
 
     // 拆分
     splittingDayId?.let { dayId ->
         val day = days.firstOrNull { it.id == dayId }
-        if (day == null) splittingDayId = null else SheetPanel(onDismiss = { splittingDayId = null }) {
-            Text(
-                stringResource(R.string.ed_split_title),
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Medium,
+        if (day == null) {
+            splittingDayId = null
+        } else {
+            SplitDaySheet(
+                days = days,
+                day = day,
+                splitAt = splitAt,
+                onSplitAtChange = { splitAt = it },
+                allocId = { newId() },
+                onDaysChange = { days = it },
+                onDismiss = { splittingDayId = null },
             )
-            Spacer(Modifier.height(4.dp))
-            Text(
-                stringResource(R.string.ed_split_hint),
-                fontSize = 12.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.height(10.dp))
-            (1 until day.tracks.size).forEach { cut ->
-                SheetItem(
-                    stringResource(R.string.ed_split_at, cut + 1),
-                    true,
-                    selected = splitAt == cut,
-                ) { splitAt = cut }
-            }
-            Spacer(Modifier.height(8.dp))
-            Button(
-                onClick = {
-                    val head = day.copy(tracks = day.tracks.take(splitAt))
-                    val tail = EDay(newId(), "", day.tracks.drop(splitAt))
-                    days = days.toMutableList().also {
-                        it[it.indexOfFirst { d -> d.id == dayId }] = head
-                        it.add(it.indexOfFirst { d -> d.id == dayId } + 1, tail)
-                    }
-                    splittingDayId = null
-                },
-                modifier = Modifier.fillMaxWidth().height(50.dp),
-                shape = RoundedCornerShape(999.dp),
-            ) { Text(stringResource(R.string.ed_split)) }
-            SheetCancel(stringResource(R.string.imp_cancel)) { splittingDayId = null }
         }
     }
 
@@ -987,52 +866,18 @@ fun PlanEditorScreen(planId: String, onBack: () -> Unit) {
     editingTrack?.let { (dayId, trId) ->
         val day = days.firstOrNull { it.id == dayId }
         val tr = day?.tracks?.firstOrNull { it.id == trId }
-        if (day == null || tr == null) editingTrack = null else {
-            var tmp by remember(trId) { mutableStateOf(tr.display) }
-            SheetPanel(onDismiss = { editingTrack = null }) {
-                Text(
-                    stringResource(R.string.ed_track_name),
-                    fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(6.dp))
-                EditorField(
-                    value = tmp,
-                    onValueChange = { tmp = it },
-                    placeholder = stringResource(R.string.ed_track_name),
-                    fontSize = 15,
-                    bold = false,
-                )
-                Spacer(Modifier.height(10.dp))
-                SheetItem(stringResource(R.string.ed_rename_apply), true) {
-                    days = days.map { d ->
-                        if (d.id != dayId) d else d.copy(
-                            tracks = d.tracks.map {
-                                if (it.id == trId) it.copy(display = tmp.trim()) else it
-                            },
-                        )
-                    }
-                    editingTrack = null
-                }
-                if (days.size > 1) {
-                    SheetItem(stringResource(R.string.ed_move_to), true) {
-                        moveTrackTo = dayId to trId
-                        editingTrack = null
-                    }
-                }
-                SheetItem(
-                    stringResource(R.string.ed_delete_track),
-                    true,
-                    danger = true,
-                ) {
-                    days = days.map { d ->
-                        if (d.id != dayId) d
-                        else d.copy(tracks = d.tracks.filterNot { it.id == trId })
-                    }
-                    editingTrack = null
-                }
-                SheetCancel(stringResource(R.string.imp_cancel)) { editingTrack = null }
-            }
+        if (day == null || tr == null) {
+            editingTrack = null
+        } else {
+            EditTrackSheet(
+                days = days,
+                dayId = dayId,
+                trId = trId,
+                display = tr.display,
+                onDaysChange = { days = it },
+                onDismiss = { editingTrack = null },
+                onMoveTo = { d, t -> moveTrackTo = d to t },
+            )
         }
     }
 
@@ -1040,369 +885,52 @@ fun PlanEditorScreen(planId: String, onBack: () -> Unit) {
     moveTrackTo?.let { (dayId, trId) ->
         val day = days.firstOrNull { it.id == dayId }
         val tr = day?.tracks?.firstOrNull { it.id == trId }
-        if (day == null || tr == null) moveTrackTo = null else SheetPanel(onDismiss = { moveTrackTo = null }) {
-            Text(
-                stringResource(R.string.ed_move_to_title),
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Medium,
+        if (day == null || tr == null) {
+            moveTrackTo = null
+        } else {
+            MoveTrackSheet(
+                days = days,
+                dayId = dayId,
+                trId = trId,
+                track = tr,
+                onDaysChange = { days = it },
+                onDismiss = { moveTrackTo = null },
             )
-            Spacer(Modifier.height(8.dp))
-            days.filter { it.id != dayId }.forEachIndexed { i, target ->
-                SheetItem(
-                    stringResource(R.string.ed_day_n, days.indexOfFirst { it.id == target.id } + 1),
-                    true,
-                ) {
-                    days = days.map { d ->
-                        when {
-                            d.id == dayId -> d.copy(tracks = d.tracks.filterNot { it.id == trId })
-                            d.id == target.id -> d.copy(tracks = d.tracks + tr)
-                            else -> d
-                        }
-                    }
-                    moveTrackTo = null
-                }
-            }
-            SheetCancel(stringResource(R.string.imp_cancel)) { moveTrackTo = null }
         }
     }
 
     // 删除一天
     confirmDelDay?.let { day ->
-        SheetPanel(onDismiss = { confirmDelDay = null }) {
-            Text(
-                stringResource(R.string.ed_del_day_title),
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Medium,
-            )
-            Spacer(Modifier.height(6.dp))
-            Text(
-                stringResource(R.string.ed_del_day_body, day.tracks.size),
-                fontSize = 13.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.height(10.dp))
-            Button(
-                onClick = {
-                    days = days.filterNot { it.id == day.id }
-                    confirmDelDay = null
-                },
-                modifier = Modifier.fillMaxWidth().height(50.dp),
-                shape = RoundedCornerShape(999.dp),
-            ) { Text(stringResource(R.string.ed_delete)) }
-            SheetCancel(stringResource(R.string.imp_cancel)) { confirmDelDay = null }
-        }
+        DeleteDaySheet(
+            day = day,
+            onConfirm = {
+                days = days.filterNot { it.id == day.id }
+                confirmDelDay = null
+            },
+            onDismiss = { confirmDelDay = null },
+        )
     }
 
     // 正在播放
     if (playingWarn) {
-        SheetPanel(onDismiss = { playingWarn = false }) {
-            Text(
-                stringResource(R.string.ed_playing),
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Medium,
-            )
-            Spacer(Modifier.height(6.dp))
-            Text(
-                stringResource(R.string.ed_playing_hint),
-                fontSize = 13.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.height(10.dp))
-            Button(
-                onClick = {
-                    playingWarn = false
-                    runCatching { com.local.bambi.player.PlayerEngine.stop(false, false) }
-                    doSave()
-                },
-                modifier = Modifier.fillMaxWidth().height(50.dp),
-                shape = RoundedCornerShape(999.dp),
-            ) { Text(stringResource(R.string.ed_stop_and_save)) }
-            SheetCancel(stringResource(R.string.imp_cancel)) { playingWarn = false }
-        }
+        PlayingWarnSheet(
+            onDismiss = { playingWarn = false },
+            onConfirm = {
+                playingWarn = false
+                runCatching { com.local.bambi.player.PlayerEngine.stop(false, false) }
+                doSave()
+            },
+        )
     }
 
     // 未保存就返回
     if (confirmExit) {
-        SheetPanel(onDismiss = { confirmExit = false }) {
-            Text(
-                stringResource(R.string.ed_unsaved_title),
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Medium,
-            )
-            Spacer(Modifier.height(10.dp))
-            Button(
-                onClick = {
-                    confirmExit = false
-                    onBack()
-                },
-                modifier = Modifier.fillMaxWidth().height(50.dp),
-                shape = RoundedCornerShape(999.dp),
-            ) { Text(stringResource(R.string.ed_discard)) }
-            SheetCancel(stringResource(R.string.ed_keep_editing)) { confirmExit = false }
-        }
-    }
-}
-
-// ==========================================================
-// 小组件
-// ==========================================================
-
-@Composable
-private fun Banner(text: String, bg: Color, fg: Color, icon: Color? = null) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 18.dp, vertical = 4.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(bg)
-            .padding(horizontal = 14.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (icon != null) {
-            Box(
-                Modifier.size(6.dp).clip(CircleShape).background(icon),
-            )
-            Spacer(Modifier.width(8.dp))
-        }
-        Text(text, fontSize = 13.sp, color = fg)
-    }
-}
-
-/** surfaceVariant 底、16dp 圆角、无描边的输入框（设计稿的输入样式） */
-@Composable
-private fun EditorField(
-    value: String,
-    onValueChange: (String) -> Unit,
-    placeholder: String,
-    fontSize: Int,
-    bold: Boolean,
-) {
-    BasicTextField(
-        value = value,
-        onValueChange = onValueChange,
-        singleLine = true,
-        textStyle = TextStyle(
-            fontSize = fontSize.sp,
-            fontWeight = if (bold) FontWeight.Medium else FontWeight.Normal,
-            color = MaterialTheme.colorScheme.onSurface,
-        ),
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant)
-            .padding(horizontal = 14.dp, vertical = 10.dp),
-        decorationBox = { inner ->
-            Box {
-                if (value.isEmpty()) {
-                    Text(
-                        placeholder,
-                        fontSize = fontSize.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                inner()
-            }
-        },
-    )
-}
-
-/** 曲目行：序号 + 名称 + 时长 + 拖拽把手（把手 ≥44dp） */
-@Composable
-private fun TrackRow(
-    index: Int,
-    title: String,
-    duration: String,
-    dragging: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant,
-        shadowElevation = if (dragging) 8.dp else 0.dp,
-    ) {
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 14.dp, end = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                "$index",
-                fontSize = 12.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.width(20.dp),
-            )
-            Spacer(Modifier.width(10.dp))
-            Text(
-                title,
-                fontSize = 15.sp,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f).clickable { onClick() },
-            )
-            Text(
-                duration,
-                fontSize = 12.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(end = 8.dp),
-            )
-            Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
-                Text("⠿", fontSize = 18.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-    }
-}
-
-/**
- * 底部面板。
- *
- * ⚠️ 别退回 `Dialog` 实现（§12.45）：默认 Dialog 是「居中 + 限宽」，面板会浮在屏幕中间、下沿被裁；
- * 改成 `usePlatformDefaultWidth=false` 之后，edge-to-edge 下底部位置又算不准（「取消」只剩半行）。
- * Material3 的 [ModalBottomSheet] 自己处理安全区、键盘和超高滚动，用它就对了。
- */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun SheetPanel(onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp),
-        containerColor = MaterialTheme.colorScheme.surface,
-        dragHandle = { BottomSheetDefaults.DragHandle() },
-    ) {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 18.dp)
-                .padding(bottom = 18.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-            content = content,
+        ConfirmExitSheet(
+            onDismiss = { confirmExit = false },
+            onDiscard = {
+                confirmExit = false
+                onBack()
+            },
         )
     }
-}
-
-@Composable
-private fun SheetItem(
-    text: String,
-    enabled: Boolean,
-    danger: Boolean = false,
-    selected: Boolean = false,
-    onClick: () -> Unit,
-) {
-    Surface(
-        onClick = { if (enabled) onClick() },
-        shape = RoundedCornerShape(16.dp),
-        color = if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Box(
-            Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 12.dp),
-            contentAlignment = Alignment.CenterStart,
-        ) {
-            Text(
-                text,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Medium,
-                color = when {
-                    !enabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
-                    danger -> MaterialTheme.colorScheme.error
-                    else -> MaterialTheme.colorScheme.onSurface
-                },
-            )
-        }
-    }
-}
-
-@Composable
-private fun SheetCancel(text: String, onClick: () -> Unit) {
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(999.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant,
-        modifier = Modifier.fillMaxWidth().height(48.dp),
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            Text(text, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-        }
-    }
-}
-
-// 曲目时长：按 blob 读不到就退回空串（编辑器不阻塞在解码上）
-private fun trackDurationText(blob: String): String = ""
-
-private fun totalDurationText(min: Int): String {
-    return when {
-        min <= 0 -> ""
-        min < 60 -> com.local.bambi.i18n.L.s(R.string.dur_min, min)
-        min % 60 == 0 -> com.local.bambi.i18n.L.s(R.string.dur_hour, min / 60)
-        else -> com.local.bambi.i18n.L.s(R.string.dur_hour_min, min / 60, min % 60)
-    }
-}
-
-// ==========================================================
-// 数据模型 / 拖拽落点（与旧版一致）
-// ==========================================================
-
-
-private data class ETrack(
-    val id: Long,
-    val display: String,
-    val file: String,
-    val blob: String,
-    val size: Long,
-    /** 实测时长（毫秒）。0 = 老课程表没存，界面按 blob 现场探一次 */
-    val durationMs: Long = 0L,
-)
-
-private data class EDay(val id: Long, val title: String, val tracks: List<ETrack>)
-
-private data class DragNode(
-    val isDay: Boolean,
-    val dayId: Long,
-    val nodeId: Long,
-    val label: String,
-)
-
-private sealed interface DropHint {
-    data object Trash : DropHint
-    data class Day(val dayId: Long) : DropHint
-    data class Track(val dayId: Long, val trackId: Long, val after: Boolean) : DropHint
-    data class DayEnd(val dayId: Long) : DropHint
-}
-
-/** 毫秒 → "m:ss"；0 显示空串。 */
-private fun formatMs(ms: Long): String {
-    if (ms <= 0) return ""
-    val total = ms / 1000
-    return "%d:%02d".format(total / 60, total % 60)
-}
-
-private val durationCache = HashMap<String, Long>()
-
-/**
- * 这一首的实际时长。
- *
- * 课程表里存了就用存的；老课程表（早期版本没存单曲时长）就按 blob 现场读一次并缓存 ——
- * **不拿标称时长顶替**：自定义课程是自己的音频，没有"标称"这回事。
- */
-private fun effectiveDurationMs(ctx: android.content.Context, blob: String, stored: Long): Long {
-    if (stored > 0) return stored
-    if (blob.isBlank()) return 0
-    durationCache[blob]?.let { return it }
-    val ms = runCatching {
-        val f = com.local.bambi.net.AudioStore.fileOf(blob)
-        if (!f.isFile) return@runCatching 0L
-        val r = android.media.MediaMetadataRetriever()
-        try {
-            r.setDataSource(f.absolutePath)
-            r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)
-                ?.toLongOrNull() ?: 0L
-        } finally {
-            runCatching { r.release() }
-        }
-    }.getOrDefault(0L)
-    durationCache[blob] = ms
-    return ms
 }
