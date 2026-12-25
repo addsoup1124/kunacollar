@@ -119,7 +119,8 @@ export BAMBI_RELEASE_KEY_PASSWORD=...
 
 ## 权限与系统功能说明
 
-- **无障碍服务**：用于识别前台应用并拦截受限应用、自动完成项圈激活的设置导航、读取系统配对码页面等。可在系统设置中随时关闭。
+- **`WRITE_EXTERNAL_STORAGE` 与 `READ_PHONE_STATE`（未申请）**：本应用**目前没有申请、也没有获得**这两项权限。它们曾由 `libadb-android` / `spake2-android` 的清单在合并阶段隐式带入；现已用 `tools:node="remove"` 移除，Debug / Release 最终 APK 权限表均不含这两项。`WRITE_EXTERNAL_STORAGE` 本应用不需要（导入走系统文件选择器、MediaStore 与私有目录）；`READ_PHONE_STATE` 当前完全未使用，以后若要做通话状态等功能会再单独评估并说明，不会默认读取或声称已授权。
+- **无障碍服务**：用于识别前台应用并拦截受限应用；在用户主动点击「防卸载」一键自动激活时，读取系统设置页面（开发者选项/无线调试/配对码）并派发点击、滚动手势完成配对与设备所有者激活。不读取输入内容、不阻止离开，可在系统设置中随时关闭。能力声明与 `res/xml/accessibility_service_config.xml` 一致。
 - **WRITE_SECURE_SETTINGS**：首次激活项圈时由本机无线 ADB 授予；仅在项圈佩戴中或锁定期内用于把本应用重新加入无障碍服务列表（保留其它已启用服务），以自动恢复无障碍服务。
 - **设备所有者 / Profile Owner**：仅在你主动开启「项圈」并完成无线 ADB 配对后激活。标准模式（DO）会触发系统对私密空间和应用分身的限制；私密模式（PO）不会。源码默认选择私密模式。
 - **卸载拦截**：开启项圈后，系统会阻止从设置或 ADB 卸载本应用（`setUninstallBlocked`）。关闭项圈需要满足应用内规定的条件。请只在明确了解其行为时使用。
@@ -145,6 +146,10 @@ libs-repo/              本地 Maven 依赖（libadb / spake2 / BouncyCastle）
 tools/                  ADB 修复脚本、资源包生成脚本、libadb 补丁、owner_shell 源码
 gradle/cached-forces.gradle  依赖版本对齐
 ```
+
+## 贡献者与致谢
+
+- **[Zyyaves](https://github.com/Zyyaves)**：提交了安全与隐私问题（Issue #1、#2）与加固 PR #3，并提供了 Android 14 真机复现/回归记录；指出了 AAR 隐式权限、清单/响应体/备份文件需要上限读取、解压磁盘检查、锁定期随机码、调试触发器与无障碍说明等问题。维护者复核后参考这些问题与方向，在 main 独立实现并推送了其中第 2、3、6 项，其余 1、4、5 项因与后续规划交叉暂缓并在 Issue #1 跟踪。PR #3 因整包包含暂缓项且实现方案不同而未直接合并，感谢这份贡献与详细的复现记录。
 
 ## 许可证
 
