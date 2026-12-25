@@ -35,6 +35,8 @@ data class Fix(
 object LocationSource {
 
     private const val M_PER_DEG_LAT = 111_320.0
+    /** 上一次缓存定位超过 15 分钟视为陈旧，不直接拿来初始化永久锚点。 */
+    private const val MAX_LAST_KNOWN_AGE_MS = 15L * 60L * 1000L
 
     private var app: Context? = null
     private var listener: LocationListener? = null
@@ -46,7 +48,7 @@ object LocationSource {
     private val _anchor = MutableStateFlow<Fix?>(null)
     val anchor: StateFlow<Fix?> = _anchor.asStateFlow()
 
-    private val prefs get() = app!!.getSharedPreferences("map", Context.MODE_PRIVATE)
+    private val prefs get() = app?.getSharedPreferences("map", Context.MODE_PRIVATE)
 
     fun init(ctx: Context) {
         app = ctx.applicationContext
@@ -89,10 +91,14 @@ object LocationSource {
 
         val mgr = lm ?: return
         runCatching {
-            // 先拿一次缓存，界面不用干等
+            // 先拿一次较新的有效缓存，界面不用干等；忽略陈旧缓存，避免把旧城市位置锁死为锚点。
+            val now = System.currentTimeMillis()
             val last = listOf(
                 LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER
             ).mapNotNull { runCatching { mgr.getLastKnownLocation(it) }.getOrNull() }
+                .filter { loc ->
+                    isUsableLocation(loc) && (loc.time <= 0L || now - loc.time <= MAX_LAST_KNOWN_AGE_MS)
+                }
                 .maxByOrNull { it.time }
             last?.let { accept(it) }
         }
@@ -120,7 +126,16 @@ object LocationSource {
         listener = null
     }
 
+    private fun isUsableLocation(loc: Location): Boolean {
+        if (!MapFetcher.isValidCoord(loc.latitude, loc.longitude)) return false
+        if (loc.latitude == 0.0 && loc.longitude == 0.0 && (!loc.hasAccuracy() || loc.accuracy <= 0f)) {
+            return false
+        }
+        return true
+    }
+
     private fun accept(loc: Location) {
+        if (!isUsableLocation(loc)) return
         val f = Fix(
             lat = loc.latitude,
             lon = loc.longitude,
@@ -137,21 +152,24 @@ object LocationSource {
     // ---------------- 锚点 ----------------
 
     private fun storedAnchor(): Fix? {
-        val p = prefs
+        val p = prefs ?: return null
         if (!p.contains("anchorLat")) return null
+        val lat = Double.fromBits(p.getLong("anchorLat", 0L))
+        val lon = Double.fromBits(p.getLong("anchorLon", 0L))
+        if (!MapFetcher.isValidCoord(lat, lon)) return null
         return Fix(
-            lat = Double.fromBits(p.getLong("anchorLat", 0L)),
-            lon = Double.fromBits(p.getLong("anchorLon", 0L)),
+            lat = lat,
+            lon = lon,
             accuracyM = 0f, bearing = null, speedMps = null, timeMs = 0L,
         )
     }
 
     private fun setAnchor(f: Fix) {
         _anchor.value = f
-        prefs.edit()
-            .putLong("anchorLat", f.lat.toBits())
-            .putLong("anchorLon", f.lon.toBits())
-            .apply()
+        prefs?.edit()
+            ?.putLong("anchorLat", f.lat.toBits())
+            ?.putLong("anchorLon", f.lon.toBits())
+            ?.apply()
     }
 
     /** 重新把当前位置设为地图原点 */

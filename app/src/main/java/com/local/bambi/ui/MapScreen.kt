@@ -64,6 +64,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.local.bambi.R
 import com.local.bambi.data.GenTask
+import com.local.bambi.data.PlayMode
 import com.local.bambi.data.TaskBoard
 import com.local.bambi.data.TaskStore
 import com.local.bambi.map.LocationSource
@@ -71,6 +72,7 @@ import com.local.bambi.map.MapStatus
 import com.local.bambi.map.MapStore
 import com.local.bambi.map.Pt
 import com.local.bambi.map.RealMap
+import java.util.Locale
 import kotlin.math.atan2
 import kotlin.math.hypot
 
@@ -99,10 +101,12 @@ fun MapScreen(store: TaskStore, onRevealNav: () -> Unit) {
     val mapError by MapStore.error.collectAsState()
 
     val mode = store.mode
-    val task: GenTask = remember(mode) { TaskBoard.forEpochDay(TaskBoard.todayEpochDay(), mode) }
+    val today = TaskBoard.todayEpochDay()
+    val task: GenTask = remember(mode, today) { TaskBoard.forEpochDay(today, mode) }
 
     var zoom by remember { mutableFloatStateOf(0.5f) }   // 每米多少像素
     var follow by remember { mutableStateOf(true) }      // 相机是否跟着我
+    var zoomInitMode by remember { mutableStateOf<PlayMode?>(null) }
     // 一旦手指拖过，相机就固定在这个点（米），不再跟着我
     var freeX by remember { mutableFloatStateOf(0f) }
     var freeY by remember { mutableFloatStateOf(0f) }
@@ -120,13 +124,20 @@ fun MapScreen(store: TaskStore, onRevealNav: () -> Unit) {
     val owner = LocalLifecycleOwner.current
     DisposableEffect(owner) {
         val obs = LifecycleEventObserver { _, e ->
-            if (e == Lifecycle.Event.ON_RESUME) {
-                permTick++
-                if (LocationSource.anyPermission(ctx)) LocationSource.start()
+            when (e) {
+                Lifecycle.Event.ON_RESUME -> {
+                    permTick++
+                    if (LocationSource.anyPermission(ctx)) LocationSource.start()
+                }
+                Lifecycle.Event.ON_PAUSE -> LocationSource.stop()
+                else -> Unit
             }
         }
         owner.lifecycle.addObserver(obs)
-        onDispose { owner.lifecycle.removeObserver(obs) }
+        onDispose {
+            owner.lifecycle.removeObserver(obs)
+            LocationSource.stop()
+        }
     }
 
     LaunchedEffect(Unit) {
@@ -142,7 +153,7 @@ fun MapScreen(store: TaskStore, onRevealNav: () -> Unit) {
         }
     }
 
-    val fixKey = fix?.let { "%.3f_%.3f".format(it.lat, it.lon) }
+    val fixKey = fix?.let { "%.3f_%.3f".format(Locale.US, it.lat, it.lon) }
     LaunchedEffect(fixKey, hasPerm) {
         val f = fix ?: return@LaunchedEffect
         if (hasPerm) MapStore.ensureFor(ctx, f.lat, f.lon)
@@ -182,11 +193,12 @@ fun MapScreen(store: TaskStore, onRevealNav: () -> Unit) {
 
         val hPx = with(LocalDensity.current) { maxHeight.toPx() }
 
-        // 视野跟着模式走：模式视野半径大约占屏幕高度的 42%
-        LaunchedEffect(mode, hPx) {
-            if (hPx > 0f) {
+        // 仅在首次拿到有效高度或切换模式时初始化视野，避免旋转/高度微调时抢回用户的视角。
+        LaunchedEffect(mode, hPx > 0f) {
+            if (hPx > 0f && zoomInitMode != mode) {
                 zoom = (0.42f * hPx / mode.viewRadiusM).coerceIn(0.05f, 40f)
                 follow = true
+                zoomInitMode = mode
             }
         }
 
@@ -216,7 +228,11 @@ fun MapScreen(store: TaskStore, onRevealNav: () -> Unit) {
         ) {
             drawRect(color = land, size = size)
 
-            if (m == null) return@Canvas
+            if (m == null) {
+                // 无底图时画柔和的坐标网格与距离圈，避免整屏一片空白看起来像卡死。
+                drawPlaceholderGrid(labelCol.copy(alpha = 0.16f), accent.copy(alpha = 0.25f))
+                return@Canvas
+            }
 
             val camX = if (follow) (me?.x ?: anchorWorld?.x ?: 0f) else freeX
             val camY = if (follow) (me?.y ?: anchorWorld?.y ?: 0f) else freeY
@@ -225,8 +241,9 @@ fun MapScreen(store: TaskStore, onRevealNav: () -> Unit) {
             fun sy(wy: Float) = size.height / 2f - (wy - camY) * zoom
             fun o(p: Pt) = Offset(sx(p.x), sy(p.y))
 
-            drawPolys(m.green, greenCol, ::o, zoom)
-            drawPolys(m.water, waterCol, ::o, zoom)
+            drawPolys(m.green, greenCol, ::o)
+            drawPolys(m.water, waterCol, ::o)
+            drawWaterways(m.waterways, waterCol, ::o, zoom)
             drawRoads(m, minorRoad, majorRoad, ::o, zoom)
 
             // 任务落点：**只有需要出门的模式才画**。
@@ -243,44 +260,73 @@ fun MapScreen(store: TaskStore, onRevealNav: () -> Unit) {
                 // 当前缩放很高（室内/楼道模式的视野只有一两百米），
                 // 不加限制的话一个 20m 的精度圈就能糊住半个屏幕。
                 val accPx = (accSmooth * zoom).coerceAtMost(size.minDimension * 0.28f)
-                if (accPx > 16f) {
+                if (accPx > 6.dp.toPx()) {
                     drawCircle(accent.copy(alpha = 0.07f), accPx, p)
-                    drawCircle(accent.copy(alpha = 0.32f), accPx, p, style = Stroke(1.2f))
+                    drawCircle(accent.copy(alpha = 0.32f), accPx, p, style = Stroke(1.dp.toPx()))
                 }
-                // 三层：白底 → 深色描边 → 粉色实心。
-                // 只画"白圈 + 粉点"在粉底和白色路面上几乎看不见，所以补一道深色环。
-                drawCircle(Color.White, 15f, p)
-                drawCircle(ME_RING, 13.5f, p, style = Stroke(2.5f))
-                drawCircle(accent, 9.5f, p)
+                // 三层：白底 → 深色描边 → 粉色实心（用 dp 换算，适配不同 DPI）。
+                drawCircle(Color.White, 7.dp.toPx(), p)
+                drawCircle(ME_RING, 6.2.dp.toPx(), p, style = Stroke(1.2.dp.toPx()))
+                drawCircle(accent, 4.5.dp.toPx(), p)
                 // 朝向线，只有拿到有效方位角才画
                 fix?.bearing?.let { b ->
                     if (b >= 0f) {
                         val rad = Math.toRadians((b - 90.0).toDouble())
-                        val ex = p.x + (kotlin.math.cos(rad) * 30).toFloat()
-                        val ey = p.y + (kotlin.math.sin(rad) * 30).toFloat()
-                        drawLine(accent, p, Offset(ex, ey), strokeWidth = 4f)
+                        val len = 14.dp.toPx()
+                        val ex = p.x + (kotlin.math.cos(rad) * len).toFloat()
+                        val ey = p.y + (kotlin.math.sin(rad) * len).toFloat()
+                        drawLine(accent, p, Offset(ex, ey), strokeWidth = 2.dp.toPx())
                     }
                 }
             }
 
-            // 比例尺靠左下，署名靠右下，两者都贴着画布底边往上留 8px，
-            // 之前两者挤在同一行还压住了任务卡，所以这里分开摆、留足余量。
-            drawScaleBar(labelCol.copy(alpha = 0.85f), tm, zoom)
-            drawAttribution(m.attribution, labelCol, tm)
+            // 比例尺靠左上，署名靠右上（窄屏自动下移避免叠压）。
+            val scaleRight = drawScaleBar(labelCol.copy(alpha = 0.85f), tm, zoom)
+            drawAttribution(m.attribution, labelCol, tm, scaleRight)
         }
 
-        // ---- 底部把手：唤出 App 导航栏 ----
-        //
-        // 地图页的导航栏永远是收起的，而地图是一张 Canvas、没有可滚动内容，
-        // 所以 nestedScroll 那套手势在地图页不触发 —— 必须给一个常驻把手。
-        //
-        // 这里不存在"收起来之后找不到入口"的问题：把手在地图页是一直显示的。
-        // 位置就贴着屏幕底部那根系统手势条，做大了好按。
+        // 无底图时的居中状态提示（避免室内模式或初次拉取期间整屏空着不知所措）
+        if (m == null && (mapStatus == MapStatus.LOADING || mapStatus == MapStatus.FETCHING || mapStatus == MapStatus.ERROR)) {
+            Surface(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .padding(horizontal = 24.dp),
+                shape = RoundedCornerShape(999.dp),
+                color = c.surface.copy(alpha = 0.94f),
+                border = BorderStroke(1.dp, c.outlineVariant.copy(alpha = 0.7f)),
+                shadowElevation = 2.dp,
+                onClick = {
+                    if (mapStatus == MapStatus.ERROR) {
+                        fix?.let { MapStore.ensureFor(ctx, it.lat, it.lon) }
+                    }
+                },
+                enabled = mapStatus == MapStatus.ERROR && fix != null,
+            ) {
+                Text(
+                    text = when (mapStatus) {
+                        MapStatus.LOADING -> "正在加载离线地图…"
+                        MapStatus.FETCHING -> "正在获取周围矢量地图…"
+                        MapStatus.ERROR -> (mapError ?: "地图获取失败") + "（点击重试）"
+                        else -> ""
+                    },
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (mapStatus == MapStatus.ERROR) c.error else c.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                )
+            }
+        }
+
+        // ---- 底部把手：上拖或点击唤出 App 导航栏（合并为单一把手，避免双层叠压） ----
         Surface(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .padding(bottom = 4.dp)
                 .clip(RoundedCornerShape(999.dp))
+                .pointerInput(Unit) {
+                    detectVerticalDragGestures { _, drag ->
+                        if (drag < -REVEAL_DRAG_PX) onRevealNav()
+                    }
+                }
                 .clickable { onRevealNav() },
             shape = RoundedCornerShape(999.dp),
             color = c.surface,
@@ -317,11 +363,8 @@ fun MapScreen(store: TaskStore, onRevealNav: () -> Unit) {
             RoundBtn(onClick = { zoom = (zoom / 1.4f).coerceAtLeast(0.05f) }) {
                 Text("－", style = MaterialTheme.typography.titleMedium, color = c.onSurface)
             }
-            // 回到我 + 重新锚定
-            RoundBtn(onClick = {
-                follow = true
-                LocationSource.resetAnchor()
-            }) {
+            // 回到我的位置（不重置任务锚点，避免把今日目的地瞬移到脚下）
+            RoundBtn(onClick = { follow = true }) {
                 Icon(
                     painter = painterResource(R.drawable.ic_locate),
                     contentDescription = "回到我",
@@ -350,14 +393,16 @@ fun MapScreen(store: TaskStore, onRevealNav: () -> Unit) {
                     Spacer(Modifier.weight(1f))
                     Text(
                         when {
-                            // 不需要出门的任务根本没有"目的地"，说距离没意义
-                            !mode.needsTravel -> "原地完成"
                             !hasPerm -> "未授权定位"
                             fix == null -> "定位中…"
                             mapStatus == MapStatus.FETCHING -> "正在获取本地地图…"
+                            mapStatus == MapStatus.LOADING -> "正在加载地图…"
                             mapStatus == MapStatus.ERROR -> "地图获取失败"
+                            // 仅在底图已就绪/无需额外说明时显示“原地完成”，避免吞掉加载或报错状态。
+                            !mode.needsTravel -> "原地完成"
+                            distTask == null -> "准备中…"
                             arrived -> "已到达"
-                            else -> "${fmtM(distTask ?: 0f)} 外"
+                            else -> "${fmtM(distTask)} 外"
                         },
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
@@ -375,13 +420,13 @@ fun MapScreen(store: TaskStore, onRevealNav: () -> Unit) {
                     color = c.onSurfaceVariant,
                 )
 
-                if (me != null && taskWorld != null && !arrived && mode.needsTravel) {
+                if (me != null && taskWorld != null && distTask != null && !arrived && mode.needsTravel) {
                     val ang = Math.toDegrees(
                         atan2((taskWorld.y - me.y).toDouble(), (taskWorld.x - me.x).toDouble())
                     )
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        "朝${compass(ang)}走，约 ${fmtM(distTask ?: 0f)}",
+                        "朝${compass(ang)}走，约 ${fmtM(distTask)}",
                         style = MaterialTheme.typography.labelSmall,
                         color = accent,
                     )
@@ -420,30 +465,6 @@ fun MapScreen(store: TaskStore, onRevealNav: () -> Unit) {
                 }
             }
         }
-
-        // ---- 底部横条：往上拖（或者点一下）唤出 App 导航栏 ----
-        // 不给这个的话，在地图页就只剩系统手势可用，一拉出来的是系统导航栏。
-        Box(
-            Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .height(26.dp)
-                .pointerInput(Unit) {
-                    detectVerticalDragGestures { _, drag ->
-                        if (drag < -REVEAL_DRAG_PX) onRevealNav()
-                    }
-                }
-                .clickable { onRevealNav() },
-            contentAlignment = Alignment.Center,
-        ) {
-            Box(
-                Modifier
-                    .width(48.dp)
-                    .height(4.dp)
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(labelCol.copy(alpha = 0.45f))
-            )
-        }
     }
 }
 
@@ -477,7 +498,7 @@ private fun DrawScope.drawTaskPin(
     arrived: Boolean,
     tm: TextMeasurer,
 ) {
-    val r = if (arrived) 15f else 12f
+    val r = if (arrived) 7.dp.toPx() else 5.5.dp.toPx()
     val head = Offset(p.x, p.y - r * 1.7f)
 
     // 地面投影，让针看着是"立"在地上的
@@ -507,30 +528,82 @@ private fun DrawScope.drawTaskPin(
         laid,
         topLeft = Offset(
             head.x - laid.size.width / 2f,
-            head.y - r * 1.42f - laid.size.height - 4f,
+            head.y - r * 1.42f - laid.size.height - 2.dp.toPx(),
         ),
     )
 }
 
 // ---------------- 绘制 ----------------
 
+private fun DrawScope.drawPlaceholderGrid(gridCol: Color, ringCol: Color) {
+    val step = 40.dp.toPx()
+    var x = size.width % step / 2f
+    while (x < size.width) {
+        drawLine(gridCol, Offset(x, 0f), Offset(x, size.height), strokeWidth = 1f)
+        x += step
+    }
+    var y = size.height % step / 2f
+    while (y < size.height) {
+        drawLine(gridCol, Offset(0f, y), Offset(size.width, y), strokeWidth = 1f)
+        y += step
+    }
+    val center = Offset(size.width / 2f, size.height / 2f)
+    val base = minOf(size.width, size.height) * 0.16f
+    for (k in 1..3) {
+        drawCircle(ringCol, base * k, center, style = Stroke(1.2.dp.toPx()))
+    }
+    drawCircle(ringCol, 4.dp.toPx(), center)
+}
+
 private fun DrawScope.drawPolys(
     polys: List<List<Pt>>,
     col: Color,
     o: (Pt) -> Offset,
-    zoom: Float,
 ) {
     polys.forEach { poly ->
         if (poly.size < 3) return@forEach
+        var minX = Float.POSITIVE_INFINITY
+        var maxX = Float.NEGATIVE_INFINITY
+        var minY = Float.POSITIVE_INFINITY
+        var maxY = Float.NEGATIVE_INFINITY
         val p = Path()
         val f = o(poly.first())
+        minX = f.x; maxX = f.x; minY = f.y; maxY = f.y
         p.moveTo(f.x, f.y)
         for (i in 1 until poly.size) {
             val q = o(poly[i])
+            if (q.x < minX) minX = q.x
+            if (q.x > maxX) maxX = q.x
+            if (q.y < minY) minY = q.y
+            if (q.y > maxY) maxY = q.y
             p.lineTo(q.x, q.y)
         }
+        if (maxX < 0f || minX > size.width || maxY < 0f || minY > size.height) return@forEach
         p.close()
         drawPath(p, col)
+    }
+}
+
+private fun DrawScope.drawWaterways(
+    lines: List<List<Pt>>,
+    col: Color,
+    o: (Pt) -> Offset,
+    zoom: Float,
+) {
+    val w = (4f * zoom).coerceAtLeast(1.2.dp.toPx())
+    val margin = w + 4f
+    for (line in lines) {
+        if (line.size < 2) continue
+        var prev: Offset? = null
+        for (pt in line) {
+            val q = o(pt)
+            prev?.let { a ->
+                val outX = (a.x < -margin && q.x < -margin) || (a.x > size.width + margin && q.x > size.width + margin)
+                val outY = (a.y < -margin && q.y < -margin) || (a.y > size.height + margin && q.y > size.height + margin)
+                if (!outX && !outY) drawLine(col, a, q, strokeWidth = w)
+            }
+            prev = q
+        }
     }
 }
 
@@ -541,16 +614,22 @@ private fun DrawScope.drawRoads(
     o: (Pt) -> Offset,
     zoom: Float,
 ) {
+    val minStroke = 0.8.dp.toPx()
     var layer = 5
     while (layer >= 0) {
         val col = if (layer <= 1) major else minor
         for (r in m.roads) {
             if (r.layer != layer) continue
-            val w = (r.widthM * zoom).coerceAtLeast(1.1f)
+            val w = (r.widthM * zoom).coerceAtLeast(minStroke)
+            val margin = w + 4f
             var prev: Offset? = null
             for (p in r.pts) {
                 val q = o(p)
-                prev?.let { drawLine(col, it, q, strokeWidth = w) }
+                prev?.let { a ->
+                    val outX = (a.x < -margin && q.x < -margin) || (a.x > size.width + margin && q.x > size.width + margin)
+                    val outY = (a.y < -margin && q.y < -margin) || (a.y > size.height + margin && q.y > size.height + margin)
+                    if (!outX && !outY) drawLine(col, a, q, strokeWidth = w)
+                }
                 prev = q
             }
         }
@@ -559,44 +638,44 @@ private fun DrawScope.drawRoads(
 }
 
 /**
- * 比例尺挪到**左上角**。
- *
- * 原来放左下角，跟底部的任务卡重叠了 —— 卡片一高就把它压住。
- * 顶部右边是缩放按钮，左边本来就是空的，放这儿永远不会被挡。
+ * 比例尺放在**左上角**（基于 dp 计算目标长度，适配不同 DPI），返回右边界供署名避让。
  */
-private fun DrawScope.drawScaleBar(label: Color, tm: TextMeasurer, zoom: Float) {
-    val barM = niceBar(110f / zoom)
+private fun DrawScope.drawScaleBar(label: Color, tm: TextMeasurer, zoom: Float): Float {
+    val targetPx = 64.dp.toPx()
+    val barM = niceBar(targetPx / zoom)
     val barPx = barM * zoom
-    val x0 = 12f
-    val yLine = 14f
+    val x0 = 12.dp.toPx()
+    val yLine = 10.dp.toPx()
+    val tick = 3.dp.toPx()
+    val stroke = 1.5.dp.toPx()
 
-    drawLine(label, Offset(x0, yLine), Offset(x0 + barPx, yLine), strokeWidth = 3f)
-    drawLine(label, Offset(x0, yLine - 6f), Offset(x0, yLine + 6f), strokeWidth = 3f)
-    drawLine(label, Offset(x0 + barPx, yLine - 6f), Offset(x0 + barPx, yLine + 6f), strokeWidth = 3f)
-    // 文字画在刻度线下面，免得顶出画布上边缘
-    drawText(
-        tm,
-        if (barM >= 1000) "${(barM / 1000).toInt()} km" else "${barM.toInt()} m",
-        Offset(x0, yLine + 9f),
-        TextStyle(fontSize = 11.sp, color = label),
-    )
+    drawLine(label, Offset(x0, yLine), Offset(x0 + barPx, yLine), strokeWidth = stroke)
+    drawLine(label, Offset(x0, yLine - tick), Offset(x0, yLine + tick), strokeWidth = stroke)
+    drawLine(label, Offset(x0 + barPx, yLine - tick), Offset(x0 + barPx, yLine + tick), strokeWidth = stroke)
+    val labelText = if (barM >= 1000) "${(barM / 1000).toInt()} km" else "${barM.toInt()} m"
+    val laid = tm.measure(labelText, TextStyle(fontSize = 11.sp, color = label))
+    drawText(laid, topLeft = Offset(x0, yLine + 5.dp.toPx()))
+    return x0 + maxOf(barPx, laid.size.width.toFloat())
 }
 
 /**
- * OSM 的 ODbL 授权要求署名，这行不能删。
- * 也挪到顶部右侧，跟比例尺同一行，两边各占一角，互不打架。
+ * OSM 的 ODbL 授权要求署名，放在顶部右侧；与比例尺太近时自动下移一行避免重叠。
  */
-private fun DrawScope.drawAttribution(text: String, label: Color, tm: TextMeasurer) {
+private fun DrawScope.drawAttribution(
+    text: String,
+    label: Color,
+    tm: TextMeasurer,
+    scaleRightPx: Float,
+) {
     val style = TextStyle(
         fontSize = 9.sp,
         color = label.copy(alpha = 0.7f),
         textAlign = TextAlign.End,
     )
     val laid = tm.measure(text, style)
-    drawText(
-        laid,
-        topLeft = Offset(size.width - laid.size.width - 12f, 8f),
-    )
+    val left = size.width - laid.size.width - 12.dp.toPx()
+    val top = if (left < scaleRightPx + 8.dp.toPx()) 34.dp.toPx() else 6.dp.toPx()
+    drawText(laid, topLeft = Offset(left.coerceAtLeast(12.dp.toPx()), top))
 }
 
 private fun niceBar(m: Float): Float = when {
