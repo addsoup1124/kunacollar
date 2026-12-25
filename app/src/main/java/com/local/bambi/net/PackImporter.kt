@@ -546,7 +546,9 @@ object PackImporter {
         val manifestBase = manifestPath.substringBeforeLast('/', "")
 
         val json = runCatching {
-            val text = zip.getInputStream(manifestEntry).bufferedReader(Charsets.UTF_8).use { it.readText() }
+            val text = zip.getInputStream(manifestEntry).use {
+                SecurityGuards.readUtf8Limited(it, SecurityGuards.MAX_MANIFEST_BYTES)
+            } ?: return@runCatching null
             JSONObject(text)
         }.getOrNull() ?: return Staged(false, L.s(R.string.imp_err_json))
 

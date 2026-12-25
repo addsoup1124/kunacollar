@@ -317,13 +317,14 @@ object Uniform {
      * 顺便补排明天零点的闹钟（装完更新/进程被杀后，AlarmManager 里的链可能丢了）。
      */
     fun onAppForeground(ctx: Context) {
-        // 维护/测试用：adb 创建 Android/data/com.local.bambi/files/uniform-force-day 后再回前台，
-        // 把 appliedDay 回退一天，强制走一次「跨天重贴壁纸」并验证日志；文件随即删除。
-        runCatching {
-            val f = java.io.File(ctx.getExternalFilesDir(null), "uniform-force-day")
-            if (f.exists()) {
-                f.delete()
-                setAppliedDay(ctx, LocalDay.today() - 1)
+        // 维护/测试用：仅 debug 构建响应 uniform-force-day 调试文件，防止发布包暴露测试钩子。
+        if (com.local.bambi.BuildConfig.DEBUG) {
+            runCatching {
+                val f = java.io.File(ctx.getExternalFilesDir(null), "uniform-force-day")
+                if (f.exists()) {
+                    f.delete()
+                    setAppliedDay(ctx, LocalDay.today() - 1)
+                }
             }
         }
         runCatching { UniformDayAlarm.reschedule(ctx) }

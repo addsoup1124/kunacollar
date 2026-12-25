@@ -169,6 +169,8 @@ fun LockVerifyCheckinCard(ctx: Context, enabled: Boolean, onChanged: () -> Unit 
                 },
                 onFailure = { e ->
                     okColor = false
+                    // 请求失败同样清理本地临时照片副本，避免敏感原图滞留在缓存目录
+                    com.local.bambi.lock.LockGallery.dropPending(pendingFile)
                     // API 报错 ≠ 没戴：不判失败，只提示重试
                     status = ctx.getString(R.string.v_service_down, e.message ?: ctx.getString(R.string.v_unknown_error))
                 },

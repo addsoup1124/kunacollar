@@ -47,12 +47,19 @@ internal object PackBlobWriter {
             open().use { input ->
                 FileOutputStream(tmp).use { out ->
                     val buf = ByteArray(64 * 1024)
+                    var lastCheck = 0L
                     while (true) {
                         val n = input.read(buf)
                         if (n <= 0) break
+                        size += n
+                        if (size - lastCheck >= 16L * 1024L * 1024L) {
+                            lastCheck = size
+                            if (tmp.usableSpace < SecurityGuards.MIN_FREE_BYTES) {
+                                throw java.io.IOException("insufficient disk space")
+                            }
+                        }
                         md.update(buf, 0, n)
                         out.write(buf, 0, n)
-                        size += n
                     }
                 }
             }

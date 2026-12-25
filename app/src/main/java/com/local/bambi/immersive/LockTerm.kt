@@ -8,10 +8,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.local.bambi.data.LocalDay
+import com.local.bambi.net.SecurityGuards
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlin.random.Random
+import java.security.SecureRandom
 
 /**
  * 锁定期：把「全控」从"这一晚"变成"这一段刑期"。
@@ -42,6 +43,7 @@ import kotlin.random.Random
 object LockTerm {
 
     private const val SP = "lockterm"
+    private val secureRandom = SecureRandom()
 
     /** 输入"今日放行码"的结果（要从界面区分：输错 vs 码已过期）。 */
     enum class DailyReleaseResult { OK, WRONG, EXPIRED, NOT_READY, INACTIVE }
@@ -189,7 +191,7 @@ object LockTerm {
                 days = days,
                 byPlan = byPlan,
                 today = LocalDay.today(),
-                endCode = (100000 + Random.nextInt(900000)).toString(),
+                endCode = SecurityGuards.nextSixDigitCode(secureRandom),
             )
         )
         save(ctx)
@@ -221,7 +223,7 @@ object LockTerm {
             now = System.currentTimeMillis(),
             requireCode = ImmersivePrefs.requireCode,
             remainingDaysInRound = remaining,
-            newDailyCode = (100000 + Random.nextInt(900000)).toString(),
+            newDailyCode = SecurityGuards.nextSixDigitCode(secureRandom),
         )
         applyState(next)
         save(ctx)

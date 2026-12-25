@@ -48,9 +48,12 @@ internal object CollarGuard {
                 cache = null
                 return null
             }
-            val text = ctx.contentResolver.openInputStream(uri)
-                ?.bufferedReader(Charsets.UTF_8)
-                ?.use { it.readText() }
+            val text = ctx.contentResolver.openInputStream(uri)?.use { input ->
+                com.local.bambi.net.SecurityGuards.readUtf8Limited(
+                    input,
+                    com.local.bambi.net.SecurityGuards.MAX_GUARD_BYTES,
+                )
+            }
             val parsed = parse(text)
             if (parsed == null) Log.w(TAG, "guard file unreadable/invalid")
             loaded = true
@@ -104,9 +107,13 @@ internal object CollarGuard {
     }
 
     private fun findUri(ctx: Context): Uri? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return null
         val resolver = ctx.contentResolver
-        val selection = "${MediaStore.Downloads.DISPLAY_NAME}=?"
-        val args = arrayOf(FILE_NAME)
+        // 仅匹配本应用在 Download/Bambi/ 下创建的备份，避免被 Downloads 里其它同名文件污染。
+        val selection = "${MediaStore.Downloads.DISPLAY_NAME}=? AND " +
+            "${MediaStore.Downloads.RELATIVE_PATH}=? AND " +
+            "${MediaStore.Downloads.OWNER_PACKAGE_NAME}=?"
+        val args = arrayOf(FILE_NAME, RELATIVE_DIR, ctx.packageName)
         resolver.query(
             MediaStore.Downloads.EXTERNAL_CONTENT_URI,
             arrayOf(MediaStore.Downloads._ID),

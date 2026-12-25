@@ -121,7 +121,7 @@ object Collar {
 
         if (readResetPending(app)) {
             // 测试重置：本地/外部都已是 0；这次用本地值覆盖旧系统镜像（当时可能不是 owner）
-            val base = local ?: guard ?: State(Phase.Counted(0))
+            val base = local ?: guard?.takeUnless { it.permanent } ?: State(Phase.Counted(0))
             CollarGuard.write(app, base.closes, base.permanent)
             if (owner) {
                 if (writeSystem(app, base)) setResetPending(app, false)
@@ -130,8 +130,7 @@ object Collar {
         }
 
         val sys = if (owner) readSystem(app) else null
-        val known = listOfNotNull(local, guard, sys)
-        var merged = known.reduceOrNull { a, b -> stronger(a, b) } ?: State(Phase.Counted(0))
+        var merged = mergeSources(local = local, guard = guard, sys = sys)
 
         if (!closing) {
             // 先处理「第三次摘下已记账、但 owner 还在/已经不在」的半状态，
@@ -254,6 +253,20 @@ object Collar {
         if (a.permanent) return a
         if (b.permanent) return b
         return if (a.closes >= b.closes) a else b
+    }
+
+    /**
+     * 合并本地 / 公共下载目录备份（[CollarGuard]）/ 系统限制镜像（DPM）：
+     *   * [local] 与 [sys] 来自应用私有或系统保护区，正常按 [stronger] 合并；
+     *   * [guard] 位于公共下载目录且使用公开盐，不能防第三方伪造，因此仅允许恢复非永久次数，
+     *     绝不能在 [local] 与 [sys] 均非永久时单独把项圈升格为 [Phase.Permanent]。
+     */
+    internal fun mergeSources(local: State?, guard: State?, sys: State?): State {
+        val trusted = listOfNotNull(local, sys).reduceOrNull { a, b -> stronger(a, b) }
+        if (trusted?.permanent == true) return trusted
+        val safeGuard = guard?.takeUnless { it.permanent }
+        return listOfNotNull(trusted, safeGuard).reduceOrNull { a, b -> stronger(a, b) }
+            ?: State(Phase.Counted(0))
     }
 
     /**

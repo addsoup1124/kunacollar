@@ -88,6 +88,8 @@ object ApiClient {
             requestMethod = "POST"
             connectTimeout = timeoutMs
             readTimeout = timeoutMs
+            // 禁止自动跟随重定向，避免把 Authorization Bearer Key 与图片转给第三方地址。
+            instanceFollowRedirects = false
             doOutput = true
             setRequestProperty("Content-Type", "application/json; charset=utf-8")
             setRequestProperty("Authorization", "Bearer $key")
@@ -96,8 +98,14 @@ object ApiClient {
         try {
             conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
             val code = conn.responseCode
-            val text = (if (code in 200..299) conn.inputStream else conn.errorStream)
-                ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+            if (code in 300..399) {
+                throw ApiError("HTTP $code：服务端返回重定向，已为保护凭据拒绝自动跳转")
+            }
+            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+            val text = stream?.use {
+                SecurityGuards.readUtf8Limited(it, SecurityGuards.MAX_API_RESPONSE_BYTES)
+                    ?: throw ApiError("HTTP $code：响应体超过大小上限")
+            }.orEmpty()
 
             if (code !in 200..299) {
                 throw ApiError("HTTP $code：${serverMessage(text)}")
@@ -115,7 +123,8 @@ object ApiClient {
     private fun endpointUrl(base: String): String {
         val b = base.trim().trimEnd('/')
         if (b.isEmpty()) throw ApiError(com.local.bambi.i18n.L.s(R.string.ac_no_base2))
-        return if (b.endsWith("/chat/completions")) b else "$b/chat/completions"
+        return SecurityGuards.validateHttpsChatEndpoint(b)
+            ?: throw ApiError("接口地址必须是合法的 https:// URL（且不含用户名/密码）")
     }
 
     /** 服务端报错时尽量把 error.message 掏出来，别只给 HTTP 码。 */

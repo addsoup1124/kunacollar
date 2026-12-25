@@ -96,7 +96,8 @@ object LockGallery {
         shotAt: Long,
     ): String? {
         val at = System.currentTimeMillis()
-        val name = "${planId}_${round}_${day}_$at.jpg"
+        val safePlan = com.local.bambi.net.SecurityGuards.sanitizeFileNameSegment(planId, "plan")
+        val name = "${safePlan}_${round}_${day}_$at.jpg"
         val dest = File(rootDir(ctx), name)
 
         val ok = runCatching {

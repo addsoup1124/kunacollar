@@ -313,7 +313,9 @@ internal object WallPackImporter {
     private fun readUniformMeta(zip: ZipFile): UniformMeta? = runCatching {
         val e = zip.entries().asSequence()
             .firstOrNull { PackNaming.fileNameOf(PackNaming.normalizeName(it.name) ?: "").equals(PackImporter.MF, true) } ?: return null
-        val text = zip.getInputStream(e).bufferedReader(Charsets.UTF_8).use { it.readText() }
+        val text = zip.getInputStream(e).use {
+            SecurityGuards.readUtf8Limited(it, SecurityGuards.MAX_MANIFEST_BYTES)
+        } ?: return null
         val o = JSONObject(text)
         if (o.optString("kind", PackImporter.KIND_UNIFORM) != PackImporter.KIND_UNIFORM) return null
         UniformMeta(
@@ -451,9 +453,18 @@ internal object WallPackImporter {
             zip.getInputStream(entry).use { input ->
                 FileOutputStream(tmp).use { out ->
                     val buf = ByteArray(64 * 1024)
+                    var written = 0L
+                    var lastCheck = 0L
                     while (true) {
                         val n = input.read(buf)
                         if (n <= 0) break
+                        written += n
+                        if (written - lastCheck >= 16L * 1024L * 1024L) {
+                            lastCheck = written
+                            if (tmp.usableSpace < SecurityGuards.MIN_FREE_BYTES) {
+                                throw java.io.IOException("insufficient disk space")
+                            }
+                        }
                         md.update(buf, 0, n)
                         out.write(buf, 0, n)
                     }

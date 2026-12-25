@@ -63,4 +63,25 @@ class CollarPolicyTest {
         assertEquals(Collar.Phase.Permanent, s(c3, perm).phase)
         assertEquals(Collar.Phase.Permanent, s(perm, c1).phase)
     }
+
+    @Test
+    fun mergeSources_untrustedGuardCannotPromoteToPermanent() {
+        val c0 = Collar.State(Collar.Phase.Counted(0))
+        val c1 = Collar.State(Collar.Phase.Counted(1))
+        val c2 = Collar.State(Collar.Phase.Counted(2))
+        val perm = Collar.State(Collar.Phase.Permanent)
+
+        // 公共下载目录的 guard 即使为 Permanent，也不能在 local/sys 均非永久或缺失时锁死为 Permanent
+        assertEquals(c0, Collar.mergeSources(local = null, guard = perm, sys = null))
+        assertEquals(c1, Collar.mergeSources(local = c1, guard = perm, sys = null))
+        assertEquals(c2, Collar.mergeSources(local = c1, guard = perm, sys = c2))
+
+        // 非永久次数仍可从 guard 恢复（保留防 pm clear 的辅助作用）
+        assertEquals(c2, Collar.mergeSources(local = null, guard = c2, sys = null))
+        assertEquals(c2, Collar.mergeSources(local = c1, guard = c2, sys = null))
+
+        // 可信来源（local / sys）为 Permanent 时仍然保持单向终态
+        assertEquals(perm, Collar.mergeSources(local = perm, guard = c0, sys = null))
+        assertEquals(perm, Collar.mergeSources(local = c0, guard = null, sys = perm))
+    }
 }
