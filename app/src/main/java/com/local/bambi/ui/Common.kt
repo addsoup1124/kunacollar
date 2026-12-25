@@ -1,8 +1,12 @@
 package com.local.bambi.ui
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,6 +15,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -25,12 +30,21 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -40,8 +54,11 @@ import androidx.compose.ui.res.stringResource
 import com.local.bambi.R
 import com.local.bambi.immersive.ImmersivePrefs
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import kotlinx.coroutines.delay
 
 /**
  * 悬浮导航栏占掉的高度，由 MainActivity 提供。
@@ -322,6 +339,207 @@ fun dayDurationText(minutes: Int): String = when {
 }
 
 /**
+ * 记录滚动正文是否已经到达底部（用于「滑到底才可点击」的知情确认）。
+ * 首帧布局前保持 false；内容本来就不需要滚动（maxValue==0）时首帧后自动视为已读；
+ * 一旦到达底部就保持已读，滚回上面不会重新禁用。
+ */
+@Composable
+fun rememberScrollToEndAcknowledged(state: ScrollState): Boolean {
+    var acknowledged by remember(state) { mutableStateOf(false) }
+    LaunchedEffect(state) {
+        // 新弹窗每次都从顶部开始；等布局稳定后再判定 maxValue（否则首帧 maxValue=0 会误判为无需滚动）。
+        state.scrollTo(0)
+        withFrameNanos { }
+        withFrameNanos { }
+        delay(80)
+        snapshotFlow { state.maxValue to state.value }.collect { (max, value) ->
+            if (!acknowledged && (max == 0 || value >= max - 2)) acknowledged = true
+        }
+    }
+    return acknowledged
+}
+
+/**
+ * 固定最大高度的弹窗正文滚动区：右侧始终有可见的细轨道 + 滑块；
+ * 内容没有溢出时不显示滚动条，也不占用右侧文字空间。
+ */
+@Composable
+fun BambiScrollArea(
+    state: ScrollState,
+    maxHeight: Dp,
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val hasScroll = state.maxValue > 0
+    val trackColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.16f)
+    val thumbColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.72f)
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(max = maxHeight),
+    ) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .then(if (hasScroll) Modifier.padding(end = 12.dp) else Modifier)
+                .verticalScroll(state),
+            content = content,
+        )
+        if (hasScroll) {
+            Canvas(Modifier.matchParentSize()) {
+                val barWidth = 4.dp.toPx()
+                val x = size.width - barWidth
+                val viewport = state.viewportSize.toFloat().coerceAtLeast(1f)
+                val max = state.maxValue.toFloat().coerceAtLeast(1f)
+                val thumbHeight = (size.height * viewport / (viewport + max))
+                    .coerceAtLeast(28.dp.toPx())
+                    .coerceAtMost(size.height)
+                val travel = (size.height - thumbHeight).coerceAtLeast(0f)
+                val progress = (state.value.toFloat() / max).coerceIn(0f, 1f)
+                val thumbTop = travel * progress
+                val radius = CornerRadius(barWidth / 2f, barWidth / 2f)
+                drawRoundRect(
+                    color = trackColor,
+                    topLeft = Offset(x, 0f),
+                    size = Size(barWidth, size.height),
+                    cornerRadius = radius,
+                )
+                drawRoundRect(
+                    color = thumbColor,
+                    topLeft = Offset(x, thumbTop),
+                    size = Size(barWidth, thumbHeight),
+                    cornerRadius = radius,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * 全站统一弹窗容器：22dp 圆角、surface 底色、左右 20dp 边距、最大 460dp、22dp 内边距；
+ * 标题 18sp SemiBold，正文区 13～14sp，主操作是通栏 50dp 胶囊 Button，次操作是通栏 44dp TextButton。
+ * 与 PermissionConsentDialog / CollarDialogs 同一套视觉语言，避免各页面直接使用 Material 默认 AlertDialog。
+ *
+ * 标题、kicker 与底部按钮固定；正文在独立区域里滚动（maxContentHeight，默认 360dp）。
+ * 需要明确知情的长文弹窗传 acknowledgeContent=true，actions 会收到 canProceed：
+ * 未滚到底时为 false，调用方应把主按钮 enabled=canProceed（禁用时 Material 自动呈灰色），取消/次按钮保持可用。
+ */
+@Composable
+fun BambiDialog(
+    title: String,
+    onDismissRequest: () -> Unit,
+    kicker: String? = null,
+    scrollable: Boolean = true,
+    maxContentHeight: Dp = 360.dp,
+    acknowledgeContent: Boolean = false,
+    content: @Composable ColumnScope.() -> Unit,
+    actions: @Composable ColumnScope.(canProceed: Boolean) -> Unit,
+) {
+    val bodyScroll = rememberScrollState()
+    val reachedEnd = rememberScrollToEndAcknowledged(bodyScroll)
+    val canProceed = !acknowledgeContent || reachedEnd
+    androidx.compose.ui.window.Dialog(
+        onDismissRequest = onDismissRequest,
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Surface(
+            modifier = Modifier
+                .padding(horizontal = 20.dp)
+                .fillMaxWidth(0.88f)
+                .widthIn(max = 460.dp),
+            shape = RoundedCornerShape(22.dp),
+            color = MaterialTheme.colorScheme.surface,
+        ) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(22.dp),
+            ) {
+                if (!kicker.isNullOrBlank()) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Box(
+                            Modifier
+                                .size(8.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primary),
+                        )
+                        Text(
+                            kicker,
+                            fontSize = 11.sp,
+                            lineHeight = 16.sp,
+                            letterSpacing = 1.2.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                    Spacer(Modifier.height(12.dp))
+                }
+                Text(
+                    title,
+                    fontSize = 18.sp,
+                    lineHeight = 25.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Spacer(Modifier.height(10.dp))
+                if (scrollable) {
+                    BambiScrollArea(state = bodyScroll, maxHeight = maxContentHeight, content = content)
+                } else {
+                    Column(Modifier.fillMaxWidth(), content = content)
+                }
+                Spacer(Modifier.height(18.dp))
+                actions(canProceed)
+            }
+        }
+    }
+}
+
+/** 统一主操作按钮（通栏 50dp 胶囊）；破坏性操作传 destructive=true。 */
+@Composable
+fun BambiDialogPrimaryButton(
+    text: String,
+    onClick: () -> Unit,
+    destructive: Boolean = false,
+    enabled: Boolean = true,
+) {
+    Button(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = Modifier.fillMaxWidth().height(50.dp),
+        shape = RoundedCornerShape(999.dp),
+        colors = if (destructive) ButtonDefaults.buttonColors(
+            containerColor = MaterialTheme.colorScheme.error,
+            contentColor = MaterialTheme.colorScheme.onError,
+        ) else ButtonDefaults.buttonColors(),
+    ) {
+        Text(
+            text,
+            fontSize = 14.sp,
+            lineHeight = 18.sp,
+            fontWeight = FontWeight.Medium,
+        )
+    }
+}
+
+/** 统一次操作（通栏 44dp TextButton）。 */
+@Composable
+fun BambiDialogSecondaryButton(
+    text: String,
+    onClick: () -> Unit,
+    tint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+) {
+    TextButton(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth().height(44.dp),
+    ) {
+        Text(text, fontSize = 14.sp, lineHeight = 18.sp, color = tint)
+    }
+}
+
+/**
  * 锁定期拦截弹窗。
  *
  * 期内不允许：换档（沉浸/约束）、切换课程模式（计划/自由）、关掉「限制应用」「手机制服」
@@ -331,14 +549,19 @@ fun dayDurationText(minutes: Int): String = when {
  */
 @Composable
 fun LockTermBlockedDialog(onDismiss: () -> Unit) {
-    AlertDialog(
+    BambiDialog(
+        title = stringResource(R.string.lock_blocked_title),
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.lock_blocked_title)) },
-        text = { Text(stringResource(R.string.lock_blocked_body)) },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.lock_blocked_ok))
-            }
+        content = {
+            Text(
+                stringResource(R.string.lock_blocked_body),
+                fontSize = 13.sp,
+                lineHeight = 21.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        },
+        actions = { _ ->
+            BambiDialogPrimaryButton(text = stringResource(R.string.lock_blocked_ok), onClick = onDismiss)
         },
     )
 }
@@ -354,70 +577,35 @@ fun PermissionConsentDialog(
     onConfirm: () -> Unit,
     onLater: () -> Unit,
 ) {
-    // 不用 AlertDialog：它的 28dp 圆角、左右按钮排布跟全站卡片（22dp / 通栏主按钮）不是一套。
-    androidx.compose.ui.window.Dialog(
+    BambiDialog(
+        title = stringResource(R.string.perm_consent_title),
         onDismissRequest = { },
-        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
-    ) {
-        Surface(
-            modifier = Modifier.padding(horizontal = 20.dp).fillMaxWidth(0.88f).widthIn(max = 460.dp),
-            shape = RoundedCornerShape(22.dp),
-            color = MaterialTheme.colorScheme.surface,
-        ) {
-            Column(
-                Modifier.fillMaxWidth().padding(22.dp),
-            ) {
-                Text(
-                    stringResource(R.string.perm_consent_title),
-                    fontSize = 17.sp,
-                    lineHeight = 23.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                // 10dp → 三行「组 + 项」：组名固定 56dp 右对齐，项文本左边缘对齐成一条竖线
-                Spacer(Modifier.height(10.dp))
-                ConsentRow(stringResource(R.string.perm_group_remind), stringResource(R.string.perm_items_remind))
-                Spacer(Modifier.height(8.dp))
-                ConsentRow(stringResource(R.string.perm_group_control), stringResource(R.string.perm_items_control))
-                Spacer(Modifier.height(8.dp))
-                ConsentRow(stringResource(R.string.perm_group_lock), stringResource(R.string.perm_items_lock))
-                // 14dp → 补充说明
-                Spacer(Modifier.height(14.dp))
-                Text(
-                    stringResource(R.string.perm_consent_body),
-                    fontSize = 13.sp,
-                    lineHeight = 21.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                // 18dp → 50dp 通栏主按钮；4dp → 44dp 文字按钮
-                Spacer(Modifier.height(18.dp))
-                Button(
-                    onClick = onConfirm,
-                    modifier = Modifier.fillMaxWidth().height(50.dp),
-                    shape = RoundedCornerShape(999.dp),
-                ) {
-                    Text(
-                        stringResource(R.string.perm_consent_ok),
-                        fontSize = 14.sp,
-                        lineHeight = 18.sp,
-                        fontWeight = FontWeight.Medium,
-                    )
-                }
-                Spacer(Modifier.height(4.dp))
-                TextButton(
-                    onClick = onLater,
-                    modifier = Modifier.fillMaxWidth().height(44.dp),
-                ) {
-                    Text(
-                        stringResource(R.string.perm_consent_later),
-                        fontSize = 14.sp,
-                        lineHeight = 18.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-        }
-    }
+        acknowledgeContent = true,
+        content = {
+            // 三组「组 + 项」上下排列；日文权限名较长也独占整行。
+            ConsentRow(stringResource(R.string.perm_group_remind), stringResource(R.string.perm_items_remind))
+            Spacer(Modifier.height(8.dp))
+            ConsentRow(stringResource(R.string.perm_group_control), stringResource(R.string.perm_items_control))
+            Spacer(Modifier.height(8.dp))
+            ConsentRow(stringResource(R.string.perm_group_lock), stringResource(R.string.perm_items_lock))
+            Spacer(Modifier.height(14.dp))
+            Text(
+                stringResource(R.string.perm_consent_body),
+                fontSize = 13.sp,
+                lineHeight = 21.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        },
+        actions = { canProceed ->
+            BambiDialogPrimaryButton(
+                stringResource(R.string.perm_consent_ok),
+                onClick = onConfirm,
+                enabled = canProceed,
+            )
+            Spacer(Modifier.height(4.dp))
+            BambiDialogSecondaryButton(stringResource(R.string.perm_consent_later), onClick = onLater)
+        },
+    )
 }
 
 /**
@@ -473,15 +661,23 @@ fun FirstRunLanguageDialog(onPick: (com.local.bambi.i18n.LocalePrefs.Lang) -> Un
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 Spacer(Modifier.height(12.dp))
-                LanguageChoice("中文") { onPick(com.local.bambi.i18n.LocalePrefs.Lang.ZH) }
-                Spacer(Modifier.height(8.dp))
-                LanguageChoice("English") { onPick(com.local.bambi.i18n.LocalePrefs.Lang.EN) }
-                Spacer(Modifier.height(8.dp))
-                LanguageChoice("日本語") { onPick(com.local.bambi.i18n.LocalePrefs.Lang.JA) }
-                Spacer(Modifier.height(8.dp))
-                LanguageChoice("Deutsch") { onPick(com.local.bambi.i18n.LocalePrefs.Lang.DE) }
-                Spacer(Modifier.height(8.dp))
-                LanguageChoice("Português (Brasil)") { onPick(com.local.bambi.i18n.LocalePrefs.Lang.PT) }
+                // 固定列表高度：以后语言增多只在弹窗内部滚动，不把弹窗越撑越长。
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(280.dp)
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    LanguageChoice("中文") { onPick(com.local.bambi.i18n.LocalePrefs.Lang.ZH) }
+                    Spacer(Modifier.height(8.dp))
+                    LanguageChoice("English") { onPick(com.local.bambi.i18n.LocalePrefs.Lang.EN) }
+                    Spacer(Modifier.height(8.dp))
+                    LanguageChoice("日本語") { onPick(com.local.bambi.i18n.LocalePrefs.Lang.JA) }
+                    Spacer(Modifier.height(8.dp))
+                    LanguageChoice("Deutsch") { onPick(com.local.bambi.i18n.LocalePrefs.Lang.DE) }
+                    Spacer(Modifier.height(8.dp))
+                    LanguageChoice("Português (Brasil)") { onPick(com.local.bambi.i18n.LocalePrefs.Lang.PT) }
+                }
             }
         }
     }

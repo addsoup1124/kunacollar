@@ -4,6 +4,8 @@ import android.content.Context
 import android.os.Build
 import android.util.Base64
 import android.util.Log
+import com.local.bambi.security.CredentialVault
+import com.local.bambi.security.SecretRead
 import io.github.muntashirakon.adb.AbsAdbConnectionManager
 import io.github.muntashirakon.adb.AdbStream
 import io.github.muntashirakon.adb.android.AdbMdns
@@ -35,10 +37,10 @@ import javax.security.auth.x500.X500Principal
  *   ② 点「使用配对码配对设备」，把通知栏里的 6 位配对码填进 App；这里通过 mDNS 找到配对端口后配对；
  *   ③ 连接已配对的 ADB 端口（mDNS `_adb-tls-connect._tcp`），拿到 uid=2000(shell) 的 shell，执行：
  *        settings put secure user_setup_complete 0
- *        CLASSPATH=/data/local/tmp/bambi-owner.jar app_process /system/bin RefreshSetup 0
+ *        CLASSPATH=/data/local/tmp/bambi-owner-<随机>.jar app_process /system/bin RefreshSetup 0
  *        dpm set-device-owner --user 0 com.local.bambi/com.local.bambi.admin.BambiDeviceAdminReceiver
  *        settings put secure user_setup_complete 1
- *        CLASSPATH=/data/local/tmp/bambi-owner.jar app_process /system/bin RefreshSetup 0
+ *        CLASSPATH=/data/local/tmp/bambi-owner-<随机>.jar app_process /system/bin RefreshSetup 0
  *      其中「user_setup_complete 先置 0 再调隐藏 API forceUpdateUserSetupComplete」是 Android 12+
  *      免清账号的绕过（同 Dhizuku / OwnDroid / WebviewKiosk 的做法）。
  *
@@ -51,7 +53,6 @@ object WirelessAdb {
     private const val KEY_PRIV = "priv"
     private const val KEY_CERT = "cert"
     private const val HELPER_ASSET = "owner_shell.jar"
-    private const val HELPER_REMOTE = "/data/local/tmp/bambi-owner.jar"
 
     /** [AbsAdbConnectionManager] 的简单实现：提供固定密钥对的 RSA 身份。 */
     private class Manager(
@@ -77,8 +78,8 @@ object WirelessAdb {
     /**
      * 读取（或首次生成）ADB 用的 RSA 密钥与自签证书。
      *
-     * 每次安装随机生成并保存在本应用私有 SharedPreferences 里；不放进 APK 内置的固定密钥，
-     * 避免 APK 被拆包后别人用同一把私钥冒充本机 ADB 主机。
+     * 每次安装随机生成，只以 Android Keystore AES-256-GCM 密文保存在本应用私有 SharedPreferences；
+     * 旧明文键读取时迁移，验证密文能解回原文后才删旧值。迁移/解密失败绝不默默生成新密钥（会丢配对）。
      */
     private fun loadOrCreateKey(ctx: Context): Pair<PrivateKey, Certificate> {
         // X509V3CertificateGenerator 内部用 "BC" 这个 Provider 名签名；不注册就会
@@ -93,19 +94,37 @@ object WirelessAdb {
             }
         }.onFailure { Log.w(TAG, "add BC provider failed: ${it.message}") }
         val sp = ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val privB64 = sp.getString(KEY_PRIV, null)
-        val certB64 = sp.getString(KEY_CERT, null)
-        if (privB64 != null && certB64 != null) {
-            runCatching {
-                val priv = KeyFactory.getInstance("RSA").generatePrivate(
-                    PKCS8EncodedKeySpec(Base64.decode(privB64, Base64.NO_WRAP))
+        val privRead = CredentialVault.read(sp, KEY_PRIV)
+        val certRead = CredentialVault.read(sp, KEY_CERT)
+        when {
+            privRead is SecretRead.Unreadable || certRead is SecretRead.Unreadable ->
+                failActivation(
+                    ActivationStage.ADB_KEY_UNREADABLE,
+                    "已保存的无线调试密钥无法解密（Android Keystore 密钥丢失或密文损坏）；请在系统无线调试里取消已配对设备后重新配对，不要清除应用数据",
                 )
-                val cert = CertificateFactory.getInstance("X.509").generateCertificate(
-                    ByteArrayInputStream(Base64.decode(certB64, Base64.NO_WRAP))
+            privRead is SecretRead.Value && certRead is SecretRead.Value -> {
+                val parsed = runCatching {
+                    val priv = KeyFactory.getInstance("RSA").generatePrivate(
+                        PKCS8EncodedKeySpec(Base64.decode(privRead.value, Base64.NO_WRAP))
+                    )
+                    val cert = CertificateFactory.getInstance("X.509").generateCertificate(
+                        ByteArrayInputStream(Base64.decode(certRead.value, Base64.NO_WRAP))
+                    )
+                    priv to cert
+                }.getOrNull()
+                if (parsed != null) return parsed
+                failActivation(
+                    ActivationStage.ADB_KEY_UNREADABLE,
+                    "已保存的无线调试密钥无法解析；请在系统无线调试里取消已配对设备后重新配对",
                 )
-                return priv to cert
-            }.onFailure { Log.w(TAG, "stored adb key unreadable: ${it.message}") }
+            }
+            privRead !is SecretRead.Missing || certRead !is SecretRead.Missing ->
+                failActivation(
+                    ActivationStage.ADB_KEY_UNREADABLE,
+                    "无线调试密钥存储不完整（只有私钥或证书之一）；请重新配对恢复",
+                )
         }
+        // 只有两处都确实没有记录（全新安装）才生成新密钥。
         val gen = KeyPairGenerator.getInstance("RSA")
         gen.initialize(2048)
         val kp = gen.generateKeyPair()
@@ -123,10 +142,20 @@ object WirelessAdb {
         certGen.setSignatureAlgorithm("SHA256withRSA")
         @Suppress("DEPRECATION")
         val cert = certGen.generateX509Certificate(kp.private)
-        sp.edit()
-            .putString(KEY_PRIV, Base64.encodeToString(kp.private.encoded, Base64.NO_WRAP))
-            .putString(KEY_CERT, Base64.encodeToString(cert.encoded, Base64.NO_WRAP))
-            .apply()
+        val saved = CredentialVault.writeAll(
+            sp,
+            mapOf(
+                KEY_PRIV to Base64.encodeToString(kp.private.encoded, Base64.NO_WRAP),
+                KEY_CERT to Base64.encodeToString(cert.encoded, Base64.NO_WRAP),
+            ),
+            synchronous = true,
+        )
+        if (!saved) {
+            failActivation(
+                ActivationStage.ADB_KEY_STORAGE_FAILED,
+                "无法用 Android Keystore 加密保存无线调试密钥，已中止（不会写入明文）；请重试",
+            )
+        }
         return kp.private to cert
     }
 
@@ -309,12 +338,6 @@ object WirelessAdb {
         }
     }
 
-    /**
-     * 激活设备所有者（并随后由界面调用 DeviceOwner.setUninstallBlocked(true)）。
-     *
-     * 整段 shell 脚本一次性执行：即使 dpm 失败，后面的恢复命令仍会跑，
-     * 避免 user_setup_complete 留在 0。
-     */
     fun activate(
         ctx: Context,
         mode: DeviceOwner.AdminMode = DeviceOwner.modePref(ctx),
@@ -322,105 +345,98 @@ object WirelessAdb {
         rawConnectAddress: String? = null,
         /** 切换模式时，在配对/检查/推送助手都完成之后、真正写入 dpm 之前调用（用来最后才释放旧身份）。 */
         beforeSetOwner: (() -> Unit)? = null,
-        /**
-         * 模式切换时释放掉的旧身份。目标模式激活失败后，在同一个无线 ADB 会话里
-         * 尝试把它重新激活（回滚），避免 OEM 拒绝 DO 时留下「无 owner」的可卸载窗口。
-         */
+        /** 模式切换时释放掉的旧身份；目标失败后在同一会话里尝试回滚，避免无 owner 窗口。 */
         fallbackMode: DeviceOwner.AdminMode? = null,
-
-        /** 可选外部 shell（Shizuku 备用通道）。非空时跳过 connectReady/配对，用同一个激活脚本。 */
-        externalShell: ((String) -> String)? = null,
+        /** 可选结构化执行器（Shizuku UserService 白名单）；非空时跳过无线 ADB 连接。 */
+        external: ActivationShell? = null,
     ): Result<Unit> = runCatching {
-        val m = if (externalShell == null) connectReady(ctx, rawConnectAddress) else null
-        val shellCall: (String) -> String = externalShell ?: { cmd -> shell(m!!, cmd) }
+        val m = if (external == null) connectReady(ctx, rawConnectAddress) else null
+        val sh: ActivationShell = external ?: AdbActivationShell(m!!)
+        var helperRemote: String? = null
         var setupZeroedWhileOwned = false
+        var markerSaved = false
+        var restoreAction: (() -> Boolean)? = null
         try {
-            val idOut = shellCall( "id")
-            if (!idOut.contains("uid=2000") && !idOut.contains("uid=0")) failActivation(ActivationStage.SHELL_UID_NOT_2000, "ADB 身份异常：${idOut.trim().take(120)}")
+            val idOut = sh.getIdentity()
+            if (!idOut.contains("uid=2000") && !idOut.contains("uid=0")) {
+                failActivation(ActivationStage.SHELL_UID_NOT_2000, "ADB 身份异常：${idOut.trim().take(120)}")
+            }
 
             // 标准模式(DO)与 Android 15+ 私密空间不能共存；在改任何系统设置、写 helper、设 DO 之前先查。
-            // 正常 dpm 会以“多用户存在”拒绝设 DO，但下面的 user_setup_complete 绕过会让它设成功，
-            // 所以必须先自己拦下，不能等系统移除已有私密空间。
-            if (mode == DeviceOwner.AdminMode.DO && !allowPrivateSpaceRemoval) {
-                val userDump = shellCall( "dumpsys user")
-                // 注意：dumpsys user 末尾的 user-type 注册表固定列出 android.os.usertype.profile.PRIVATE，
-                // 不能用全文 contains（会把没有私密空间的设备全部误判）。只匹配“已创建用户”的 Type 行；
-                // label 匹配也只允许出现在 UserInfo{...} 行里。
-                val hasPrivateSpace =
-                    Regex("(?im)^\\s*Type:\\s*android\\.os\\.usertype\\.profile\\.PRIVATE\\b")
-                        .containsMatchIn(userDump) ||
-                        userDump.lineSequence().any { line ->
-                            line.trimStart().startsWith("UserInfo{") &&
-                                (line.contains("Private Space", ignoreCase = true) || line.contains("私密空间"))
-                        }
-                Log.i(TAG, "pre-DO private-space check: $hasPrivateSpace")
-                if (hasPrivateSpace) failActivation(ActivationStage.DO_PRIVATE_SPACE_BLOCKED, "BAMBI_DO_PRIVATE_SPACE")
+            if (mode == DeviceOwner.AdminMode.DO && !allowPrivateSpaceRemoval && sh.hasPrivateSpace()) {
+                failActivation(ActivationStage.DO_PRIVATE_SPACE_BLOCKED, "BAMBI_DO_PRIVATE_SPACE")
             }
 
-            val helper = ctx.assets.open(HELPER_ASSET).use { it.readBytes() }
-            val b64 = Base64.encodeToString(helper, Base64.NO_WRAP)
-            val pushOut = shellCall( "echo '$b64' | base64 -d > $HELPER_REMOTE; ls -l $HELPER_REMOTE")
-            if (!pushOut.contains("bambi-owner.jar")) {
-                if (externalShell != null) {
-                    failActivation(ActivationStage.HELPER_PUSH_FAILED, "写入激活助手失败：${pushOut.trim().take(160)}")
+            // 改 0 前读取原始值（不假设一定是 1）；非法值直接中止，尚未改系统设置。
+            val pendingOriginal = if (SetupRecoveryStore.isPending(ctx)) SetupRecoveryStore.original(ctx) else null
+            val originalSetup = SetupRecoveryPolicy.originalForRetry(sh.getSetupComplete(), pendingOriginal) ?: failActivation(
+                ActivationStage.SETUP_STATE_QUERY_FAILED,
+                "无法读取 user_setup_complete（原值需为 0 / 1 / 未设置），已中止激活，尚未修改系统设置",
+            )
+
+            fun ensureRecoveryMarker() {
+                if (markerSaved) return
+                if (SetupRecoveryStore.isPending(ctx) && SetupRecoveryStore.original(ctx) == originalSetup) {
+                    markerSaved = true
+                    return
                 }
-                // 个别 ROM 没有 base64：退回直接往 shell 流里写文件（cat > 文件）
-                val st = m!!.openStream("shell:cat > $HELPER_REMOTE")
-                st.openOutputStream().use { os ->
-                    os.write(helper)
-                    os.flush()
+                if (!SetupRecoveryStore.markPending(ctx, originalSetup)) {
+                    failActivation(
+                        ActivationStage.SETUP_RECOVERY_MARK_FAILED,
+                        "无法保存 user_setup_complete 的恢复标记，已中止激活，尚未修改系统设置",
+                    )
                 }
-                st.close()
-                val check = shellCall( "ls -l $HELPER_REMOTE")
-                if (!check.contains("bambi-owner.jar")) {
-                    failActivation(ActivationStage.HELPER_PUSH_FAILED, "写入激活助手失败：${pushOut.trim().take(160)}")
-                }
+                markerSaved = true
             }
 
-            val ownerCommand = ownerCommandFor(mode)
-            val restore = "echo BAMBI_STEP=RESTORE_SETUP; " +
-                "settings put secure user_setup_complete 1; echo BAMBI_RC_SETUP1=\$?; " +
-                "CLASSPATH=$HELPER_REMOTE app_process /system/bin RefreshSetup 0; " +
-                "echo BAMBI_RC_REFRESH1=\$?; " +
-                "rm -f $HELPER_REMOTE; " +
-                "echo \"DOUT=\$OUT\"; echo \"POUT=\$OUT2\"; echo \"DRC=\$RC\""
-            val setup = "echo BAMBI_STEP=SETUP0; " +
-                "settings put secure user_setup_complete 0; echo BAMBI_RC_SETUP0=\$?; " +
-                "CLASSPATH=$HELPER_REMOTE app_process /system/bin RefreshSetup 0; " +
-                "echo BAMBI_RC_REFRESH0=\$?; "
+            /** 写回原始值（null 用 delete）并 RefreshSetup；两步都成功才清恢复标记。 */
+            fun restoreOriginalSetup(): Boolean {
+                val helper = helperRemote ?: return false
+                val setupOk = runCatching {
+                    when (originalSetup) {
+                        "1" -> sh.setSetupComplete(1)
+                        "0" -> sh.setSetupComplete(0)
+                        "null" -> sh.deleteSetupComplete()
+                        else -> false
+                    }
+                }.getOrDefault(false)
+                if (!setupOk) return false
+                val refreshOk = runCatching { sh.refreshSetup(helper) }.getOrDefault(false)
+                if (!refreshOk) return false
+                setupZeroedWhileOwned = false
+                if (SetupRecoveryStore.clear(ctx)) markerSaved = false
+                return true
+            }
+            restoreAction = { restoreOriginalSetup() }
+
+            val helperBytes = ctx.assets.open(HELPER_ASSET).use { it.readBytes() }
+            helperRemote = sh.installHelper(helperBytes)
+                ?: failActivation(ActivationStage.HELPER_PUSH_FAILED, "写入激活助手失败（随机临时文件 / chmod 600）")
+
+            val ownerStage = if (mode == DeviceOwner.AdminMode.DO) ActivationStage.DO_COMMAND_FAILED else ActivationStage.PO_COMMAND_FAILED
             if (beforeSetOwner != null) {
-                // 无 owner 窗口优化：把 user_setup_complete=0 与第一次 RefreshSetup
-                // 提前到旧 owner 还在时执行；释放后只剩 dpm 设置 + 恢复设置。
-                val preOut = shellCall( setup)
-                val setupOk = preOut.contains("BAMBI_RC_SETUP0=0")
-                val refreshOk = preOut.contains("BAMBI_RC_REFRESH0=0")
-                setupZeroedWhileOwned = setupOk
-                if (!setupOk || !refreshOk) {
-                    // 预置失败时绝不能先释放旧 owner，否则会留下无 owner 的项圈。
-                    failActivation(ActivationStage.SWITCH_PREP_FAILED, "BAMBI_SWITCH_PREP_FAILED\n" + preOut.trim().take(1500))
+                // 无 owner 窗口优化：把 user_setup_complete=0 与第一次 RefreshSetup 提前到旧 owner 还在时执行。
+                ensureRecoveryMarker()
+                setupZeroedWhileOwned = true
+                if (!sh.setSetupComplete(0)) {
+                    failActivation(ActivationStage.SWITCH_PREP_FAILED, "BAMBI_SWITCH_PREP_FAILED 无法把 user_setup_complete 置 0")
+                }
+                if (!sh.refreshSetup(helperRemote!!)) {
+                    failActivation(ActivationStage.SWITCH_PREP_FAILED, "BAMBI_SWITCH_PREP_FAILED RefreshSetup 失败")
                 }
                 beforeSetOwner.invoke()
-                // 目标 owner 命令单独跑（先不 restore/删助手）：失败时还能用同一 ADB 会话回滚旧身份。
-                setupZeroedWhileOwned = true
-                val out = shellCall(
-                    ownerCommand +
-                        "echo \"DOUT=\$OUT\"; echo \"POUT=\$OUT2\"; echo \"DRC=\$RC\""
-                )
+                val out = sh.setOwner(mode)
                 Log.i(TAG, "activate target output: ${out.replace("\n", " | ").take(400)}")
                 if (!out.contains("Success")) {
-                    val steps = out.lineSequence()
-                        .map { it.trim() }
-                        .filter { it.startsWith("BAMBI_") }
-                        .joinToString(" | ")
-                        .take(600)
                     if (fallbackMode != null && fallbackMode != mode) {
                         Log.w(TAG, "target mode failed; rollback to $fallbackMode")
-                        val rb = shellCall( setup + ownerCommandFor(fallbackMode) + restore)
-                        if (rb.contains("BAMBI_RC_SETUP1=0")) setupZeroedWhileOwned = false
-                        Log.i(TAG, "rollback output: ${rb.replace("\n", " | ").take(400)}")
-                        if (rb.contains("Success")) {
-                            // 旧 owner 重新激活成功：还要等 DPM 缓存更新，并把防卸载/组织名一起恢复，
-                            // 否则只有 owner、没有 uninstallBlocked 仍然不算佩戴态。
+                        val rbSetup = runCatching {
+                            sh.setSetupComplete(0) && sh.refreshSetup(helperRemote!!)
+                        }.getOrDefault(false)
+                        val rbOwner = runCatching { sh.setOwner(fallbackMode) }.getOrDefault("")
+                        val rbRestored = restoreOriginalSetup()
+                        Log.i(TAG, "rollback output: setup=$rbSetup restored=$rbRestored ${rbOwner.replace("\n", " | ").take(400)}")
+                        if (rbOwner.contains("Success")) {
                             val wantState = when (fallbackMode) {
                                 DeviceOwner.AdminMode.DO -> DeviceOwner.OwnerState.DO
                                 DeviceOwner.AdminMode.PO -> DeviceOwner.OwnerState.PO
@@ -446,88 +462,62 @@ object WirelessAdb {
                             if (ownerBack && blockedBack) {
                                 failActivation(
                                     ActivationStage.SWITCH_ROLLBACK_OK,
-                                    "BAMBI_SWITCH_ROLLBACK_OK\n" +
-                                        (if (steps.isNotBlank()) "steps=$steps\n" else "") +
-                                        out.trim().take(1200)
+                                    "BAMBI_SWITCH_ROLLBACK_OK\n" + out.trim().take(1200),
                                 )
                             }
                             failActivation(
                                 ActivationStage.SWITCH_ROLLBACK_INCOMPLETE,
                                 "BAMBI_SWITCH_ROLLBACK_INCOMPLETE ownerBack=$ownerBack blockedBack=$blockedBack\n" +
-                                    (if (steps.isNotBlank()) "steps=$steps\n" else "") +
-                                    out.trim().take(1200) + "\nROLLBACK:\n" + rb.trim().take(1200)
+                                    out.trim().take(1200) + "\nROLLBACK:\n" + rbOwner.trim().take(1200),
                             )
                         }
                         failActivation(
                             ActivationStage.SWITCH_ROLLBACK_FAILED,
                             "BAMBI_SWITCH_ROLLBACK_FAILED\n" +
-                                (if (steps.isNotBlank()) "steps=$steps\n" else "") +
-                                out.trim().take(1200) + "\nROLLBACK:\n" + rb.trim().take(1200)
+                                out.trim().take(1200) + "\nROLLBACK:\n" + rbOwner.trim().take(1200),
                         )
                     }
-                    failActivation(
-                        if (mode == DeviceOwner.AdminMode.DO) ActivationStage.DO_COMMAND_FAILED else ActivationStage.PO_COMMAND_FAILED,
-                        (if (steps.isNotBlank()) "steps=$steps\n" else "") +
-                            out.trim().take(1500).ifBlank { "dpm 没有返回成功" }
-                    )
+                    failActivation(ownerStage, out.trim().take(1500).ifBlank { "dpm 没有返回成功" })
                 }
-                val restoreOut = shellCall( restore)
-                if (restoreOut.contains("BAMBI_RC_SETUP1=0")) setupZeroedWhileOwned = false
+                if (!restoreOriginalSetup()) {
+                    Log.w(TAG, "user_setup_complete restore not verified; recovery marker kept")
+                }
             } else {
-                // 非切换路径保持原先的一口气脚本（含 setup / owner / restore）。
+                ensureRecoveryMarker()
                 setupZeroedWhileOwned = true
-                val out = shellCall( setup + ownerCommand + restore)
-                if (out.contains("BAMBI_RC_SETUP1=0")) setupZeroedWhileOwned = false
+                if (!sh.setSetupComplete(0)) {
+                    failActivation(ownerStage, "无法把 user_setup_complete 置 0")
+                }
+                if (!sh.refreshSetup(helperRemote!!)) {
+                    failActivation(ownerStage, "RefreshSetup（置 0 后）失败")
+                }
+                val out = sh.setOwner(mode)
                 Log.i(TAG, "activate output: ${out.replace("\n", " | ").take(400)}")
                 if (!out.contains("Success")) {
-                    val steps = out.lineSequence()
-                        .map { it.trim() }
-                        .filter { it.startsWith("BAMBI_") }
-                        .joinToString(" | ")
-                        .take(600)
-                    failActivation(
-                        if (mode == DeviceOwner.AdminMode.DO) ActivationStage.DO_COMMAND_FAILED else ActivationStage.PO_COMMAND_FAILED,
-                        (if (steps.isNotBlank()) "steps=$steps\n" else "") +
-                            out.trim().take(1500).ifBlank { "dpm 没有返回成功" }
-                    )
+                    failActivation(ownerStage, out.trim().take(1500).ifBlank { "dpm 没有返回成功" })
+                }
+                if (!restoreOriginalSetup()) {
+                    Log.w(TAG, "user_setup_complete restore not verified; recovery marker kept")
                 }
             }
-            // 戴上项圈的同时把权限体检里的权限全部补上（都走同一个 shell）。
-            // 失败只记日志，不影响设备所有者激活。
+
+            // 戴上项圈的同时尝试补齐权限（走同一结构化执行器）；失败只记日志，不影响 owner 激活。
             runCatching {
-                val pkg = ctx.packageName
-                val grantCmd =
-                    "pm grant $pkg android.permission.POST_NOTIFICATIONS; " +
-                        "pm grant $pkg android.permission.CAMERA; " +
-                        "pm grant $pkg android.permission.ACCESS_FINE_LOCATION; " +
-                        "pm grant $pkg android.permission.ACCESS_COARSE_LOCATION; " +
-                        "pm grant $pkg android.permission.BLUETOOTH_CONNECT; " +
-                        "pm grant $pkg android.permission.BLUETOOTH_SCAN; " +
-                        "pm grant $pkg android.permission.READ_MEDIA_AUDIO; " +
-                        "pm grant $pkg android.permission.READ_EXTERNAL_STORAGE; " +
-                        "pm grant $pkg android.permission.WRITE_SECURE_SETTINGS; " +
-                        "appops set $pkg SYSTEM_ALERT_WINDOW allow; " +
-                        "appops set $pkg WRITE_SETTINGS allow; " +
-                        "appops set $pkg GET_USAGE_STATS allow; " +
-                        "appops set $pkg SCHEDULE_EXACT_ALARM allow; " +
-                        "appops set $pkg USE_FULL_SCREEN_INTENT allow; " +
-                        "cmd notification allow_dnd $pkg; " +
-                        "dumpsys deviceidle whitelist +$pkg; " +
-                        "echo GRANT_DONE"
-                val grantOut = shellCall( grantCmd)
+                val grantOut = sh.grantActivationPermissions(ctx.packageName)
                 Log.i(TAG, "grant output: ${grantOut.replace("\n", " | ").take(300)}")
             }.onFailure { Log.w(TAG, "grant permissions failed: ${it.message}") }
         } finally {
             if (setupZeroedWhileOwned) {
                 runCatching {
-                    shellCall( "settings put secure user_setup_complete 1; " +
-                        "CLASSPATH=$HELPER_REMOTE app_process /system/bin RefreshSetup 0; " +
-                        "rm -f $HELPER_REMOTE")
+                    if (restoreAction?.invoke() != true) {
+                        Log.w(TAG, "finally restore user_setup_complete not verified; recovery marker kept")
+                    }
                 }
             }
+            helperRemote?.let { p -> runCatching { sh.deleteHelper(p) } }
             if (m != null) {
                 // 无线调试只用于这一次激活：无论成败都关掉，不留着开放 ADB 端口
-                runCatching { shell(m, "settings put global adb_wifi_enabled 0") }
+                runCatching { sh.disableWirelessAdb() }
                 runCatching { m.disconnect() }
             }
         }
@@ -552,6 +542,57 @@ object WirelessAdb {
         )
     }
 
+    /** 本机无线 ADB 的结构化执行器：内部仍走固定 shell 脚本，但参数由服务端代码限定。 */
+    private class AdbActivationShell(private val m: AbsAdbConnectionManager) : ActivationShell {
+        private fun ok(out: String, marker: String) = out.contains("$marker=0")
+
+        override fun getIdentity(): String = shell(m, "id")
+        override fun hasPrivateSpace(): Boolean = PrivateSpacePolicy.hasPrivateSpace(shell(m, "dumpsys user"))
+        override fun getSetupComplete(): String = shell(m, "settings get secure user_setup_complete")
+        override fun setSetupComplete(value: Int): Boolean {
+            if (value !in 0..1) return false
+            return ok(shell(m, "settings put secure user_setup_complete $value; echo BAMBI_RC_SETUP_VAL=\$?"), "BAMBI_RC_SETUP_VAL")
+        }
+        override fun deleteSetupComplete(): Boolean =
+            ok(shell(m, "settings delete secure user_setup_complete; echo BAMBI_RC_SETUP_DEL=\$?"), "BAMBI_RC_SETUP_DEL")
+        override fun refreshSetup(helperPath: String): Boolean =
+            ok(shell(m, "CLASSPATH=$helperPath app_process /system/bin RefreshSetup 0; echo BAMBI_RC_REFRESH_VAL=\$?"), "BAMBI_RC_REFRESH_VAL")
+
+        override fun installHelper(data: ByteArray): String? {
+            val path = SetupRecoveryPolicy.newHelperRemotePath()
+            val b64 = Base64.encodeToString(data, Base64.NO_WRAP)
+            val pushOut = shell(
+                m,
+                "echo '$b64' | base64 -d > $path; echo BAMBI_RC_WRITE=\$?; " +
+                    "chmod 600 $path; echo BAMBI_RC_CHMOD=\$?; ls -l $path",
+            )
+            if (pushOut.contains("BAMBI_RC_WRITE=0") && pushOut.contains("BAMBI_RC_CHMOD=0") && pushOut.contains(path)) {
+                return path
+            }
+            // 个别 ROM 没有 base64：退回直接往 shell 流里写文件（cat > 随机临时路径）
+            runCatching {
+                val st = m.openStream("shell:cat > $path")
+                st.openOutputStream().use { os ->
+                    os.write(data)
+                    os.flush()
+                }
+                st.close()
+            }
+            val check = shell(m, "chmod 600 $path; echo BAMBI_RC_CHMOD=\$?; ls -l $path")
+            if (check.contains("BAMBI_RC_CHMOD=0") && check.contains(path)) return path
+            runCatching { shell(m, "rm -f $path") }
+            return null
+        }
+
+        override fun setOwner(mode: DeviceOwner.AdminMode): String =
+            shell(m, ownerCommandFor(mode) + "echo \"DOUT=\$OUT\"; echo \"POUT=\$OUT2\"; echo \"DRC=\$RC\"")
+
+        override fun grantActivationPermissions(packageName: String): String = shell(m, grantCommand(packageName))
+        override fun disableWirelessAdb(): Boolean =
+            ok(shell(m, "settings put global adb_wifi_enabled 0; echo BAMBI_RC_WIFI_OFF=\$?"), "BAMBI_RC_WIFI_OFF")
+        override fun deleteHelper(helperPath: String) { shell(m, "rm -f $helperPath") }
+    }
+
     private fun failActivation(stage: String, message: String): Nothing =
         throw ActivationFailure(stage, message)
 
@@ -568,4 +609,24 @@ object WirelessAdb {
                 "OUT2=\$(dpm set-profile-owner --user 0 ${DeviceOwner.COMPONENT} 2>&1); RC=\$?; " +
                 "echo BAMBI_RC_DPM=\$RC; "
     }
+
+    /** 激活成功后尝试补齐权限（固定命令，pkg 来自本应用包名）。 */
+    private fun grantCommand(pkg: String): String =
+        "pm grant $pkg android.permission.POST_NOTIFICATIONS; " +
+            "pm grant $pkg android.permission.CAMERA; " +
+            "pm grant $pkg android.permission.ACCESS_FINE_LOCATION; " +
+            "pm grant $pkg android.permission.ACCESS_COARSE_LOCATION; " +
+            "pm grant $pkg android.permission.BLUETOOTH_CONNECT; " +
+            "pm grant $pkg android.permission.BLUETOOTH_SCAN; " +
+            "pm grant $pkg android.permission.READ_MEDIA_AUDIO; " +
+            "pm grant $pkg android.permission.READ_EXTERNAL_STORAGE; " +
+            "pm grant $pkg android.permission.WRITE_SECURE_SETTINGS; " +
+            "appops set $pkg SYSTEM_ALERT_WINDOW allow; " +
+            "appops set $pkg WRITE_SETTINGS allow; " +
+            "appops set $pkg GET_USAGE_STATS allow; " +
+            "appops set $pkg SCHEDULE_EXACT_ALARM allow; " +
+            "appops set $pkg USE_FULL_SCREEN_INTENT allow; " +
+            "cmd notification allow_dnd $pkg; " +
+            "dumpsys deviceidle whitelist +$pkg; " +
+            "echo GRANT_DONE"
 }

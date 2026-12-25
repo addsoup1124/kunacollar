@@ -6,15 +6,14 @@
  *
  * 配合流程（Android 12+ 免清账号绕过）：
  *   settings put secure user_setup_complete 0
- *   CLASSPATH=/data/local/tmp/bambi-owner.jar app_process /system/bin RefreshSetup 0
+ *   CLASSPATH=/data/local/tmp/bambi-owner-<随机>.jar app_process /system/bin RefreshSetup 0
  *   dpm set-device-owner --user 0 com.local.bambi/com.local.bambi.admin.BambiDeviceAdminReceiver
  *   settings put secure user_setup_complete 1
- *   CLASSPATH=/data/local/tmp/bambi-owner.jar app_process /system/bin RefreshSetup 0
+ *   CLASSPATH=/data/local/tmp/bambi-owner-<随机>.jar app_process /system/bin RefreshSetup 0
  *
- * 编译：
- *   javac --release 8 RefreshSetup.java
- *   d8 --min-api 31 --output out RefreshSetup.class
- *   （把 out/classes.dex 压成 jar：classes.dex 在根目录，存成 app/src/main/assets/owner_shell.jar）
+ * 编译/校验（固定 JDK 17 + build-tools 36.1.0，产物可重复）：
+ *   powershell -File tools/ownershell/build-owner-shell.ps1            # 重建 app/src/main/assets/owner_shell.jar
+ *   powershell -File tools/ownershell/build-owner-shell.ps1 -VerifyOnly # 校验资产与源码一致
  *
  * 只用标准 JDK 编译（全部是反射调用，不依赖 android.jar）。
  */

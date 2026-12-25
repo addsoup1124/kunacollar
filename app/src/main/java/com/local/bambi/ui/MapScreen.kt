@@ -1,4 +1,4 @@
-﻿package com.local.bambi.ui
+package com.local.bambi.ui
 
 import android.Manifest
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -97,6 +97,8 @@ fun MapScreen(store: TaskStore, onRevealNav: () -> Unit) {
     val map by MapStore.map.collectAsState()
     val mapStatus by MapStore.status.collectAsState()
     val mapError by MapStore.error.collectAsState()
+    val mapConsent by MapStore.pendingConsent.collectAsState()
+    mapConsent?.let { pending -> MapConsentDialog(pending) }
 
     val mode = store.mode
     val task: GenTask = remember(mode) { TaskBoard.forEpochDay(TaskBoard.todayEpochDay(), mode) }
@@ -414,7 +416,7 @@ fun MapScreen(store: TaskStore, onRevealNav: () -> Unit) {
                         style = MaterialTheme.typography.labelSmall,
                         color = c.error,
                         modifier = Modifier.clickable {
-                            fix?.let { MapStore.ensureFor(ctx, it.lat, it.lon) }
+                            fix?.let { MapStore.requestNetworkAgain(ctx, it.lat, it.lon) }
                         },
                     )
                 }

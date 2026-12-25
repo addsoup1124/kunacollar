@@ -42,6 +42,7 @@ class ApiClientBoundsTest {
         val requestOut = TrackingOutputStream()
         val headers = LinkedHashMap<String, String>()
         private var methodValue = "GET"
+        var followRedirectsValue: Boolean? = null
         var disconnected = false
         var inputOpened = false
         var errorOpened = false
@@ -79,6 +80,12 @@ class ApiClientBoundsTest {
         }
 
         override fun getRequestProperty(key: String): String? = headers[key]
+
+        override fun setInstanceFollowRedirects(follow: Boolean) {
+            followRedirectsValue = follow
+        }
+
+        override fun getInstanceFollowRedirects(): Boolean = followRedirectsValue ?: true
     }
 
     private fun jsonResponse(content: String): String =
@@ -87,6 +94,7 @@ class ApiClientBoundsTest {
     private fun call(
         conn: FakeHttpConnection,
         tooLargeMessage: (Int) -> String = { code -> "too-large-$code" },
+        redirectMessage: (Int) -> String = { code -> "redirect-$code" },
     ): String = ApiClient.executeChat(
         url = "https://example.invalid/v1/chat/completions",
         key = "test-key",
@@ -94,6 +102,7 @@ class ApiClientBoundsTest {
         timeoutMs = 12345,
         openConnection = { conn },
         tooLargeMessage = tooLargeMessage,
+        redirectMessage = redirectMessage,
     )
 
     @Test
@@ -117,6 +126,7 @@ class ApiClientBoundsTest {
         assertTrue(conn.doOutput)
         assertEquals("application/json; charset=utf-8", conn.getRequestProperty("Content-Type"))
         assertEquals("Bearer test-key", conn.getRequestProperty("Authorization"))
+        assertEquals(false, conn.followRedirectsValue)
         assertTrue(conn.disconnected)
     }
 
@@ -198,4 +208,29 @@ class ApiClientBoundsTest {
         assertTrue(conn.requestOut.closed)
         assertTrue(conn.disconnected)
     }
+
+    @Test
+    fun redirectResponse_3xxIsRejectedWithoutFollowingOrReadingBody() {
+        for (code in listOf(301, 302, 303, 307, 308)) {
+            val conn = FakeHttpConnection(URL("https://example.invalid/v1/chat/completions")).apply {
+                this.code = code
+                successBody = TrackingInputStream("<html>redirect body</html>".toByteArray())
+                errorBody = TrackingInputStream("error redirect body".toByteArray())
+            }
+            try {
+                call(conn)
+                fail("expected ApiError for HTTP $code")
+            } catch (e: ApiClient.ApiError) {
+                assertEquals("redirect-$code", e.message)
+            }
+            assertEquals(false, conn.followRedirectsValue)
+            assertFalse("3xx 不应读取成功流", conn.inputOpened)
+            assertFalse("3xx 不应读取错误流", conn.errorOpened)
+            assertFalse(conn.successBody!!.closed)
+            assertFalse(conn.errorBody!!.closed)
+            assertTrue(conn.requestOut.closed)
+            assertTrue(conn.disconnected)
+        }
+    }
+
 }

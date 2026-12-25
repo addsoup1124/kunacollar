@@ -1,7 +1,9 @@
 package com.local.bambi.perm
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** 「一键补齐」/提醒/相机/定位 的权限提示顺序与去重规则（JVM）。 */
@@ -19,6 +21,7 @@ class PermissionFlowTest {
         usageAccessOk: Boolean = true,
         cameraGranted: Boolean = true,
         audioReadGranted: Boolean = true,
+        accessibilityOk: Boolean = true,
     ) = PermissionSnapshot(
         notificationsGranted = notificationsGranted,
         bluetoothMissing = bluetoothMissing,
@@ -31,6 +34,7 @@ class PermissionFlowTest {
         usageAccessOk = usageAccessOk,
         cameraGranted = cameraGranted,
         audioReadGranted = audioReadGranted,
+        accessibilityOk = accessibilityOk,
     )
 
     private val allMissing = PermissionSnapshot(
@@ -216,5 +220,47 @@ class PermissionFlowTest {
         assertEquals(PermissionStep.AUDIO_READ, p.next(s))
         assertEquals(PermissionStep.DONE, p.next(s))
         assertNull(p.pending)
+    }
+
+    @Test
+    fun blockApps_promptsAccessibilityThenOverlayThenUsage() {
+        val p = PermissionFlowPlanner()
+        p.request(PermNeed.BLOCK_APPS)
+        val s = ok(accessibilityOk = false, overlayOk = false, usageAccessOk = false, writeSettingsOk = false)
+        assertEquals(PermissionStep.ACCESSIBILITY, p.next(s))
+        assertEquals(PermissionStep.OVERLAY, p.next(s))
+        assertEquals(PermissionStep.USAGE_ACCESS, p.next(s))
+        assertEquals(PermissionStep.DONE, p.next(s))
+        assertNull(p.pending)
+        // 写 Secure 设置权限不是限制应用所需
+        assertFalse(PermissionFlowPlanner.ready(PermNeed.BLOCK_APPS, ok(accessibilityOk = false)))
+        assertTrue(PermissionFlowPlanner.ready(PermNeed.BLOCK_APPS, ok(writeSettingsOk = false)))
+    }
+
+    @Test
+    fun lockTerm_promptsAccessibilityOverlayUsageThenWriteSettings() {
+        val p = PermissionFlowPlanner()
+        p.request(PermNeed.LOCK_TERM)
+        val s = ok(accessibilityOk = false, overlayOk = false, usageAccessOk = false, writeSettingsOk = false)
+        assertEquals(PermissionStep.ACCESSIBILITY, p.next(s))
+        assertEquals(PermissionStep.OVERLAY, p.next(s))
+        assertEquals(PermissionStep.USAGE_ACCESS, p.next(s))
+        assertEquals(PermissionStep.WRITE_SETTINGS, p.next(s))
+        assertEquals(PermissionStep.DONE, p.next(s))
+        assertTrue(PermissionFlowPlanner.ready(PermNeed.LOCK_TERM, ok()))
+        assertFalse(PermissionFlowPlanner.ready(PermNeed.LOCK_TERM, ok(writeSettingsOk = false)))
+        assertFalse(PermissionFlowPlanner.ready(PermNeed.LOCK_TERM, ok(accessibilityOk = false)))
+        assertFalse(PermissionFlowPlanner.ready(PermNeed.LOCK_TERM, ok(overlayOk = false)))
+    }
+
+    @Test
+    fun uniform_requiresOnlyWriteSettings() {
+        val p = PermissionFlowPlanner()
+        p.request(PermNeed.UNIFORM)
+        val s = ok(writeSettingsOk = false, overlayOk = false, accessibilityOk = false)
+        assertEquals(PermissionStep.WRITE_SETTINGS, p.next(s))
+        assertEquals(PermissionStep.DONE, p.next(s))
+        assertFalse(PermissionFlowPlanner.ready(PermNeed.UNIFORM, s))
+        assertTrue(PermissionFlowPlanner.ready(PermNeed.UNIFORM, ok(overlayOk = false, accessibilityOk = false)))
     }
 }

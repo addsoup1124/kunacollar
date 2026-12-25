@@ -60,4 +60,30 @@ class SecurityGuardsTest {
         }
         assertEquals("999999", SecurityGuards.nextSixDigitCode(high))
     }
+
+    @Test
+    fun sanitizeFileNameSegment_keepsOnlySafeAsciiAndBoundsLength() {
+        assertEquals("imp-safe_1-a", SecurityGuards.sanitizeFileNameSegment("imp-safe_1-a"))
+        assertEquals("a_b_c", SecurityGuards.sanitizeFileNameSegment("../a/b:c/"))
+        assertEquals("item", SecurityGuards.sanitizeFileNameSegment("../../", fallback = "item"))
+        assertEquals(64, SecurityGuards.sanitizeFileNameSegment("a".repeat(100)).length)
+    }
+
+    @Test
+    fun validateHttpsChatEndpoint_acceptsOnlyCleanHttpsUrls() {
+        assertEquals(
+            "https://api.example.com/v1/chat/completions",
+            SecurityGuards.validateHttpsChatEndpoint(" https://api.example.com/v1/ "),
+        )
+        assertEquals(
+            "https://api.example.com/v1/chat/completions",
+            SecurityGuards.validateHttpsChatEndpoint("HTTPS://api.example.com/v1/chat/completions"),
+        )
+        assertNull(SecurityGuards.validateHttpsChatEndpoint("http://api.example.com/v1"))
+        assertNull(SecurityGuards.validateHttpsChatEndpoint("https:///v1"))
+        assertNull(SecurityGuards.validateHttpsChatEndpoint("https://user:pass@api.example.com/v1"))
+        assertNull(SecurityGuards.validateHttpsChatEndpoint("https://api.example.com/v1?key=1"))
+        assertNull(SecurityGuards.validateHttpsChatEndpoint("https://api.example.com/v1#frag"))
+        assertNull(SecurityGuards.validateHttpsChatEndpoint(""))
+    }
 }

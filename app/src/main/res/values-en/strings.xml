@@ -406,7 +406,7 @@
     <string name="k_testing">Testing...</string>
     <string name="k_start_test">Start test</string>
     <string name="k_ok">Connected</string>
-    <string name="k_footer">Saved immediately. The key stays in local SharedPreferences</string>
+    <string name="k_footer">Saved immediately. The API key stays on this device and is encrypted with the system keystore.</string>
     <!-- 其余界面带插值的文案 -->
     <string name="b_tag_term_done">%1$s · this term is finished</string>
     <string name="b_tag_day_done">%1$s · today is done</string>
@@ -451,6 +451,8 @@
     <string name="rn_sound_body2">Return after granting to retry</string>
     <string name="rn_sound_note">Wallpaper and launcher name are unaffected</string>
     <string name="rn_a11y_title">App limits are not working</string>
+    <string name="rn_perm_title">Permissions need attention</string>
+    <string name="rn_perm_body">These permissions are currently off: %1$s. Tap to open the relevant system settings; if you do not need an item, ignore this or leave it off in system settings.</string>
     <string name="rn_a11y_body">Accessibility is off, so app limits do not work; re-enable it in system settings.</string>
     <string name="rn_a11y_body2">Accessibility is off; blocked apps are not intercepted</string>
     <string name="rn_a11y_body3">Apps cannot enable it themselves; open it in system settings.</string>
@@ -557,10 +559,13 @@
     <string name="lt_counted">Days counted: %1$d</string>
     <string name="lv_bad_output">Cannot parse the model reply: %1$s</string>
     <string name="ac_conn_fail">Connection failed: %1$s</string>
-    <string name="ac_not_json">Response is not JSON: %1$s</string>
+    <string name="ac_not_json">The server returned content in an unexpected format</string>
     <string name="ac_server_error">Server error: %1$s</string>
-    <string name="ac_no_choices">Response has no choices: %1$s</string>
+    <string name="ac_no_choices">The server returned an incomplete result</string>
+    <string name="ac_unexpected_response">The server returned an unrecognized error response</string>
     <string name="ac_response_too_large">HTTP %1$d: response body exceeds the %2$s limit</string>
+    <string name="ac_redirect_blocked">The server asked to redirect to another address. To protect your API key, automatic redirects were blocked.</string>
+    <string name="ac_bad_endpoint">The endpoint format is invalid. Enter a valid address starting with https:// without a username, password, or extra parameters.</string>
     <string name="wu_lock_term">Lock term %1$d/%2$d</string>
     <string name="wu_day">Day %1$d · %2$d/%3$d</string>
     <string name="wu_today">Today %1$d/%2$d</string>
@@ -699,6 +704,12 @@
     <string name="gl_archived">Archive</string>
     <string name="gl_archive_batch">%1$s · %2$d photos</string>
     <string name="gl_view_title">DAY %1$d · %2$s</string>
+    <string name="gl_share">Share / export</string>
+    <string name="gl_share_title">Export photo</string>
+    <string name="gl_share_body">Choose an export option (only a temporary copy is created; the original archive photo is untouched):\n\n• Keep original info: keeps camera, time, location, and other photo details.\n• Remove sensitive info: fixes orientation on a new copy without camera, location, or shooting time.</string>
+    <string name="gl_share_keep">Keep original info</string>
+    <string name="gl_share_strip">Remove sensitive info</string>
+    <string name="gl_export_failed">Export failed. Please try again.</string>
     <string name="gl_del_title">Delete this photo?</string>
     <string name="gl_del_body">Only the copy inside the app is removed; the original in your gallery is untouched.</string>
     <string name="res_title">Resources</string>
@@ -857,6 +868,14 @@
     <string name="au_old_android">Wireless pairing requires Android 11 or later; on older systems activate with ADB from a PC.</string>
         <string name="au_pc_cmd">adb shell dpm set-device-owner --user 0 com.local.bambi/com.local.bambi.admin.BambiDeviceAdminReceiver</string>
     <string name="au_pc_note">If the phone has accounts, use the wireless debugging flow above (it handles the user_setup_complete workaround automatically).</string>
+    <string name="sr_title">Last wear wasn’t finished</string>
+    <string name="sr_body">The last wear flow was interrupted while finishing up, so some settings may not be fully restored.\n\nPlease do not clear Bambi’s app data or uninstall it, and do not change system settings yourself.\n\nRestart your phone normally, then open Bambi again to see whether this notice is gone. If it still appears, make sure Wi-Fi is connected and return to the Collar page to tap Wear again or switch the mode once so the app can finish the remaining steps.</string>
+    <string name="sr_ok">Got it</string>
+    <string name="map_privacy_title">Fetch map online?</string>
+    <string name="map_privacy_body">This phone does not have an offline map for your current location yet. Continuing sends the following location information to the public OpenStreetMap data services (Overpass):\n\n• Location: %1$s, %2$s\n• Area: about %3$s km around it\n\nYour IP address is visible to them just like when visiting a normal website. If the first service does not respond, the following services are tried in order and the same location may be sent to several providers:\n%4$s\n\nChoosing “Stay offline” sends no location information; downloaded maps remain available offline.</string>
+    <string name="map_privacy_allow">Allow online fetch</string>
+    <string name="map_privacy_deny">Not now</string>
+    <string name="map_privacy_declined">Online map lookup cancelled. Cached maps remain available offline; tap to choose again.</string>
     <string name="au_off_title">It won\'t come off.</string>
     <string name="au_off_body">The collar is welded shut. Keep it on and go back to training.</string>
     <string name="au_off_ok">Take off</string>
@@ -875,8 +894,9 @@
     <string name="au_auto_done">Collar on; uninstall blocking is active.</string>
     <string name="au_auto_failed">Failed. Try again.</string>
     <string name="au_auto_confirm_title">Put on the collar?</string>
-    <string name="au_auto_confirm_body">%1$s\n\nConnect to Wi-Fi first. After confirmation, Wireless debugging opens, pairing completes and activation runs automatically. If accessibility is off, enable it by the guide first. Do not use the phone until the process finishes.</string>
-    <string name="au_auto_confirm_do_warning">When Standard mode (Device Owner) activates, the system automatically applies restrictions: Android 15+ Private Space is removed here, and app cloning / dual apps (clone profiles) is restricted by the system (new clones cannot be created; existing ones may stop working). Cancel and switch the mode to Private to keep them.</string>
+    <string name="au_auto_confirm_body">%1$s\n\nWearing requires Wi-Fi. After you confirm, the app completes setup automatically, temporarily turning on wireless debugging if needed and turning it off afterwards. If asked to enable accessibility, follow the guide. Do not use the phone until setup finishes.</string>
+    <string name="au_auto_confirm_do_warning">Standard mode takes control of some system settings: on Android 15+, Private Space will be removed; app cloning/dual apps will be restricted (new clones cannot be created, and existing ones may stop working). To keep them, cancel and change the mode to “Private”.</string>
+    <string name="au_batch_grant_disclosure">During setup, Bambi tries to automatically turn on these permissions: notifications, camera, precise/approximate location, Bluetooth connect and scan, audio media access (where applicable), Do Not Disturb access, display over other apps, modify system settings, usage access, exact alarms, full-screen notifications, battery optimization exemption, and similar. Not every phone/version will allow all of them; the system permissions page is authoritative. Nearby devices and local network permissions are still requested separately by system dialogs.\n\nAutomatic permissions are attempted after basic setup and before the final binding check. If the last step fails, some permissions may already be enabled. You can turn them off under System → Apps → Bambi → Permissions; some special permissions have their own system settings pages.</string>
     <string name="au_auto_confirm_ok">Put it on</string>
 
     <string name="au_busy">Putting it on…</string>

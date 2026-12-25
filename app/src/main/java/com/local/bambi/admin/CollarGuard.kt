@@ -14,9 +14,10 @@ import java.security.MessageDigest
  * 项圈状态的“应用数据之外”备份镜像。
  *
  * 存在共享存储 MediaStore.Downloads/Bambi/bambi_collar_guard.txt：
- *  - 清应用数据（pm clear）不会删它；
- *  - 三处镜像（本地 / 本文件 / owner 时的系统限制）全缺时，Collar 仍从 closes=0 开始；
- *  - 本文件在公共下载目录，用户可改可删；校验码只用代码里的公开盐，不是防篡改签名。
+ *  - 清应用数据（pm clear）通常不会删它（Android 14+ 可能清掉 OWNER_PACKAGE_NAME 导致查不到）；
+ *  - 本文件在公共下载目录，用户/其它有权限者可改可删；校验码只用代码里的公开盐，不是防篡改签名；
+ *  - [Collar.mergeSources] 只把本地 / 系统限制当可信来源：任一有记录就忽略本文件；
+ *    可信来源全缺时也只允许恢复到 Counted(2)，绝不让它单独触发 FinalWear / Permanent。
  *
  * Android 10+ 才能无存储权限写入 MediaStore 共享集合；更老的系统退回只靠本地/缺失兜底。
  * 这里只是尽量保留历史记录的备份镜像，不承诺抵御故意清数据 / 删文件 / root / 恢复出厂。
@@ -106,9 +107,14 @@ internal object CollarGuard {
     }
 
     private fun findUri(ctx: Context): Uri? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return null
         val resolver = ctx.contentResolver
-        val selection = "${MediaStore.Downloads.DISPLAY_NAME}=?"
-        val args = arrayOf(FILE_NAME)
+        // 仅匹配本应用在 Download/Bambi/ 下创建的备份，避免被公共下载目录其它同名文件污染。
+        // Android 14+ pm clear 可能把 OWNER_PACKAGE_NAME 清成 NULL，此时查不到按缺失处理（安全降级）。
+        val selection = "${MediaStore.Downloads.DISPLAY_NAME}=? AND " +
+            "${MediaStore.Downloads.RELATIVE_PATH}=? AND " +
+            "${MediaStore.Downloads.OWNER_PACKAGE_NAME}=?"
+        val args = arrayOf(FILE_NAME, RELATIVE_DIR, ctx.packageName)
         resolver.query(
             MediaStore.Downloads.EXTERNAL_CONTENT_URI,
             arrayOf(MediaStore.Downloads._ID),

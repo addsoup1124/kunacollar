@@ -375,14 +375,22 @@ object DeviceOwnerAutoPilot {
             fail("Shizuku 切换：当前没有项圈管理员身份", ActivationStage.SWITCH_NOT_OWNER)
             return
         }
+        // 佩戴中点「用 Shizuku 尝试切换」时没有先走模式确认框，modePref 可能仍是旧模式。
+        // 两种管理员身份互斥，切换目标必须是当前身份的另一面；同时写入目标模式供 activate()/最终核验使用。
+        val targetMode = if (switching) {
+            when (oldMode!!) {
+                DeviceOwner.AdminMode.DO -> DeviceOwner.AdminMode.PO
+                DeviceOwner.AdminMode.PO -> DeviceOwner.AdminMode.DO
+            }.also { DeviceOwner.setModePref(c, it) }
+        } else DeviceOwner.modePref(c)
         machine.beginShizuku(SystemClock.elapsedRealtime())
         sync()
         armWatchdog()
-        Log.i(TAG, "shizuku start switching=$switching oldMode=$oldMode")
+        Log.i(TAG, "shizuku start switching=$switching oldMode=$oldMode targetMode=$targetMode")
         Thread {
             val act = WirelessAdb.activate(
                 ctx = c,
-                mode = DeviceOwner.modePref(c),
+                mode = targetMode,
                 allowPrivateSpaceRemoval = false,
                 rawConnectAddress = null,
                 beforeSetOwner = if (switchingFlow) {
@@ -397,7 +405,7 @@ object DeviceOwnerAutoPilot {
                     }
                 } else null,
                 fallbackMode = oldMode,
-                externalShell = { cmd -> ShizukuShell.exec(c, cmd) },
+                external = ShizukuShell.activationShell(c),
             )
             if (act.isFailure) {
                 handler.post { failFrom(act.exceptionOrNull(), ActivationStage.ACTIVATE_ERROR, "activate failed") }

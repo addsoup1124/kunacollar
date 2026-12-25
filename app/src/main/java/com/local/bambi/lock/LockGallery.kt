@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import com.local.bambi.net.SecurityGuards
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -96,7 +97,7 @@ object LockGallery {
         shotAt: Long,
     ): String? {
         val at = System.currentTimeMillis()
-        val name = "${planId}_${round}_${day}_$at.jpg"
+        val name = LockFileNaming.shotFileName(planId, round, day, at)
         val dest = File(rootDir(ctx), name)
 
         val ok = runCatching {
@@ -203,6 +204,26 @@ object LockGallery {
                 inSampleSize = 1
             })
         }.getOrNull()
+    }
+
+    /**
+     * 导出归档照片供用户主动分享（原图不修改）。[stripMetadata]=false 保留原始 EXIF/GPS；
+     * true 则重编码为不含设备/GPS/拍摄时间的 JPEG。输出在 cacheDir/lock-export/，由分享方临时读取。
+     */
+    fun exportForShare(ctx: Context, shot: Shot, stripMetadata: Boolean): File? {
+        val src = fileOf(ctx, shot) ?: return null
+        val dir = File(ctx.cacheDir, "lock-export").apply { mkdirs() }
+        // 清理以前导出的临时副本，避免缓存长期堆积（原图不在 cache）。
+        dir.listFiles()?.forEach { runCatching { it.delete() } }
+        val base = SecurityGuards.sanitizeFileNameSegment(shot.file.substringBeforeLast('.'), "photo")
+        val suffix = if (stripMetadata) "noexif" else "original"
+        val dest = File(dir, "${base}_${System.currentTimeMillis()}_$suffix.jpg")
+        val mode = if (stripMetadata) LockPhotoExport.MODE_STRIP else LockPhotoExport.MODE_KEEP
+        if (!LockPhotoExport.export(src, dest, mode)) {
+            runCatching { dest.delete() }
+            return null
+        }
+        return dest
     }
 
     // ---------------- 删 ----------------

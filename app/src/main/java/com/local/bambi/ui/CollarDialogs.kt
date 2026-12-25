@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -90,7 +91,11 @@ internal fun CollarRefusalDialog(onDismiss: () -> Unit) {
             shape = RoundedCornerShape(22.dp),
             color = MaterialTheme.colorScheme.surface,
         ) {
-            Column(Modifier.fillMaxWidth().padding(22.dp)) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(22.dp),
+            ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -119,25 +124,21 @@ internal fun CollarRefusalDialog(onDismiss: () -> Unit) {
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 Spacer(Modifier.height(10.dp))
-                Text(
-                    stringResource(R.string.au_off_body),
-                    fontSize = 14.sp,
-                    lineHeight = 23.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(20.dp))
-                Button(
-                    onClick = onDismiss,
-                    modifier = Modifier.fillMaxWidth().height(50.dp),
-                    shape = RoundedCornerShape(999.dp),
-                ) {
+                val bodyScroll = rememberScrollState()
+                val acknowledged = rememberScrollToEndAcknowledged(bodyScroll)
+                BambiScrollArea(state = bodyScroll, maxHeight = 360.dp) {
                     Text(
-                        stringResource(R.string.au_off_only_ok),
+                        stringResource(R.string.au_off_body),
                         fontSize = 14.sp,
-                        lineHeight = 18.sp,
-                        fontWeight = FontWeight.Medium,
+                        lineHeight = 23.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+                CollarDialogPrimaryButton(
+                    text = stringResource(R.string.au_off_only_ok),
+                    onClick = onDismiss,
+                    enabled = acknowledged,
+                )
             }
         }
     }
@@ -194,58 +195,52 @@ internal fun CollarConfirmDialog(
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 Spacer(Modifier.height(10.dp))
-                // 这个弹窗每次打开都按「已摘下次数」给不同的提示（累计数值本身不显示）
-                val state = Collar.state(LocalContext.current)
-                val stage = when {
-                    state.permanent -> stringResource(R.string.au_close_permanent)
-                    state.closes <= 0 -> stringResource(R.string.au_wear_stage_first)
-                    state.isFinalWear ->
-                        stringResource(R.string.au_wear_stage_permanent)
-                    else -> stringResource(
-                        R.string.au_wear_stage_need,
-                        (Collar.requiredMsForClose(state.closes + 1) / 3_600_000L).toInt(),
+                // 固定正文视口 + 内部滚动；标题与底部按钮固定，不再把整张弹窗撑到满屏。
+                val bodyScroll = rememberScrollState()
+                val acknowledged = rememberScrollToEndAcknowledged(bodyScroll)
+                BambiScrollArea(state = bodyScroll, maxHeight = 360.dp) {
+                    // 这个弹窗每次打开都按「已摘下次数」给不同的提示（累计数值本身不显示）
+                    val state = Collar.state(LocalContext.current)
+                    val stage = when {
+                        state.permanent -> stringResource(R.string.au_close_permanent)
+                        state.closes <= 0 -> stringResource(R.string.au_wear_stage_first)
+                        state.isFinalWear ->
+                            stringResource(R.string.au_wear_stage_permanent)
+                        else -> stringResource(
+                            R.string.au_wear_stage_need,
+                            (Collar.requiredMsForClose(state.closes + 1) / 3_600_000L).toInt(),
+                        )
+                    }
+                    Text(
+                        stringResource(R.string.au_auto_confirm_body, stage),
+                        fontSize = 14.sp,
+                        lineHeight = 23.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                }
-                Text(
-                    stringResource(R.string.au_auto_confirm_body, stage),
-                    fontSize = 14.sp,
-                    lineHeight = 23.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                if (showDoWarning) {
+                    if (showDoWarning) {
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            stringResource(R.string.au_auto_confirm_do_warning),
+                            fontSize = 12.sp,
+                            lineHeight = 19.sp,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        stringResource(R.string.au_auto_confirm_do_warning),
+                        stringResource(R.string.au_batch_grant_disclosure),
                         fontSize = 12.sp,
                         lineHeight = 19.sp,
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
-                Spacer(Modifier.height(20.dp))
-                Button(
-                    onClick = onConfirm,
-                    modifier = Modifier.fillMaxWidth().height(50.dp),
-                    shape = RoundedCornerShape(999.dp),
-                ) {
-                    Text(
-                        stringResource(R.string.au_auto_confirm_ok),
-                        fontSize = 14.sp,
-                        lineHeight = 18.sp,
-                        fontWeight = FontWeight.Medium,
-                    )
-                }
-                Spacer(Modifier.height(4.dp))
-                TextButton(
-                    onClick = onCancel,
-                    modifier = Modifier.fillMaxWidth().height(44.dp),
-                ) {
-                    Text(
-                        stringResource(R.string.s_cancel),
-                        fontSize = 14.sp,
-                        lineHeight = 18.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+                // 初始灰色不可点；滑到正文最底部视为已知情，主按钮才激活。取消始终可用。
+                CollarDialogPrimaryButton(
+                    text = stringResource(R.string.au_auto_confirm_ok),
+                    onClick = onConfirm,
+                    enabled = acknowledged,
+                )
+                CollarDialogSecondaryButton(text = stringResource(R.string.s_cancel), onClick = onCancel)
             }
         }
     }
@@ -298,37 +293,22 @@ internal fun CollarA11yGuideDialog(onGo: () -> Unit, onCancel: () -> Unit) {
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 Spacer(Modifier.height(10.dp))
-                Text(
-                    stringResource(R.string.au_a11y_guide_body),
-                    fontSize = 14.sp,
-                    lineHeight = 23.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(20.dp))
-                Button(
-                    onClick = onGo,
-                    modifier = Modifier.fillMaxWidth().height(50.dp),
-                    shape = RoundedCornerShape(999.dp),
-                ) {
+                val bodyScroll = rememberScrollState()
+                val acknowledged = rememberScrollToEndAcknowledged(bodyScroll)
+                BambiScrollArea(state = bodyScroll, maxHeight = 360.dp) {
                     Text(
-                        stringResource(R.string.au_a11y_guide_go),
+                        stringResource(R.string.au_a11y_guide_body),
                         fontSize = 14.sp,
-                        lineHeight = 18.sp,
-                        fontWeight = FontWeight.Medium,
-                    )
-                }
-                Spacer(Modifier.height(4.dp))
-                TextButton(
-                    onClick = onCancel,
-                    modifier = Modifier.fillMaxWidth().height(44.dp),
-                ) {
-                    Text(
-                        stringResource(R.string.s_cancel),
-                        fontSize = 14.sp,
-                        lineHeight = 18.sp,
+                        lineHeight = 23.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+                CollarDialogPrimaryButton(
+                    text = stringResource(R.string.au_a11y_guide_go),
+                    onClick = onGo,
+                    enabled = acknowledged,
+                )
+                CollarDialogSecondaryButton(text = stringResource(R.string.s_cancel), onClick = onCancel)
             }
         }
     }
@@ -424,10 +404,11 @@ internal fun CollarDialogBody(text: String) {
 }
 
 @Composable
-internal fun CollarDialogPrimaryButton(text: String, onClick: () -> Unit) {
+internal fun CollarDialogPrimaryButton(text: String, onClick: () -> Unit, enabled: Boolean = true) {
     Spacer(Modifier.height(20.dp))
     Button(
         onClick = onClick,
+        enabled = enabled,
         modifier = Modifier.fillMaxWidth().height(50.dp),
         shape = RoundedCornerShape(999.dp),
     ) {

@@ -1,6 +1,7 @@
 package com.local.bambi.map
 
 import android.content.Context
+import com.local.bambi.R
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -132,8 +133,16 @@ object MapStore {
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error.asStateFlow()
 
+    /** 首次联网拉取地图前等待用户确认的请求（含实际坐标/半径）。 */
+    data class NetworkConsentRequest(val lat: Double, val lon: Double, val radiusM: Int)
+
+    private val _pendingConsent = MutableStateFlow<NetworkConsentRequest?>(null)
+    val pendingConsent: StateFlow<NetworkConsentRequest?> = _pendingConsent.asStateFlow()
+
     private var app: Context? = null
     private var busy = false
+    /** 用户刚在本轮明确点了「暂不联网」：自动定位更新不得再次弹窗/发请求，只有显式重试才重新询问。 */
+    private var consentDeclined = false
     private var loadedKey: String? = null
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -144,6 +153,12 @@ object MapStore {
     }
 
     private fun cacheDir() = File(app!!.filesDir, "map")
+
+    private fun privacyPrefs(ctx: Context) =
+        ctx.applicationContext.getSharedPreferences("bambi_map_privacy", Context.MODE_PRIVATE)
+
+    private fun hasNetworkConsent(ctx: Context): Boolean =
+        privacyPrefs(ctx).getBoolean("network_consent_v1", false)
 
     /**
      * 缓存文件名自带中心和半径，找覆盖时不用解析 JSON 内容，
@@ -169,6 +184,8 @@ object MapStore {
     fun ensureFor(ctx: Context, lat: Double, lon: Double) {
         init(ctx)
         if (busy) return
+        if (_pendingConsent.value != null) return
+        if (consentDeclined) return
         if (_status.value == MapStatus.READY && _map.value != null &&
             haversine(lat, lon, _map.value!!.centerLat, _map.value!!.centerLon) <
             _map.value!!.radiusM * REUSE_FACTOR
@@ -187,6 +204,14 @@ object MapStore {
                     return@launch
                 }
 
+                // 没有本地缓存且从未同意过联网：只停在待确认状态，绝不先向任何镜像发请求。
+                if (!hasNetworkConsent(ctx)) {
+                    _pendingConsent.value = NetworkConsentRequest(lat, lon, FETCH_RADIUS_M)
+                    _status.value = MapStatus.IDLE
+                    _error.value = null
+                    return@launch
+                }
+
                 _status.value = MapStatus.FETCHING
                 _error.value = null
                 val packed = MapFetcher.fetch(lat, lon, FETCH_RADIUS_M)
@@ -201,6 +226,29 @@ object MapStore {
                 busy = false
             }
         }
+    }
+
+    /** 用户明确同意联网后：记住选择并只用刚才展示的坐标/半径继续抓取。 */
+    fun grantNetworkConsent(ctx: Context) {
+        val pending = _pendingConsent.value ?: return
+        consentDeclined = false
+        privacyPrefs(ctx).edit().putBoolean("network_consent_v1", true).apply()
+        _pendingConsent.value = null
+        ensureFor(ctx, pending.lat, pending.lon)
+    }
+
+    /** 用户取消/点外部关闭：清掉待发请求，不向任何镜像发送坐标；已有缓存仍可用。 */
+    fun denyNetworkConsent(ctx: Context) {
+        _pendingConsent.value = null
+        consentDeclined = true
+        _status.value = MapStatus.ERROR
+        _error.value = ctx.getString(R.string.map_privacy_declined)
+    }
+
+    /** 用户点错误提示/重试时显式再次发起（会自动重新弹出确认框，不会静默联网）。 */
+    fun requestNetworkAgain(ctx: Context, lat: Double, lon: Double) {
+        consentDeclined = false
+        ensureFor(ctx, lat, lon)
     }
 
     fun clearCache() {

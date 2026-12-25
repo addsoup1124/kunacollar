@@ -59,7 +59,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
-fun LockTermCard(ctx: Context) {
+fun LockTermCard(
+    ctx: Context,
+    onNeedPermission: (com.local.bambi.perm.PermNeed) -> Unit = {},
+) {
     var lockCode by remember { mutableStateOf("") }
     // null = 没错误；非 null = 错误提示（输错 / 码已过期）
     var lockCodeError by remember { mutableStateOf<String?>(null) }
@@ -67,6 +70,20 @@ fun LockTermCard(ctx: Context) {
     // 期内「锁定期」内部的设置（开关本身、完成校验）也不许动 —— 用户要求只有
     // "完成本期" 和 "重置进度" 两条路能解锁
     var blockedSwitch by remember { mutableStateOf(false) }
+
+    fun startTerm(days: Int, byPlan: Boolean = false) {
+        // 锁定期 = 限制应用（无障碍/悬浮窗/使用情况）+ 手机制服铃声（修改系统声音）。
+        // 缺权限时先拉起对应系统设置页，开关/期状态都保持未开启，不让用户开一个不生效的锁定期。
+        if (!com.local.bambi.perm.FeaturePermissionGate.ensureOrRequest(
+                ctx, com.local.bambi.perm.PermNeed.LOCK_TERM, onNeedPermission,
+            )
+        ) return
+        picking = false
+        val why = LockTerm.start(ctx, days, byPlan = byPlan)
+        if (why.isNotEmpty()) {
+            Toast.makeText(ctx, why, Toast.LENGTH_LONG).show()
+        }
+    }
 
     Card(
         Modifier.fillMaxWidth(),
@@ -149,11 +166,7 @@ fun LockTermCard(ctx: Context) {
                             selected = false,
                             modifier = Modifier.weight(1f),
                         ) {
-                            picking = false
-                            val why = LockTerm.start(ctx, d)
-                            if (why.isNotEmpty()) {
-                                Toast.makeText(ctx, why, Toast.LENGTH_LONG).show()
-                            }
+                            startTerm(d)
                         }
                     }
                 }
@@ -177,15 +190,7 @@ fun LockTermCard(ctx: Context) {
                         MaterialTheme.colorScheme.outlineVariant,
                     ),
                     onClick = {
-                        picking = false
-                        val why = LockTerm.start(
-                            ctx,
-                            LockTerm.remainingDaysInRound(ctx).coerceAtLeast(1),
-                            byPlan = true,
-                        )
-                        if (why.isNotEmpty()) {
-                            Toast.makeText(ctx, why, Toast.LENGTH_LONG).show()
-                        }
+                        startTerm(LockTerm.remainingDaysInRound(ctx).coerceAtLeast(1), byPlan = true)
                     },
                 ) {
                     Row(
@@ -341,4 +346,3 @@ fun LockTermCard(ctx: Context) {
 
     if (blockedSwitch) LockTermBlockedDialog { blockedSwitch = false }
 }
-

@@ -5,7 +5,7 @@
   <modelVersion>4.0.0</modelVersion>
   <groupId>com.github.MuntashirAkon</groupId>
   <artifactId>libadb-android</artifactId>
-  <version>3.1.1</version>
+  <version>3.1.1-kuna1</version>
   <packaging>aar</packaging>
   <description>ADB library for Android (Apache-2.0)</description>
 </project>

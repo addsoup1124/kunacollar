@@ -1,7 +1,8 @@
-# libadb-android 3.1.1 本地补丁
+# libadb-android 3.1.1-kuna1 本地补丁
 
-`libs-repo/com/github/MuntashirAkon/libadb-android/3.1.1/libadb-android-3.1.1.aar`
-是重打包过的（同坐标同名，没有升版本号）；`classes.jar` 里的
+`libs-repo/com/github/MuntashirAkon/libadb-android/3.1.1-kuna1/libadb-android-3.1.1-kuna1.aar`
+是重打包过的，升级为本地版本后缀 `3.1.1-kuna1`（与上游 3.1.1 区分；Gradle/POM 同步引用）；
+`classes.jar` 里的
 `io/github/muntashirakon/adb/PairingConnectionCtx.class` 打了下面的补丁。
 
 ## 为什么
@@ -54,7 +55,7 @@ App 侧 `WirelessAdb.shell()` 另加了 30 秒看门狗：超时主动 `stream.c
      -d out PairingConnectionCtx.java
    ```
 4. `jar uf classes.jar -C out .`（或 `jar --update --file classes.jar -C out io/github/muntashirakon/adb`）。
-5. 把 `classes.jar` 放回 AAR 包（zip）里，覆盖 `libs-repo/.../libadb-android-3.1.1.aar`。
+5. 把 `classes.jar` 放回 AAR 包（zip）里，覆盖 `libs-repo/com/github/MuntashirAkon/libadb-android/3.1.1-kuna1/libadb-android-3.1.1-kuna1.aar`；如再改动本地重打包内容，把后缀递增为 `3.1.1-kuna2` 并同步 POM 与 `app/build.gradle`。
 6. 确认 AAR 里 `PairingConnectionCtx.class` 含 `android/net/ssl/SSLSockets.exportKeyingMaterial`：
    ```
    javap -p -c -classpath classes.jar io.github.muntashirakon.adb.PairingConnectionCtx | findstr SSLSockets

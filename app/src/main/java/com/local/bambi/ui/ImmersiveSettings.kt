@@ -70,7 +70,10 @@ import kotlinx.coroutines.withContext
  * 接管屏幕、限制应用、离开记账仍然只对支配档显示。
  */
 @Composable
-fun ImmersiveFullCard(ctx: Context) {
+fun ImmersiveFullCard(
+    ctx: Context,
+    onNeedPermission: (com.local.bambi.perm.PermNeed) -> Unit = {},
+) {
     var pickOpen by remember { mutableStateOf(false) }
     // 制服穿/脱要解码壁纸 + 写系统壁纸，放到 IO 去做，别卡界面
     val uiScope = rememberCoroutineScope()
@@ -127,9 +130,8 @@ fun ImmersiveFullCard(ctx: Context) {
                 if (LockTerm.active) {
                     blockedSwitch = true
                 } else {
-                    ImmersivePrefs.setMuteNotifications(ctx, on)
                     // 没「勿扰访问」时 QuietHour.start() 直接 return —— 开关点了等于没开，
-                    // 而且玩家不会知道差在这一项。打开时直接拉去授权页。
+                    // 而且玩家不会知道差在这一项。缺权限不要先把开关置为已开，直接拉去授权页。
                     if (on && !QuietHour.available(ctx)) {
                         Toast.makeText(
                             ctx, ctx.getString(R.string.m_silence_no_perm), Toast.LENGTH_LONG,
@@ -140,6 +142,8 @@ fun ImmersiveFullCard(ctx: Context) {
                                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                             )
                         }
+                    } else {
+                        ImmersivePrefs.setMuteNotifications(ctx, on)
                     }
                 }
             }
@@ -157,6 +161,11 @@ fun ImmersiveFullCard(ctx: Context) {
                 if (LockTerm.active) {
                     // 期内关掉等于把整期的锁拆了，所以这里不让动。
                     blockedSwitch = true
+                } else if (on && !com.local.bambi.perm.FeaturePermissionGate.ensureOrRequest(
+                        ctx, com.local.bambi.perm.PermNeed.BLOCK_APPS, onNeedPermission,
+                    )
+                ) {
+                    // 缺无障碍/悬浮窗/使用情况：已拉起对应系统设置页，开关保持关闭
                 } else {
                     ImmersivePrefs.setHoldApps(ctx, on)
                     // 第一次打开时自动勾好娱乐类 App（通讯/系统由白名单排除）
@@ -199,6 +208,11 @@ fun ImmersiveFullCard(ctx: Context) {
             ) { on ->
                 if (LockTerm.active) {
                     blockedSwitch = true
+                } else if (on && !com.local.bambi.perm.FeaturePermissionGate.ensureOrRequest(
+                        ctx, com.local.bambi.perm.PermNeed.UNIFORM, onNeedPermission,
+                    )
+                ) {
+                    // 缺「修改系统声音」：已拉起系统设置页，不把制服开关置为已开启
                 } else if (on && !Uniform.hasPreset(ctx, Uniform.PresetTarget.DESK)) {
                     confirmUniformNoPreset = true
                 } else {
@@ -464,11 +478,12 @@ internal fun HeldAppsDialog(ctx: Context, onClose: () -> Unit) {
         runCatching { loadLauncherApps(ctx).filter { it.first !in Held.NEVER } }
             .getOrDefault(emptyList())
     }
-    AlertDialog(
+    BambiDialog(
+        title = stringResource(R.string.m_pick_title),
         onDismissRequest = onClose,
-        confirmButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.m_done)) } },
-        title = { Text(stringResource(R.string.m_pick_title)) },
-        text = {
+        kicker = stringResource(R.string.m_block),
+        scrollable = false,
+        content = {
             Column {
                 Text(
                     stringResource(R.string.m_pick_note),
@@ -512,6 +527,9 @@ internal fun HeldAppsDialog(ctx: Context, onClose: () -> Unit) {
                     }
                 }
             }
+        },
+        actions = { _ ->
+            BambiDialogPrimaryButton(stringResource(R.string.m_done), onClick = onClose)
         },
     )
 }

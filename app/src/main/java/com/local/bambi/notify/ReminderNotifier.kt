@@ -1,4 +1,4 @@
-﻿package com.local.bambi.notify
+package com.local.bambi.notify
 
 import android.app.Notification
 import android.app.NotificationChannel
@@ -55,6 +55,32 @@ object ReminderNotifier {
     const val NOTIF_ID_LIMIT = 2002
     const val NOTIF_ID_A11Y = 2003
     const val NOTIF_ID_WRITE_SETTINGS = 2004
+    const val NOTIF_ID_PERMISSIONS = 2005
+
+    /** 权限兜底提醒：只在需要保持的状态（佩戴/限制开启）由 PermissionWatchdog 调用；点击直达首个缺失项设置页。 */
+    fun showPermissionsNeeded(ctx: Context, names: List<String>, targetIntent: android.content.Intent?) {
+        if (names.isEmpty()) return
+        ensureChannel(ctx)
+        val nm = ctx.getSystemService(NotificationManager::class.java) ?: return
+        val fallback = android.content.Intent(ctx, com.local.bambi.ui.MainActivity::class.java)
+            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        val pi = PendingIntent.getActivity(
+            ctx, 3005, targetIntent ?: fallback,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val list = names.joinToString(" / ")
+        val body = com.local.bambi.i18n.L.s(R.string.rn_perm_body, list)
+        val n = NotificationCompat.Builder(ctx, CHANNEL_LIMIT)
+            .setSmallIcon(R.drawable.ic_stat_bambi)
+            .setContentTitle(com.local.bambi.i18n.L.s(R.string.rn_perm_title))
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setAutoCancel(true)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setContentIntent(pi)
+            .build()
+        runCatching { nm.notify(NOTIF_ID_PERMISSIONS, n) }
+    }
 
     /**
      * 无障碍服务被关掉了，但「限制应用」还开着 —— 这时限制完全不生效。

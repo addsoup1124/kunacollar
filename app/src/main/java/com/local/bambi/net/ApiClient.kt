@@ -90,8 +90,8 @@ object ApiClient {
     /**
      * 真正发出 POST 并读取响应（internal 供 JVM 单测注入假连接，覆盖成功/错误/超大响应路径）。
      *
-     * 本轮只加响应体上限：成功流和错误流都最多读 [SecurityGuards.MAX_API_RESPONSE_BYTES]；
-     * 重定向策略、HTTPS 校验、endpointUrl 保持原样（属暂缓项）。
+     * 成功流和错误流都最多读 [SecurityGuards.MAX_API_RESPONSE_BYTES]；关闭自动重定向并拒绝 3xx，
+     * 不把 Authorization/图片转发到跳转目标；endpointUrl 负责 HTTPS/userInfo/query/fragment 校验。
      */
     internal fun executeChat(
         url: String,
@@ -106,11 +106,16 @@ object ApiClient {
                 "4 MiB",
             )
         },
+        redirectMessage: (Int) -> String = { code ->
+            com.local.bambi.i18n.L.s(R.string.ac_redirect_blocked, code)
+        },
     ): String {
         val conn = openConnection(URL(url)).apply {
             requestMethod = "POST"
             connectTimeout = timeoutMs
             readTimeout = timeoutMs
+            // 禁止自动跟随重定向，避免把 Bearer Key 与照片转发到第三方地址。
+            instanceFollowRedirects = false
             doOutput = true
             setRequestProperty("Content-Type", "application/json; charset=utf-8")
             setRequestProperty("Authorization", "Bearer $key")
@@ -119,6 +124,8 @@ object ApiClient {
         try {
             conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
             val code = conn.responseCode
+            // 3xx 一律拒绝；不读取/转发 Location。
+            if (code in 300..399) throw ApiError(redirectMessage(code))
             val stream = if (code in 200..299) conn.inputStream else conn.errorStream
             val text = stream?.use { input ->
                 SecurityGuards.readUtf8Limited(input, SecurityGuards.MAX_API_RESPONSE_BYTES)
@@ -141,28 +148,30 @@ object ApiClient {
     private fun endpointUrl(base: String): String {
         val b = base.trim().trimEnd('/')
         if (b.isEmpty()) throw ApiError(com.local.bambi.i18n.L.s(R.string.ac_no_base2))
-        return if (b.endsWith("/chat/completions")) b else "$b/chat/completions"
+        return SecurityGuards.validateHttpsChatEndpoint(b)
+            ?: throw ApiError(com.local.bambi.i18n.L.s(R.string.ac_bad_endpoint))
     }
 
     /** 服务端报错时尽量把 error.message 掏出来，别只给 HTTP 码。 */
     private fun serverMessage(raw: String): String {
         if (raw.isBlank()) return com.local.bambi.i18n.L.s(R.string.ac_empty)
-        return runCatching {
-            val o = JSONObject(raw)
-            o.optJSONObject("error")?.optString("message")
-                ?: o.optString("message")
-        }.getOrNull()?.takeIf { it.isNotBlank() } ?: raw.take(300)
+        // 绝不回显原始响应体：服务端/网关可能回显请求头（Authorization、Cookie 等）。
+        val o = runCatching { JSONObject(raw) }.getOrNull()
+            ?: return com.local.bambi.i18n.L.s(R.string.ac_unexpected_response)
+        return o.optJSONObject("error")?.optString("message")?.takeIf { it.isNotBlank() }?.take(300)
+            ?: o.optString("message").takeIf { it.isNotBlank() }?.take(300)
+            ?: com.local.bambi.i18n.L.s(R.string.ac_unexpected_response)
     }
 
     /** choices[0].message.content；有的服务商会把 content 拆成数组。 */
     private fun parseContent(raw: String): String {
-        val o = runCatching { JSONObject(raw) }
-            .getOrElse { throw ApiError(com.local.bambi.i18n.L.s(R.string.ac_not_json, raw.take(200))) }
+        val o = runCatching { JSONObject(raw) }.getOrNull()
+            ?: throw ApiError(com.local.bambi.i18n.L.s(R.string.ac_not_json))
         o.optJSONObject("error")?.optString("message")?.takeIf { it.isNotBlank() }?.let {
             throw ApiError(com.local.bambi.i18n.L.s(R.string.ac_server_error, it.toString()))
         }
         val choices = o.optJSONArray("choices")
-            ?: throw ApiError(com.local.bambi.i18n.L.s(R.string.ac_no_choices, raw.take(200)))
+            ?: throw ApiError(com.local.bambi.i18n.L.s(R.string.ac_no_choices))
         if (choices.length() == 0) throw ApiError(com.local.bambi.i18n.L.s(R.string.ac_choices_empty))
         val msg = choices.getJSONObject(0).optJSONObject("message")
             ?: throw ApiError(com.local.bambi.i18n.L.s(R.string.ac_no_message))

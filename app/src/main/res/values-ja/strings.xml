@@ -423,7 +423,7 @@
     <string name="k_testing">テスト中…</string>
     <string name="k_start_test">テストを開始</string>
     <string name="k_ok">接続成功</string>
-    <string name="k_footer">変更は即時保存。キーは端末内の SharedPreferences のみに保存</string>
+    <string name="k_footer">変更は即時保存。API キーは端末内にのみ保存され、システムのキー保管庫で暗号化されます。</string>
     <!-- 其余界面带插值的文案 -->
     <string name="b_tag_term_done">%1$s · この期間は終了</string>
     <string name="b_tag_day_done">%1$s · 本日の調教は完了</string>
@@ -468,6 +468,8 @@
     <string name="rn_sound_body2">許可して戻ると自動で再試行する</string>
     <string name="rn_sound_note">壁紙とホーム画面の名称は影響なし</string>
     <string name="rn_a11y_title">「アプリ制限」が無効</string>
+    <string name="rn_perm_title">再有効化が必要な権限があります</string>
+    <string name="rn_perm_body">次の権限が現在オフです：%1$s。タップすると対応するシステム設定を開きます。不要な項目は無視するか、システム設定でオフのままにしてください。</string>
     <string name="rn_a11y_body">アクセシビリティサービスが停止し、アプリ制限が無効。システム設定で再度有効にする。</string>
     <string name="rn_a11y_body2">アクセシビリティサービスが停止し、アプリ制限が無効</string>
     <string name="rn_a11y_body3">アプリ側からは有効化できない。システム設定で有効にする。</string>
@@ -574,10 +576,13 @@
     <string name="lt_counted">%1$d 日を記録</string>
     <string name="lv_bad_output">モデル応答を解析できない：%1$s</string>
     <string name="ac_conn_fail">接続失敗：%1$s</string>
-    <string name="ac_not_json">JSON ではない応答：%1$s</string>
+    <string name="ac_not_json">サーバーから予期しない形式の内容が返されました</string>
     <string name="ac_server_error">サーバーエラー：%1$s</string>
-    <string name="ac_no_choices">応答に choices がない：%1$s</string>
+    <string name="ac_no_choices">サーバーの返答が不完全です</string>
+    <string name="ac_unexpected_response">サーバーから認識できないエラー内容が返されました</string>
     <string name="ac_response_too_large">HTTP %1$d：レスポンス本文が上限 %2$s を超えています</string>
+    <string name="ac_redirect_blocked">サーバーが別のアドレスへの転送を求めました。API キーを守るため、自動転送は行いません。</string>
+    <string name="ac_bad_endpoint">接続先の形式が正しくありません。https:// で始まる有効なアドレスを入力し、ユーザー名・パスワード・余分なパラメータは付けないでください。</string>
     <string name="wu_lock_term">ロック期間 %1$d/%2$d</string>
     <string name="wu_day">%1$d 日目 · %2$d/%3$d</string>
     <string name="wu_today">今日 %1$d/%2$d</string>
@@ -746,6 +751,12 @@ bambi を離れる（ホーム・他のアプリ・ブロック画面に覆わ�
     <string name="gl_archived">過去のアーカイブ</string>
     <string name="gl_archive_batch">%1$s · %2$d 枚</string>
     <string name="gl_view_title">DAY %1$d · %2$s</string>
+    <string name="gl_share">共有 / エクスポート</string>
+    <string name="gl_share_title">写真をエクスポート</string>
+    <string name="gl_share_body">書き出し方法を選んでください（一時コピーだけを作成し、保管庫の元画像は変更しません）：\n\n• 元の情報を残す：撮影機器・時刻・場所などの情報を残します。\n• 機密情報を削除：撮影方向を自動で補正して保存し直し、機器・場所・撮影時刻などの情報を含めません。</string>
+    <string name="gl_share_keep">元の情報を保持</string>
+    <string name="gl_share_strip">機密情報を削除</string>
+    <string name="gl_export_failed">エクスポートに失敗しました。再試行してください。</string>
     <string name="gl_del_title">この写真を削除する？</string>
     <string name="gl_del_body">アプリ内のこの 1 枚のみ削除。アルバムの元画像は影響なし。</string>
     <string name="res_title">リソース管理</string>
@@ -889,6 +900,14 @@ bambi を離れる（ホーム・他のアプリ・ブロック画面に覆わ�
     <string name="au_old_android">ワイヤレスペアリングは Android 11 以降が必要。それ以前のシステムでは PC の ADB で有効化する。</string>
         <string name="au_pc_cmd">adb shell dpm set-device-owner --user 0 com.local.bambi/com.local.bambi.admin.BambiDeviceAdminReceiver</string>
     <string name="au_pc_note">端末にアカウントがある場合は、上のワイヤレスデバッグ手順を使う（user_setup_complete の回避を自動で行う）。</string>
+    <string name="sr_title">前回の装着が完了していません</string>
+    <string name="sr_body">前回の装着手続きが最後の仕上げ中に中断されたため、一部の設定が完全には戻っていない可能性があります。\n\nBambi のアプリデータを消去したりアンインストールしたりせず、システム設定も自分で変更しないでください。\n\nまず端末を通常どおり再起動してから Bambi を開き、この案内が消えているか確認してください。まだ表示される場合は、Wi-Fi に接続した状態で「首輪」ページに戻り、もう一度「装着」を押すかモードを一度切り替えて、残りの処理を完了させてください。</string>
+    <string name="sr_ok">了解</string>
+    <string name="map_privacy_title">地図をオンラインで取得しますか？</string>
+    <string name="map_privacy_body">この端末には現在地のオフラインマップがありません。続けると、次の位置情報を公開の OpenStreetMap 地図データサービス（Overpass）へ送信します：\n\n• 位置：%1$s, %2$s\n• 範囲：半径約 %3$s km\n\n通常のウェブサイトと同じように、あなたの IP アドレスも相手に見えます。最初のサービスが応答しない場合は、以下のサービスを順に試すため、同じ位置情報が複数の提供元に送られることがあります：\n%4$s\n\n「今は通信しない」を選ぶと位置情報は送信されず、ダウンロード済みの地図は引き続きオフラインで使えます。</string>
+    <string name="map_privacy_allow">オンライン取得を許可</string>
+    <string name="map_privacy_deny">今はしない</string>
+    <string name="map_privacy_declined">地図のオンライン取得をキャンセルしました。キャッシュ済みの地図はオフラインで利用できます。タップすると再度選択できます。</string>
     <string name="au_off_title">外れない。</string>
     <string name="au_off_body">首輪は溶接済み。素直に着けたまま、訓練に戻る。</string>
     <string name="au_off_ok">外す</string>
@@ -907,8 +926,9 @@ bambi を離れる（ホーム・他のアプリ・ブロック画面に覆わ�
     <string name="au_auto_done">首輪をオンにしました。アンインストール防止が有効です。</string>
     <string name="au_auto_failed">失敗しました。もう一度お試しください。</string>
     <string name="au_auto_confirm_title">首輪を着ける？</string>
-    <string name="au_auto_confirm_body">%1$s\n\nWi-Fi に接続してください。確認後、ワイヤレスデバッグを開いてペアリングし、自動で有効化します。ユーザー補助がオフの場合は、先に案内に従ってオンにしてください。完了まで端末を操作しないでください。</string>
-    <string name="au_auto_confirm_do_warning">標準モード（Device Owner）を有効にすると、システムが自動で制限を設定します：Android 15+ のプライベートスペースは削除され、アプリの複製 / デュアルアプリ（クローンプロファイル）も制限されます（新規作成できず、既存の複製も使えなくなる場合があります）。残したい場合はキャンセルし、モードを「私的」に変更してください。</string>
+    <string name="au_auto_confirm_body">%1$s\n\n装着には Wi-Fi が必要です。確認すると自動でセットアップを進め、必要に応じて端末のワイヤレスデバッグを一時的に有効にし、完了後にオフに戻します。アクセシビリティの有効化を求められたら案内に従ってください。完了するまで端末を操作しないでください。</string>
+    <string name="au_auto_confirm_do_warning">標準モードは一部のシステム設定を引き受けます：Android 15 以上のプライベートスペースは削除され、アプリの複製・デュアルアプリは制限されます（新規作成はできず、既存のものも使えなくなる場合があります）。残したい場合はキャンセルし、モードを「プライベート」に変更してください。</string>
+    <string name="au_batch_grant_disclosure">セットアップ中、Bambi は次の権限を自動で有効にしようとします：通知、カメラ、正確な位置情報・おおよその位置情報、Bluetooth の接続とスキャン、音声メディアの読み取り（対応端末のみ）、サイレントモードへのアクセス、他のアプリの上に表示、システム設定の変更、使用状況へのアクセス、正確なアラーム、全画面通知、バッテリー最適化の対象外など。すべての端末やバージョンで成功するとは限らず、実際の状態はシステムの権限ページが優先されます。付近のデバイス・ローカルネットワークの権限は、引き続きシステムのダイアログで個別に確認されます。\n\n自動許可は基本的なセットアップの後、最後の装着確認より前に実行されます。最後の手順に失敗した場合、一部の権限がすでに有効になっている可能性があります。システムの「アプリ情報 → 権限」から個別にオフにでき、一部の特別な権限はそれぞれのシステム設定ページで変更できます。</string>
     <string name="au_auto_confirm_ok">着ける</string>
 
     <string name="au_busy">首輪を着けています…</string>

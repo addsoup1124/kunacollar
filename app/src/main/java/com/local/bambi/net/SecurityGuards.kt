@@ -2,13 +2,14 @@ package com.local.bambi.net
 
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
+import java.net.URI
 import java.security.SecureRandom
+import java.util.Locale
 
 /**
  * 通用安全辅助函数（纯 JVM，无 Android 依赖，便于单元测试）。
  *
- * 这里只放本轮（PR #3 第 2/3/6 条）真正用到的工具：
- * 有界 UTF-8 读取与 6 位密码学随机码。HTTPS/重定向校验、文件名清洗属于暂缓项，不在本文件。
+ * 有界 UTF-8 读取、6 位密码学随机码、HTTPS 接口地址校验、文件名片段清洗。
  */
 internal object SecurityGuards {
 
@@ -63,4 +64,32 @@ internal object SecurityGuards {
     /** 使用密码学安全随机数生成 6 位数字码（100000..999999）。 */
     fun nextSixDigitCode(random: SecureRandom = SecureRandom()): String =
         (100000 + random.nextInt(900000)).toString()
+
+    /**
+     * 校验并规范化 OpenAI 兼容 chat/completions 接口地址。
+     * 只接受不含 userInfo、query、fragment 且主机名明确的 https:// URL；不合法返回 null。
+     */
+    fun validateHttpsChatEndpoint(base: String): String? {
+        val b = base.trim().trimEnd('/')
+        if (b.isEmpty()) return null
+        if ('?' in b || '#' in b) return null
+        // java.net.URI 对全大写 scheme（HTTPS://）的 authority 解析不稳定；先按大小写不敏感归一化 scheme。
+        val normalized = if (b.startsWith("https://", ignoreCase = true)) "https://" + b.substring("https://".length) else b
+        val full = if (normalized.endsWith("/chat/completions")) normalized else "$normalized/chat/completions"
+        val uri = runCatching { URI(full) }.getOrNull() ?: return null
+        if (uri.scheme?.lowercase(Locale.US) != "https") return null
+        if (uri.host.isNullOrBlank()) return null
+        if (uri.rawUserInfo != null) return null
+        if (uri.rawQuery != null || uri.rawFragment != null) return null
+        return full
+    }
+
+    /** 清洗用于拼装本地文件名的标识片段（仅保留 ASCII 字母/数字/下划线/连字符，最长 64）。 */
+    fun sanitizeFileNameSegment(raw: String, fallback: String = "item"): String {
+        val cleaned = raw
+            .replace(Regex("[^A-Za-z0-9_-]"), "_")
+            .trim('_')
+            .take(64)
+        return cleaned.ifEmpty { fallback }
+    }
 }

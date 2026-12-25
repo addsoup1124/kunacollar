@@ -27,7 +27,9 @@ import com.local.bambi.player.ListenLedger
  *
  * 防「清除应用数据」洗白：设备所有者身份下，同一份状态还会通过
  * DevicePolicyManager.setApplicationRestrictions 写进系统（应用限制），
- * 它不随 pm clear 消失。读取时把本地和系统镜像取最严格的一份（永久优先、次数取大）。
+ * 它不随 pm clear 消失。读取时把本地（可信）和系统镜像（可信）取最严格的一份
+ * （永久优先、次数取大）。下载目录的 CollarGuard 备份只作最后兜底：本地与系统
+ * 都没有记录时才采用，且最高只恢复到 Counted(2)，不能单独触发 FinalWear/Permanent。
  * 这层只是加固，失败时退化为只用本地 SharedPreferences，不影响主流程。
  *
  * 第三次摘下有一个短暂的半状态：次数已经记到 3，但 owner 还没释放。此时不能因为
@@ -107,7 +109,8 @@ object Collar {
     }
 
     /**
-     * 读状态：本地 + 外部备份（MediaStore）+ 系统镜像（仅 owner）取最严格的一份。
+     * 读状态：本地 + 系统镜像（仅 owner）是可信来源；MediaStore 外部备份只在两者都缺失时兜底，
+     * 且永远不能凭它进入 FinalWear / Permanent（详情见 [mergeSources]）。
      *
      * 三处都没有记录时按从未戴过项圈处理（closes=0）。不能因为安装时间早就推断
      * 第一次豁免已用过：老版本升级上来的用户本来就没有项圈记录。
@@ -121,7 +124,7 @@ object Collar {
 
         if (readResetPending(app)) {
             // 测试重置：本地/外部都已是 0；这次用本地值覆盖旧系统镜像（当时可能不是 owner）
-            val base = local ?: guard ?: State(Phase.Counted(0))
+            val base = mergeSources(local, guard, null)
             CollarGuard.write(app, base.closes, base.permanent)
             if (owner) {
                 if (writeSystem(app, base)) setResetPending(app, false)
@@ -130,8 +133,7 @@ object Collar {
         }
 
         val sys = if (owner) readSystem(app) else null
-        val known = listOfNotNull(local, guard, sys)
-        var merged = known.reduceOrNull { a, b -> stronger(a, b) } ?: State(Phase.Counted(0))
+        var merged = mergeSources(local, guard, sys)
 
         if (!closing) {
             // 先处理「第三次摘下已记账、但 owner 还在/已经不在」的半状态，
@@ -254,6 +256,24 @@ object Collar {
         if (a.permanent) return a
         if (b.permanent) return b
         return if (a.closes >= b.closes) a else b
+    }
+
+    /**
+     * 合并可信来源（本地 [local] / 系统限制 [sys]）与公共下载目录备份 [guard]。
+     *
+     * Guard 文件在公共 Download，任何能写它的人都能伪造（校验码盐是公开的）。
+     *  1. 只要有任何可信来源（本地或系统镜像），就完全忽略 Guard，只取可信来源中更严格的一份；
+     *  2. 可信来源全缺时，Guard 只能兜底恢复到 [Phase.Counted]，且次数上限是 [FINAL_REMOVAL] - 1（2）；
+     *     它永远不能在读路径单独产生 FinalWear(3) 或 Permanent，也不会经「Counted(3)+正在佩戴」间接升级。
+     *
+     * Android 14+ 的 pm clear 可能把 MediaStore 条目的 OWNER_PACKAGE_NAME 清成 NULL，Guard 不是可靠的
+     * 防清除机制；可信状态仍是本地 + DevicePolicyManager 应用限制。
+     */
+    internal fun mergeSources(local: State?, guard: State?, sys: State?): State {
+        val trusted = listOfNotNull(local, sys).reduceOrNull { a, b -> stronger(a, b) }
+        if (trusted != null) return trusted
+        if (guard == null) return State(Phase.Counted(0))
+        return State(Phase.Counted(guard.closes.coerceIn(0, FINAL_REMOVAL - 1)))
     }
 
     /**

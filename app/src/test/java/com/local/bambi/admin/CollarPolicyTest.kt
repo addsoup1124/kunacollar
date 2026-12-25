@@ -1,6 +1,8 @@
 package com.local.bambi.admin
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -62,5 +64,31 @@ class CollarPolicyTest {
         assertEquals(3, s(c1, c3).closes)
         assertEquals(Collar.Phase.Permanent, s(c3, perm).phase)
         assertEquals(Collar.Phase.Permanent, s(perm, c1).phase)
+    }
+
+    private fun counted(n: Int) = Collar.State(Collar.Phase.Counted(n))
+    private val permanent = Collar.State(Collar.Phase.Permanent)
+
+    @Test
+    fun mergeSources_noTrustedSources_usesGuardButCapsBelowFinalWear() {
+        // 伪造 permanent=1 / closes=3 的 guard 不能单独触发 FinalWear 或 Permanent。
+        assertEquals(Collar.Phase.Counted(2), Collar.mergeSources(null, permanent, null).phase)
+        assertEquals(Collar.Phase.Counted(2), Collar.mergeSources(null, counted(3), null).phase)
+        assertEquals(Collar.Phase.Counted(1), Collar.mergeSources(null, counted(1), null).phase)
+        assertEquals(Collar.Phase.Counted(0), Collar.mergeSources(null, null, null).phase)
+    }
+
+    @Test
+    fun mergeSources_anyTrustedSource_ignoresForgedGuard() {
+        // 本地/系统任一可信记录存在时完全忽略 guard。
+        assertEquals(0, Collar.mergeSources(counted(0), permanent, null).closes)
+        assertFalse(Collar.mergeSources(counted(0), permanent, null).permanent)
+        assertEquals(1, Collar.mergeSources(null, counted(3), counted(1)).closes)
+        assertFalse(Collar.mergeSources(null, permanent, counted(1)).permanent)
+        assertEquals(2, Collar.mergeSources(counted(2), counted(0), counted(1)).closes)
+        val trustedFinal = Collar.mergeSources(counted(3), counted(0), null)
+        assertEquals(Collar.Phase.Counted(3), trustedFinal.phase)
+        assertTrue(trustedFinal.isFinalWear)
+        assertEquals(Collar.Phase.Permanent, Collar.mergeSources(counted(0), counted(0), permanent).phase)
     }
 }

@@ -1,4 +1,4 @@
-﻿package com.local.bambi.ui
+package com.local.bambi.ui
 
 import android.widget.Toast
 
@@ -214,10 +214,10 @@ fun SettingsScreen(
             onOpenLockTerm = { page = SettingsPage.MODE_LOCKTERM },
         )
         SettingsPage.MODE_FULL -> SettingsSubPage(stringResource(R.string.s_dom_settings), { page = SettingsPage.MODE }) {
-            ImmersiveFullCard(ctx)
+            ImmersiveFullCard(ctx, onNeedPermission = onNeedPermission)
         }
         SettingsPage.MODE_LOCKTERM -> SettingsSubPage(stringResource(R.string.s_lock_term), { page = SettingsPage.MODE }) {
-            LockTermCard(ctx)
+            LockTermCard(ctx, onNeedPermission = onNeedPermission)
         }
 
         // ---- API 设置 ----

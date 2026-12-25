@@ -422,7 +422,7 @@
     <string name="k_testing">测试中…</string>
     <string name="k_start_test">开始测试</string>
     <string name="k_ok">连接成功</string>
-    <string name="k_footer">改动即时保存。Key 仅存本机 SharedPreferences</string>
+    <string name="k_footer">改动即时保存。API Key 只保存在本机，并用系统密钥库加密。</string>
     <!-- 其余界面带插值的文案 -->
     <string name="b_tag_term_done">%1$s · 这一期已经走完</string>
     <string name="b_tag_day_done">%1$s · 今天的调教做完了</string>
@@ -467,6 +467,8 @@
     <string name="rn_sound_body2">授权后返回，自动重试还原</string>
     <string name="rn_sound_note">壁纸与桌面名称不受影响</string>
     <string name="rn_a11y_title">「限制应用」没有生效</string>
+    <string name="rn_perm_title">有权限需要重新开启</string>
+    <string name="rn_perm_body">以下权限当前未开启：%1$s。点按前往对应系统设置；若不需要该项，可忽略或在系统设置中保持关闭。</string>
     <string name="rn_a11y_body">无障碍服务已关闭，限制应用不生效；请在系统设置中重新开启。</string>
     <string name="rn_a11y_body2">无障碍服务已关闭，限制应用不生效</string>
     <string name="rn_a11y_body3">应用无法自行开启，需在系统设置中打开。</string>
@@ -573,10 +575,13 @@
     <string name="lt_counted">已记录 %1$d 天</string>
     <string name="lv_bad_output">无法解析模型返回：%1$s</string>
     <string name="ac_conn_fail">连接失败：%1$s</string>
-    <string name="ac_not_json">返回不是 JSON：%1$s</string>
+    <string name="ac_not_json">服务器返回的内容不是预期格式</string>
     <string name="ac_server_error">服务端报错：%1$s</string>
-    <string name="ac_no_choices">返回里没有 choices：%1$s</string>
+    <string name="ac_no_choices">服务器返回的结果不完整</string>
+    <string name="ac_unexpected_response">服务器返回了无法识别的错误内容</string>
     <string name="ac_response_too_large">HTTP %1$d：响应体超过 %2$s 上限</string>
+    <string name="ac_redirect_blocked">服务器要求跳转到其他地址，为保护你的 API Key，已拒绝自动跳转。</string>
+    <string name="ac_bad_endpoint">接口地址格式不正确，请填写以 https:// 开头的有效地址，不要带账号、密码或多余参数。</string>
     <string name="wu_lock_term">锁定期 %1$d/%2$d</string>
     <string name="wu_day">第 %1$d 天 · %2$d/%3$d</string>
     <string name="wu_today">今日 %1$d/%2$d</string>
@@ -714,6 +719,12 @@
     <string name="gl_archived">往期存档</string>
     <string name="gl_archive_batch">%1$s · %2$d 张</string>
     <string name="gl_view_title">DAY %1$d · %2$s</string>
+    <string name="gl_share">分享 / 导出</string>
+    <string name="gl_share_title">导出照片</string>
+    <string name="gl_share_body">选择导出方式（只生成临时副本，不会修改归档原图）：\n\n• 保留原始信息：保留拍摄设备、时间、地点等照片信息。\n• 移除敏感信息：自动校正拍摄方向后重新保存，不携带设备、地点、拍摄时间等信息。</string>
+    <string name="gl_share_keep">保留原始信息</string>
+    <string name="gl_share_strip">移除敏感信息</string>
+    <string name="gl_export_failed">导出失败，请重试</string>
     <string name="gl_del_title">删除这张照片？</string>
     <string name="gl_del_body">只删 App 里的这一份，相册里的原图不受影响。</string>
     <string name="res_title">资源管理</string>
@@ -856,6 +867,14 @@
     <string name="au_old_android">无线配对需要 Android 11 及以上；更早的系统请用电脑 ADB 激活。</string>
         <string name="au_pc_cmd">adb shell dpm set-device-owner --user 0 com.local.bambi/com.local.bambi.admin.BambiDeviceAdminReceiver</string>
     <string name="au_pc_note">设备已有账号时，使用上方无线调试流程（会自动处理 user_setup_complete 绕过）。</string>
+    <string name="sr_title">上次佩戴还没有完成</string>
+    <string name="sr_body">上次的佩戴流程在最后收尾时被中断了，部分设置可能还没有完全恢复。\n\n请不要清除 Bambi 的应用数据或卸载它，也不要自行修改系统设置。\n\n先正常重启手机，再打开 Bambi 看看是否还会提示。如果仍然出现，请确保手机 Wi-Fi 正常，回到项圈页面重新点一次「佩戴」或切换一次模式，让 App 接着完成收尾。</string>
+    <string name="sr_ok">知道了</string>
+    <string name="map_privacy_title">联网获取地图？</string>
+    <string name="map_privacy_body">这台手机还没有当前位置的离线地图。继续需要把下面的位置信息发送给公开的 OpenStreetMap 地图数据服务（Overpass）：\n\n• 位置坐标：%1$s, %2$s\n• 周边范围：约 %3$s km\n\n你的网络 IP 地址也会像访问普通网站一样被对方看到。如果第一个服务没有响应，会依次尝试下列服务，同一位置信息可能发送给多家服务商：\n%4$s\n\n选择「暂不联网」不会发送任何位置信息，已下载的地图仍可离线使用。</string>
+    <string name="map_privacy_allow">允许联网</string>
+    <string name="map_privacy_deny">暂不联网</string>
+    <string name="map_privacy_declined">已取消地图联网查询；已缓存的地图仍可离线使用，点击可再次选择是否联网。</string>
     <string name="au_off_title">摘不下来。</string>
     <string name="au_off_body">项圈焊死了，乖乖戴着，回去训练。</string>
     <string name="au_off_ok">摘下</string>
@@ -874,8 +893,9 @@
     <string name="au_auto_done">项圈已开启，防卸载已生效。</string>
     <string name="au_auto_failed">佩戴失败，请重试。</string>
     <string name="au_auto_confirm_title">佩戴项圈？</string>
-    <string name="au_auto_confirm_body">%1$s\n\n需连接 Wi-Fi。确认后自动开启无线调试、完成配对并激活；无障碍未开启时，先按指引开启。完成前请勿操作手机。</string>
-    <string name="au_auto_confirm_do_warning">标准模式（设备所有者）激活后，系统会自动设置限制：Android 15+ 私密空间会被移除；应用分身 / 应用双开也会被系统限制（无法新建，已有分身也可能不可用）。要保留它们，请取消并把模式改为「私密」。</string>
+    <string name="au_auto_confirm_body">%1$s\n\n佩戴需要连接 Wi-Fi。确认后会自动完成绑定，过程中可能临时打开手机的无线调试，完成后自动关闭；如提示需要开启无障碍，按指引操作即可。完成前请不要操作手机。</string>
+    <string name="au_auto_confirm_do_warning">标准模式会接管部分系统设置：Android 15 以上的私密空间会被移除；应用分身 / 双开会被限制（无法新建，已有分身也可能不可用）。要保留它们，请取消并把模式改为「私密」。</string>
+    <string name="au_batch_grant_disclosure">绑定过程中，Bambi 会尝试自动开启以下权限：通知、相机、精确/大致位置、蓝牙连接与扫描、读取音频媒体（适用时）、勿扰访问、悬浮窗、修改系统设置、使用情况访问、精确闹钟、全屏通知意图、电池优化白名单等。不是所有手机/系统都能成功，以系统权限页实际显示为准。附近设备、本地网络权限仍由系统弹窗单独向你询问。\n\n自动授权是在绑定基本完成后进行的；如果最后一步绑定没有成功，部分权限可能已经打开。你可以在系统「应用信息 → 权限」中逐项关闭；部分特殊权限需在对应的系统设置页关闭。</string>
     <string name="au_auto_confirm_ok">佩戴</string>
 
     <string name="au_busy">正在佩戴…</string>

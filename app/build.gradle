@@ -198,8 +198,8 @@ android {
         //       存原值时也用 URI 记录识别，避免把制服片段误存成原值。
         // 版本号可以由环境变量覆盖：中英两套计划各自独立发版，不该共用一个号。
         // 不设时默认就是当前公开源码的版本（与 README 顶部一致）；改版时两处一起改。
-        versionCode = System.getenv("BAMBI_VERSION_CODE") ? System.getenv("BAMBI_VERSION_CODE").toInteger() : 9129
-        versionName = System.getenv("BAMBI_VERSION_NAME") ?: "7.3.2"
+        versionCode = System.getenv("BAMBI_VERSION_CODE") ? System.getenv("BAMBI_VERSION_CODE").toInteger() : 9130
+        versionName = System.getenv("BAMBI_VERSION_NAME") ?: "7.3.3"
 
         // 英文构建默认英文界面，中文构建默认跟随系统。
         // 生成到 BuildConfig 而不是运行期猜（比如看 assets 里有没有英文课程表），
@@ -373,7 +373,7 @@ dependencies {
 
     // 设备所有者（防卸载）激活用的本机无线 ADB 客户端。
     // 三个构件都放在根目录 libs-repo/ 下，离线可构建；Apache-2.0 / LGPL-3.0 / Bouncy Castle 许可。
-    implementation("com.github.MuntashirAkon:libadb-android:3.1.1")
+    implementation("com.github.MuntashirAkon:libadb-android:3.1.1-kuna1")
     implementation("com.github.MuntashirAkon.spake2-java:spake2-android:2.2.1")
     implementation("org.bouncycastle:bcprov-jdk15to18:1.81")
 

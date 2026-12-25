@@ -412,10 +412,10 @@ internal fun SettingsAntiUninstall(onBack: () -> Unit) {
             onDismiss = { switchConfirm = null },
         ) {
             CollarDialogBody(switchBody)
-            CollarDialogPrimaryButton(stringResource(R.string.au_mode_switch_ok)) {
+            CollarDialogPrimaryButton(stringResource(R.string.au_mode_switch_ok), onClick = {
                 switchConfirm = null
                 startModeSwitch(target)
-            }
+            })
             CollarDialogSecondaryButton(stringResource(R.string.s_cancel)) {
                 switchConfirm = null
             }
@@ -575,13 +575,13 @@ internal fun SettingsAntiUninstall(onBack: () -> Unit) {
             onDismiss = { doPrivateSpaceBlocked = false },
         ) {
             CollarDialogBody(stringResource(R.string.au_do_private_space_body))
-            CollarDialogPrimaryButton(stringResource(R.string.au_do_private_space_switch)) {
+            CollarDialogPrimaryButton(stringResource(R.string.au_do_private_space_switch), onClick = {
                 DeviceOwner.setModePref(ctx, DeviceOwner.AdminMode.PO)
                 selectedMode = DeviceOwner.AdminMode.PO
                 doPrivateSpaceBlocked = false
                 status = null
                 statusIsError = false
-            }
+            })
             CollarDialogSecondaryButton(stringResource(R.string.au_do_private_space_force)) {
                 DeviceOwner.setModePref(ctx, DeviceOwner.AdminMode.DO)
                 selectedMode = DeviceOwner.AdminMode.DO

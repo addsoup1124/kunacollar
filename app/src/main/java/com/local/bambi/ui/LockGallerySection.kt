@@ -1,5 +1,9 @@
 package com.local.bambi.ui
 
+import android.content.ClipData
+import android.content.Context
+import android.content.Intent
+import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -38,6 +42,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.FileProvider
 import com.local.bambi.R
 import com.local.bambi.lock.LockGallery
 import java.text.SimpleDateFormat
@@ -74,6 +79,7 @@ fun LockGallerySection(
     val archived = remember(version) { LockGallery.archived(ctx) }
     val byDay = remember(shots) { shots.associateBy { it.day } }
     var viewing by remember { mutableStateOf<LockGallery.Shot?>(null) }
+    var exportChoice by remember { mutableStateOf<LockGallery.Shot?>(null) }
     var confirmDelete by remember { mutableStateOf<LockGallery.Shot?>(null) }
 
     Column(Modifier.fillMaxWidth()) {
@@ -178,66 +184,125 @@ fun LockGallerySection(
 
     // ---- 大图 ----
     viewing?.let { s ->
-        AlertDialog(
+        BambiDialog(
+            title = stringResource(
+                R.string.gl_view_title,
+                s.day,
+                SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()).format(java.util.Date(s.shotAt)),
+            ),
             onDismissRequest = { viewing = null },
-            title = {
-                Text(
-                    stringResource(
-                        R.string.gl_view_title,
-                        s.day,
-                        SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()).format(java.util.Date(s.shotAt)),
-                    ),
-                    fontSize = 15.sp,
-                )
-            },
-            text = {
+            content = {
                 val bmp = remember(s.file) { LockGallery.fullImage(ctx, s) }
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .height(420.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant),
-                ) {
-                    if (bmp != null) {
-                        Image(
-                            bitmap = bmp.asImageBitmap(),
-                            contentDescription = "DAY ${s.day}",
-                            contentScale = ContentScale.Fit,
-                            modifier = Modifier.fillMaxSize(),
-                        )
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(420.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant),
+                    ) {
+                        if (bmp != null) {
+                            Image(
+                                bitmap = bmp.asImageBitmap(),
+                                contentDescription = "DAY ${s.day}",
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
+                    }
+                    TextButton(onClick = { viewing = null; exportChoice = s }) {
+                        Text(stringResource(R.string.gl_share))
                     }
                 }
             },
-            confirmButton = {
-                TextButton(onClick = { viewing = null }) { Text(stringResource(R.string.imp_ok)) }
+            actions = { _ ->
+                BambiDialogPrimaryButton(stringResource(R.string.imp_ok), onClick = { viewing = null })
+                Spacer(Modifier.height(4.dp))
+                BambiDialogSecondaryButton(
+                    stringResource(R.string.imp_delete),
+                    onClick = { confirmDelete = s },
+                    tint = MaterialTheme.colorScheme.error,
+                )
             },
-            dismissButton = {
-                TextButton(onClick = { confirmDelete = s }) {
-                    Text(stringResource(R.string.imp_delete), color = MaterialTheme.colorScheme.error)
-                }
+        )
+    }
+
+    // ---- 分享 / 导出：保留原始 EXIF 或移除敏感元数据（仅生成缓存副本，归档原图不动）----
+    exportChoice?.let { s ->
+        BambiDialog(
+            title = stringResource(R.string.gl_share_title),
+            onDismissRequest = { exportChoice = null },
+            content = {
+                Text(
+                    stringResource(R.string.gl_share_body),
+                    fontSize = 13.sp,
+                    lineHeight = 21.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            },
+            actions = { _ ->
+                BambiDialogPrimaryButton(stringResource(R.string.gl_share_keep), onClick = {
+                    exportChoice = null
+                    shareExported(ctx, s, stripMetadata = false)
+                })
+                Spacer(Modifier.height(4.dp))
+                BambiDialogSecondaryButton(
+                    stringResource(R.string.gl_share_strip),
+                    onClick = {
+                        exportChoice = null
+                        shareExported(ctx, s, stripMetadata = true)
+                    },
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+                BambiDialogSecondaryButton(stringResource(R.string.imp_cancel), onClick = { exportChoice = null })
             },
         )
     }
 
     // ---- 删单张 ----
     confirmDelete?.let { s ->
-        AlertDialog(
+        BambiDialog(
+            title = stringResource(R.string.gl_del_title),
             onDismissRequest = { confirmDelete = null },
-            title = { Text(stringResource(R.string.gl_del_title)) },
-            text = { Text(stringResource(R.string.gl_del_body)) },
-            confirmButton = {
-                TextButton(onClick = {
+            content = {
+                Text(
+                    stringResource(R.string.gl_del_body),
+                    fontSize = 13.sp,
+                    lineHeight = 21.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            },
+            actions = { _ ->
+                BambiDialogPrimaryButton(stringResource(R.string.imp_delete), destructive = true, onClick = {
                     LockGallery.delete(ctx, s)
                     confirmDelete = null
                     viewing = null
                     onChanged()
-                }) { Text(stringResource(R.string.imp_delete), color = MaterialTheme.colorScheme.error) }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmDelete = null }) { Text(stringResource(R.string.imp_cancel)) }
+                })
+                Spacer(Modifier.height(4.dp))
+                BambiDialogSecondaryButton(stringResource(R.string.imp_cancel), onClick = { confirmDelete = null })
             },
         )
+    }
+}
+
+private fun shareExported(ctx: Context, shot: LockGallery.Shot, stripMetadata: Boolean) {
+    val file = LockGallery.exportForShare(ctx, shot, stripMetadata)
+    if (file == null) {
+        Toast.makeText(ctx, R.string.gl_export_failed, Toast.LENGTH_SHORT).show()
+        return
+    }
+    runCatching {
+        val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.fileprovider", file)
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = "image/jpeg"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            clipData = ClipData.newRawUri("photo", uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        ctx.startActivity(Intent.createChooser(send, ctx.getString(R.string.gl_share_title)))
+    }.onFailure {
+        Toast.makeText(ctx, R.string.gl_export_failed, Toast.LENGTH_SHORT).show()
     }
 }
 

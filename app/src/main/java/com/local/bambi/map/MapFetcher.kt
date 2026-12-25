@@ -25,6 +25,9 @@ object MapFetcher {
         "https://overpass.openstreetmap.ru/api/interpreter",
     )
 
+    /** 展示给用户确认的镜像列表（与运行时故障转移顺序一致）。 */
+    val endpoints: List<String> get() = ENDPOINTS
+
     private const val CONNECT_TIMEOUT = 20_000
     private const val READ_TIMEOUT = 120_000
 

@@ -140,12 +140,15 @@ class MainActivity : ComponentActivity() {
         val step = permissionFlow.next(permissionSnapshot())
         when (step) {
             PermissionStep.NOTIFICATIONS -> runCatching {
+                com.local.bambi.perm.PermissionRequestTracker.mark()
                 notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
             }
             PermissionStep.BLUETOOTH -> runCatching {
+                com.local.bambi.perm.PermissionRequestTracker.mark()
                 btLauncher.launch(com.local.bambi.immersive.Coyote.permissions())
             }
             PermissionStep.LOCATION -> runCatching {
+                com.local.bambi.perm.PermissionRequestTracker.mark()
                 locLauncher.launch(
                     arrayOf(
                         Manifest.permission.ACCESS_FINE_LOCATION,
@@ -178,6 +181,7 @@ class MainActivity : ComponentActivity() {
                 )
             }
             PermissionStep.CAMERA -> runCatching {
+                com.local.bambi.perm.PermissionRequestTracker.mark()
                 cameraLauncher.launch(Manifest.permission.CAMERA)
             }
             PermissionStep.AUDIO_READ -> {
@@ -186,7 +190,24 @@ class MainActivity : ComponentActivity() {
                 } else {
                     Manifest.permission.READ_EXTERNAL_STORAGE
                 }
-                runCatching { audioLauncher.launch(perm) }
+                runCatching { com.local.bambi.perm.PermissionRequestTracker.mark(); audioLauncher.launch(perm) }
+            }
+            PermissionStep.ACCESSIBILITY -> runCatching {
+                com.local.bambi.immersive.BambiAccessibilityService.refreshEnabled(this)
+                if (!com.local.bambi.immersive.BambiAccessibilityService.usable() &&
+                    com.local.bambi.immersive.BambiAccessibilityService.hasWriteSecurePermission(this)
+                ) {
+                    com.local.bambi.immersive.BambiAccessibilityService.reenableWithGrantedPermission(this)
+                }
+                if (com.local.bambi.immersive.BambiAccessibilityService.usable() ||
+                    com.local.bambi.immersive.BambiAccessibilityService.enabled()
+                ) {
+                    advance()
+                } else {
+                    settingsLauncher.launch(
+                        com.local.bambi.immersive.BambiAccessibilityService.settingsIntent(this).apply { flags = 0 }
+                    )
+                }
             }
             PermissionStep.DONE -> Unit
         }
@@ -194,21 +215,7 @@ class MainActivity : ComponentActivity() {
 
     /** 读取当前系统权限状态，交给 PermissionFlowPlanner 决定下一步。 */
     private fun permissionSnapshot(): PermissionSnapshot {
-        val nm = getSystemService(android.app.NotificationManager::class.java)
-        return PermissionSnapshot(
-            notificationsGranted = Permissions.notificationsGranted(this),
-            bluetoothMissing = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S &&
-                !com.local.bambi.immersive.Coyote.hasPermissions(this),
-            locationGranted = LocationSource.anyPermission(this),
-            exactAlarmOk = Permissions.exactAlarmOk(this),
-            batteryOk = Permissions.batteryOk(this),
-            overlayOk = Permissions.overlayOk(this),
-            writeSettingsOk = Permissions.writeSettingsOk(this),
-            dndAccessOk = nm?.isNotificationPolicyAccessGranted == true,
-            usageAccessOk = com.local.bambi.immersive.UsageAccess.granted(this),
-            cameraGranted = Permissions.cameraGranted(this),
-            audioReadGranted = Permissions.audioReadGranted(this),
-        )
+        return com.local.bambi.perm.FeaturePermissionGate.snapshot(this)
     }
     /** 收起导航栏（带 400ms 去抖），从 MainActivity 拆出。 */
     private val systemBars = SystemBarsController()
@@ -347,6 +354,17 @@ class MainActivity : ComponentActivity() {
                             showPermConsent = false
                         },
                     )
+                }
+                // 激活中途中断：user_setup_complete 恢复标记未清时每次启动都提示手动恢复步骤。
+                var showSetupRecovery by remember {
+                    // 用户可能已按弹窗提示手动 ADB 恢复并重启；系统值回到原值时自动清 pending，避免每次启动重复弹。
+                    com.local.bambi.admin.SetupRecoveryStore.reconcileManualRestore(this@MainActivity)
+                    mutableStateOf(
+                        com.local.bambi.admin.SetupRecoveryStore.isPending(this@MainActivity),
+                    )
+                }
+                if (showSetupRecovery) {
+                    SetupRecoveryDialog { showSetupRecovery = false }
                 }
                 // 上一次的显隐意图（只在「进地图自动收起」用得上）
                 var lastNavWant by remember { mutableStateOf(true) }

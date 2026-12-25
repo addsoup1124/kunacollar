@@ -21,6 +21,7 @@ enum class PermissionStep {
     USAGE_ACCESS,
     CAMERA,
     AUDIO_READ,
+    ACCESSIBILITY,
     DONE,
 }
 
@@ -42,6 +43,8 @@ data class PermissionSnapshot(
     val usageAccessOk: Boolean,
     val cameraGranted: Boolean,
     val audioReadGranted: Boolean,
+    /** 无障碍服务是否已启用且已连接（或系统开关已打开）。 */
+    val accessibilityOk: Boolean = true,
 )
 
 class PermissionFlowPlanner {
@@ -99,8 +102,37 @@ class PermissionFlowPlanner {
                 // 不加电池白名单，后台容易被杀，闹钟会漏
                 if (!s.batteryOk && asked.add("battery")) return PermissionStep.BATTERY
             }
+            PermNeed.BLOCK_APPS -> {
+                if (!s.accessibilityOk && asked.add("a11y")) return PermissionStep.ACCESSIBILITY
+                if (!s.overlayOk && asked.add("overlay")) return PermissionStep.OVERLAY
+                if (!s.usageAccessOk && asked.add("usage")) return PermissionStep.USAGE_ACCESS
+            }
+            PermNeed.LOCK_TERM -> {
+                if (!s.accessibilityOk && asked.add("a11y")) return PermissionStep.ACCESSIBILITY
+                if (!s.overlayOk && asked.add("overlay")) return PermissionStep.OVERLAY
+                if (!s.usageAccessOk && asked.add("usage")) return PermissionStep.USAGE_ACCESS
+                if (!s.writeSettingsOk && asked.add("writeSettings")) return PermissionStep.WRITE_SETTINGS
+            }
+            PermNeed.UNIFORM -> {
+                if (!s.writeSettingsOk && asked.add("writeSettings")) return PermissionStep.WRITE_SETTINGS
+            }
         }
         pending = null
         return PermissionStep.DONE
+    }
+
+    companion object {
+        /** 这一组功能当前是否已经满足全部所需权限（纯判定，不改 pending/asked）。 */
+        fun ready(need: PermNeed, s: PermissionSnapshot): Boolean = when (need) {
+            PermNeed.ALL -> s.notificationsGranted && !s.bluetoothMissing && s.locationGranted &&
+                s.exactAlarmOk && s.batteryOk && s.overlayOk && s.writeSettingsOk && s.dndAccessOk &&
+                s.usageAccessOk && s.cameraGranted && s.audioReadGranted
+            PermNeed.REMINDER -> s.notificationsGranted && s.exactAlarmOk && s.batteryOk
+            PermNeed.CAMERA -> s.cameraGranted
+            PermNeed.LOCATION -> s.locationGranted
+            PermNeed.BLOCK_APPS -> s.accessibilityOk && s.overlayOk && s.usageAccessOk
+            PermNeed.LOCK_TERM -> s.accessibilityOk && s.overlayOk && s.usageAccessOk && s.writeSettingsOk
+            PermNeed.UNIFORM -> s.writeSettingsOk
+        }
     }
 }

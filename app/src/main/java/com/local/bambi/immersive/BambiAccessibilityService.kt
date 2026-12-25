@@ -10,6 +10,7 @@ import android.os.Build
 import android.os.SystemClock
 import android.provider.Settings
 import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
 
 /**
  * 观察者，不是狱警。
@@ -19,10 +20,12 @@ import android.view.accessibility.AccessibilityEvent
  *   1. **知道现在前台是哪个 App**（离开判定用）。
  *   2. 约束档 / 支配档里，把**你自己勾出去**的那几个 App 关掉（前台切过去就回桌面）。
  *
- * 2026-12-19 起服务额外申请了 canRetrieveWindowContent / canPerformGestures，
- * **只**服务于「设置 → 系统 → 防卸载」的「一键自动激活」：由
- * [com.local.bambi.admin.DeviceOwnerAutoPilot] 在用户点下按钮后驱动，读取并点击系统设置页面，
- * 自动走完 开发者选项 → 无线调试 → 配对码 → dpm 激活。未激活时本服务不读界面内容、不派发手势。
+ * 2026-12-19 起服务额外申请了 canRetrieveWindowContent / canPerformGestures：
+ *  - 服务于「设置 → 系统 → 防卸载」的「一键自动激活」：由 DeviceOwnerAutoPilot 在用户点下按钮后驱动，
+ *    读取并点击系统设置页面，自动走完 开发者选项 → 无线调试 → 配对码 → dpm 激活；
+ *  - 2026-12-25 起，仅在项圈佩戴/锁定期/自动激活流程中、且本应用刚刚发起运行时权限请求的 30 秒窗口内，
+ *    对已知权限控制器弹窗且出现本应用标识时，按多语言精确白名单点击“允许”按钮（PermissionAutoClickPolicy）；
+ *    其它应用/其它弹窗/未匹配文案一概不读不点，退回通知 + 手动设置引导。
  *
  * 注意这里的分寸：限制应用只关**玩家自己在设置里勾选、并且自己愿意被扣住**的那几个包
  * （见 [Held]），电话、拨号、系统界面永远放行。所以它拦得住娱乐，
@@ -36,6 +39,7 @@ class BambiAccessibilityService : AccessibilityService() {
     /** 用来延迟核对"拦截页到底有没有显示出来"。 */
     private val handler = android.os.Handler(android.os.Looper.getMainLooper())
     private var lastWallpaperGuardAt = 0L
+    private var lastPermissionClickAt = 0L
 
     /** 系统壁纸变化广播：用户手动换壁纸后尽快贴回手机制服的今日壁纸（只在穿着时生效）。 */
     private val wallpaperChangedReceiver = object : BroadcastReceiver() {
@@ -92,9 +96,78 @@ class BambiAccessibilityService : AccessibilityService() {
         lastPackage = pkg
         lastEventAt = SystemClock.elapsedRealtime()
 
+        runCatching { maybeAutoClickPermissionDialog(pkg) }
+            .onFailure { android.util.Log.w("BambiA11y", "permission auto-click failed", it) }
+
         // 约束档 / 支配档：被扣住的 App 一露头就盖拦截页。
         // 只做"盖拦截页/回桌面"这两个动作，不读它界面的任何东西。
         if (pkg != packageName && Held.blocks(this, pkg)) maybeBlock(pkg)
+    }
+
+    /**
+     * 受限的权限弹窗自动点击：只在权限控制器包、本应用刚发起请求、佩戴/限制/自动激活状态、
+     * 弹窗出现本应用标识且按钮精确命中允许白名单时点一次。任何不满足都静默退出。
+     */
+    private fun maybeAutoClickPermissionDialog(pkg: String) {
+        if (!com.local.bambi.perm.PermissionAutoClickPolicy.isPermissionController(pkg)) return
+        if (!com.local.bambi.perm.PermissionRequestTracker.isAwaiting()) return
+        val root = rootInActiveWindow ?: return
+        val texts = collectNodeTexts(root)
+        val ownerOrTerm = com.local.bambi.admin.DeviceOwner.isOwner(this) || LockTerm.active
+        val autopilot = com.local.bambi.admin.DeviceOwnerAutoPilot.running
+        val now = SystemClock.elapsedRealtime()
+        val ok = com.local.bambi.perm.PermissionAutoClickPolicy.shouldAutoClick(
+            pkg = pkg,
+            texts = texts,
+            appMarkers = listOf("bambi", packageName),
+            ownerOrTerm = ownerOrTerm,
+            autopilotRunning = autopilot,
+            awaitingRequest = true,
+            nowMs = now,
+            lastClickAtMs = lastPermissionClickAt,
+        )
+        if (!ok) return
+        val node = findAllowClickable(root) ?: return
+        if (node.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
+            lastPermissionClickAt = now
+            com.local.bambi.perm.PermissionRequestTracker.clear()
+            runCatching { Uniform.log(this, "权限弹窗自动点击：允许（$pkg）") }
+        }
+    }
+
+    private fun collectNodeTexts(root: AccessibilityNodeInfo, max: Int = 240): List<String> {
+        val out = ArrayList<String>()
+        val stack = ArrayDeque<AccessibilityNodeInfo>()
+        stack.add(root)
+        while (stack.isNotEmpty() && out.size < max) {
+            val n = stack.removeLast()
+            n.text?.toString()?.takeIf { it.isNotBlank() }?.let { out.add(it) }
+            n.contentDescription?.toString()?.takeIf { it.isNotBlank() }?.let { out.add(it) }
+            for (i in 0 until n.childCount) n.getChild(i)?.let { stack.add(it) }
+        }
+        return out
+    }
+
+    private fun findAllowClickable(root: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+        val stack = ArrayDeque<AccessibilityNodeInfo>()
+        stack.add(root)
+        var checked = 0
+        while (stack.isNotEmpty() && checked < 300) {
+            val n = stack.removeLast()
+            checked++
+            val labels = listOfNotNull(n.text?.toString(), n.contentDescription?.toString())
+            if (labels.any { com.local.bambi.perm.PermissionAutoClickPolicy.isAllowLabel(it) }) {
+                var cur: AccessibilityNodeInfo? = n
+                var depth = 0
+                while (cur != null && depth < 6) {
+                    if (cur.isClickable && cur.isEnabled) return cur
+                    cur = cur.parent
+                    depth++
+                }
+            }
+            for (i in 0 until n.childCount) n.getChild(i)?.let { stack.add(it) }
+        }
+        return null
     }
 
     /**

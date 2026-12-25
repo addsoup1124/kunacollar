@@ -3,6 +3,9 @@ package com.local.bambi.net
 import com.local.bambi.R
 
 import android.content.Context
+import android.util.Log
+import com.local.bambi.security.CredentialVault
+import com.local.bambi.security.SecretRead
 
 /**
  * AI 接口配置（当前只给「锁打卡验证」用，论坛/地图以后共用同一套）。
@@ -78,6 +81,10 @@ object ApiPrefs {
 
     fun load(ctx: Context) {
         active = Provider.of(sp(ctx).getString("active", null))
+        // 启动时顺手把旧明文 API Key 迁移到 Keystore AES-GCM；验证新密文成功才删除旧值。
+        Provider.entries.forEach { p ->
+            runCatching { CredentialVault.read(sp(ctx), keyName(p)) }
+        }
     }
 
     fun setActive(ctx: Context, p: Provider) {
@@ -87,11 +94,28 @@ object ApiPrefs {
 
     // ---------------- 每个服务商独立保存 ----------------
 
+    private fun keyName(p: Provider): String = "p.${p.id}.key"
+
     fun key(ctx: Context, p: Provider = active): String =
-        sp(ctx).getString("p.${p.id}.key", "") ?: ""
+        when (val r = CredentialVault.read(sp(ctx), keyName(p))) {
+            is SecretRead.Value -> r.value
+            SecretRead.Missing -> ""
+            SecretRead.Unreadable -> {
+                Log.w("ApiPrefs", "stored API key for ${p.id} cannot be decrypted; re-enter it")
+                ""
+            }
+        }
 
     fun setKey(ctx: Context, p: Provider, v: String) {
-        sp(ctx).edit().putString("p.${p.id}.key", v.trim()).apply()
+        val trimmed = v.trim()
+        if (trimmed.isEmpty()) {
+            CredentialVault.remove(sp(ctx), keyName(p))
+            return
+        }
+        // 输入框逐字符触发：加密后异步写盘即可；迁移旧值才需要 commit 校验。
+        if (!CredentialVault.write(sp(ctx), keyName(p), trimmed, synchronous = false)) {
+            Log.w("ApiPrefs", "cannot encrypt API key for ${p.id}; previous value kept")
+        }
     }
 
     fun base(ctx: Context, p: Provider = active): String =

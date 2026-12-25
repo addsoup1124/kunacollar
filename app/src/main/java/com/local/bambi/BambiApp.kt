@@ -78,6 +78,7 @@ class BambiApp : Application() {
         instance = this
         AppStartup.initialize(this)
         AccessibilityWatchdog.start(this, appScope)
+        com.local.bambi.startup.PermissionWatchdog.start(this, appScope)
         PlaybackCoordinator.install(this, appScope)
         AppStartup.afterCallbacks(this)
 
