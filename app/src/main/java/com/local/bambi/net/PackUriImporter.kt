@@ -1,4 +1,4 @@
-﻿package com.local.bambi.net
+package com.local.bambi.net
 
 import android.content.Context
 import android.net.Uri
@@ -96,14 +96,27 @@ internal object PackUriImporter {
         val firstName = names[order.first()]
         val planName = firstName.substringBeforeLast('.', firstName).ifBlank { L.s(R.string.imp_default_name) }
         val days = mutableListOf<PackImporter.StagedDay>()
+        val space = ImportSpaceGuard()
+        try {
+            space.start(AudioStore.blobDir)
+        } catch (e: InsufficientSpaceException) {
+            return PackImporter.Staged(false, PackImporter.spaceError(e))
+        }
         var idx = 0
         for (i in order) {
             if (shouldStop()) return PackImporter.rollbackAndFail(ctx, written, L.s(R.string.imp_err_cancelled))
             onProgress(L.s(R.string.imp_progress_reading, names[i]), idx, order.size)
-            val st = PackBlobWriter.writeBlobFrom(names[i], 1, written) {
-                ctx.contentResolver.openInputStream(uris[i])
-                    ?: throw java.io.IOException(L.s(R.string.imp_err_unreadable))
-            } ?: return PackImporter.rollbackAndFail(ctx, written, L.s(R.string.imp_err_read_failed, names[i]))
+            val st = try {
+                PackBlobWriter.writeBlobFrom(names[i], 1, written, space = space) {
+                    ctx.contentResolver.openInputStream(uris[i])
+                        ?: throw java.io.IOException(L.s(R.string.imp_err_unreadable))
+                }
+            } catch (e: InsufficientSpaceException) {
+                return PackImporter.rollbackAndFail(ctx, written, PackImporter.spaceError(e))
+            }
+            if (st == null) {
+                return PackImporter.rollbackAndFail(ctx, written, L.s(R.string.imp_err_read_failed, names[i]))
+            }
             if (template == PackImporter.Template.ONE_AUDIO_PER_DAY) {
                 days.add(PackImporter.StagedDay(st.display, listOf(st)))
             } else {
@@ -151,12 +164,21 @@ internal object PackUriImporter {
         val order = uris.indices.sortedWith(Comparator { a, b -> PackNaming.naturalCompare(names[a], names[b]) })
         val written = mutableListOf<String>()
         val tracks = mutableListOf<PackImporter.StagedTrack>()
+        val space = ImportSpaceGuard()
+        try {
+            space.start(AudioStore.blobDir)
+        } catch (e: InsufficientSpaceException) {
+            return Result.failure(IllegalStateException(PackImporter.spaceError(e)))
+        }
         for (i in order) {
             val st = try {
-                PackBlobWriter.writeBlobFrom(names[i], tracks.size + 1, written) {
+                PackBlobWriter.writeBlobFrom(names[i], tracks.size + 1, written, space = space) {
                     ctx.contentResolver.openInputStream(uris[i])
                         ?: throw java.io.IOException(L.s(R.string.imp_err_unreadable))
                 }
+            } catch (e: InsufficientSpaceException) {
+                PackImporter.rollback(ctx, written)
+                return Result.failure(IllegalStateException(PackImporter.spaceError(e)))
             } catch (t: Throwable) {
                 PackImporter.rollback(ctx, written)
                 return Result.failure(t)

@@ -577,6 +577,7 @@
     <string name="ac_not_json">JSON ではない応答：%1$s</string>
     <string name="ac_server_error">サーバーエラー：%1$s</string>
     <string name="ac_no_choices">応答に choices がない：%1$s</string>
+    <string name="ac_response_too_large">HTTP %1$d：レスポンス本文が上限 %2$s を超えています</string>
     <string name="wu_lock_term">ロック期間 %1$d/%2$d</string>
     <string name="wu_day">%1$d 日目 · %2$d/%3$d</string>
     <string name="wu_today">今日 %1$d/%2$d</string>

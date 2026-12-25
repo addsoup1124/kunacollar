@@ -170,6 +170,10 @@ object PackImporter {
         else "%.1f MB".format(b / 1_048_576.0)
     }
 
+    /** 导入磁盘保护触发时的用户文案（保留余量阈值 + 探测到的可用空间）。 */
+    internal fun spaceError(e: InsufficientSpaceException): String =
+        L.s(R.string.imp_err_space, mb(e.requiredBytes), mb(e.freeBytes))
+
     private fun plansDir(ctx: Context) = PlanLoader.importedDir(ctx)
     private fun metaDir(ctx: Context) = File(ctx.filesDir, "imported/meta").also { it.mkdirs() }
 
@@ -276,6 +280,15 @@ object PackImporter {
     ): Staged {
         cleanupCache(ctx)
 
+        // 整次导入共用一个空间守卫：开始检查一次；每个新文件写入前检查；累计每 16 MiB 再检查。
+        // 注意：32 MiB 是周期保护线，不是最终余量的严格保证。
+        val space = ImportSpaceGuard()
+        try {
+            space.start(AudioStore.blobDir)
+        } catch (e: InsufficientSpaceException) {
+            return Staged(false, spaceError(e))
+        }
+
         // 0) 空间检查：zip 副本 + 解压后的音频，峰值约 2.2 倍。
         // 拿不到大小（某些 content provider 不给 length）时跳过，不因为查不到就拒绝导入。
         onProgress(L.s(R.string.imp_progress_check_space), 0, 1)
@@ -299,7 +312,19 @@ object PackImporter {
             ?: "input"
         onProgress(L.s(R.string.imp_progress_prepare), 0, 1)
         val cacheFile = File(ctx.cacheDir, "import-${System.currentTimeMillis()}.zip")
-        val copy = copyUri(ctx, uri, cacheFile, onProgress, shouldStop)
+        try {
+            space.beforeNewFile(ctx.cacheDir)
+        } catch (e: InsufficientSpaceException) {
+            return Staged(false, spaceError(e))
+        }
+        val copy = try {
+            copyUri(ctx, uri, cacheFile, onProgress, shouldStop, onBytes = { n ->
+                space.onBytesWritten(n, ctx.cacheDir)
+            })
+        } catch (e: InsufficientSpaceException) {
+            cacheFile.delete()
+            return Staged(false, spaceError(e))
+        }
         if (copy != null) return Staged(false, copy)
 
         // 2) 打开 zip（编码探测：UTF-8 → 名字乱码则换 GBK）
@@ -344,19 +369,19 @@ object PackImporter {
             }
             val result = when (effective) {
                 Template.MULTI_DAY -> stageMultiDay(
-                    ctx, audio, planNameDefault, srcName, ignored, zip, onProgress, shouldStop,
+                    ctx, audio, planNameDefault, srcName, ignored, zip, onProgress, shouldStop, space,
                 )
                 Template.SINGLE_DAY -> stageSingleDay(
-                    ctx, audio, planNameDefault, srcName, ignored, zip, onProgress, shouldStop,
+                    ctx, audio, planNameDefault, srcName, ignored, zip, onProgress, shouldStop, space,
                 )
                 Template.ONE_AUDIO_PER_DAY -> stagePerAudioDay(
-                    ctx, audio, planNameDefault, srcName, ignored, zip, onProgress, shouldStop,
+                    ctx, audio, planNameDefault, srcName, ignored, zip, onProgress, shouldStop, space,
                 )
                 Template.MANIFEST -> stageManifest(
-                    ctx, audio, planNameDefault, srcName, ignored, zip, onProgress, shouldStop,
+                    ctx, audio, planNameDefault, srcName, ignored, zip, onProgress, shouldStop, space,
                 )
                 Template.AUTO -> stageSingleDay(
-                    ctx, audio, planNameDefault, srcName, ignored, zip, onProgress, shouldStop,
+                    ctx, audio, planNameDefault, srcName, ignored, zip, onProgress, shouldStop, space,
                 )
             }
             return if (template == Template.AUTO) result.copy(detected = effective) else result
@@ -384,6 +409,7 @@ object PackImporter {
         zip: ZipFile,
         onProgress: (String, Int, Int) -> Unit,
         shouldStop: () -> Boolean,
+        space: ImportSpaceGuard,
     ): Staged {
         // 剥外层包装：所有条目同属一个目录就剥一层（最多 8 层），剥下来的名字当课程名
         var wrapped = audio
@@ -423,10 +449,14 @@ object PackImporter {
             for ((name, entry) in sorted) {
                 if (shouldStop()) return rollbackAndFail(ctx, written, L.s(R.string.imp_err_cancelled))
                 onProgress(L.s(R.string.imp_progress_extract_named, dayName), done, total)
-                val st = PackBlobWriter.writeBlob(zip, entry, name, order, written)
-                    ?: return rollbackAndFail(
+                val st = try {
+                    PackBlobWriter.writeBlob(zip, entry, name, order, written, space = space)
+                } catch (e: InsufficientSpaceException) {
+                    return rollbackAndFail(ctx, written, spaceError(e))
+                }
+                if (st == null) return rollbackAndFail(
                         ctx, written, L.s(R.string.imp_err_write_failed, name),
-                    )
+                )
                 tracks.add(st)
                 order++
                 done++
@@ -461,6 +491,7 @@ object PackImporter {
         zip: ZipFile,
         onProgress: (String, Int, Int) -> Unit,
         shouldStop: () -> Boolean,
+        space: ImportSpaceGuard,
     ): Staged {
         val nested = audio.firstOrNull { it.first.contains("/") }
         if (nested != null) {
@@ -473,8 +504,11 @@ object PackImporter {
         for ((name, entry) in sorted) {
             if (shouldStop()) return rollbackAndFail(ctx, written, L.s(R.string.imp_err_cancelled))
             onProgress(L.s(R.string.imp_progress_extracting), order - 1, sorted.size)
-            val st = PackBlobWriter.writeBlob(zip, entry, name, order, written)
-                ?: return rollbackAndFail(ctx, written, L.s(R.string.imp_err_write_failed, name))
+            val st = try {
+                PackBlobWriter.writeBlob(zip, entry, name, order, written, space = space)
+            } catch (e: InsufficientSpaceException) {
+                return rollbackAndFail(ctx, written, spaceError(e))
+            } ?: return rollbackAndFail(ctx, written, L.s(R.string.imp_err_write_failed, name))
             tracks.add(st)
             order++
         }
@@ -500,6 +534,7 @@ object PackImporter {
         zip: ZipFile,
         onProgress: (String, Int, Int) -> Unit,
         shouldStop: () -> Boolean,
+        space: ImportSpaceGuard,
     ): Staged {
         val nested = audio.firstOrNull { it.first.contains("/") }
         if (nested != null) {
@@ -511,8 +546,11 @@ object PackImporter {
         for ((idx, item) in sorted.withIndex()) {
             if (shouldStop()) return rollbackAndFail(ctx, written, L.s(R.string.imp_err_cancelled))
             onProgress(L.s(R.string.imp_progress_extracting), idx, sorted.size)
-            val st = PackBlobWriter.writeBlob(zip, item.second, item.first, 1, written)
-                ?: return rollbackAndFail(ctx, written, L.s(R.string.imp_err_write_failed, item.first))
+            val st = try {
+                PackBlobWriter.writeBlob(zip, item.second, item.first, 1, written, space = space)
+            } catch (e: InsufficientSpaceException) {
+                return rollbackAndFail(ctx, written, spaceError(e))
+            } ?: return rollbackAndFail(ctx, written, L.s(R.string.imp_err_write_failed, item.first))
             days.add(StagedDay(st.display, listOf(st)))
         }
         onProgress(L.s(R.string.imp_progress_done), sorted.size, sorted.size)
@@ -537,6 +575,7 @@ object PackImporter {
         zip: ZipFile,
         onProgress: (String, Int, Int) -> Unit,
         shouldStop: () -> Boolean,
+        space: ImportSpaceGuard,
     ): Staged {
         val manifestEntry = zip.entries().asSequence()
             .firstOrNull { PackNaming.fileNameOf(PackNaming.normalizeName(it.name) ?: "").equals(MF, true) }
@@ -546,7 +585,10 @@ object PackImporter {
         val manifestBase = manifestPath.substringBeforeLast('/', "")
 
         val json = runCatching {
-            val text = zip.getInputStream(manifestEntry).bufferedReader(Charsets.UTF_8).use { it.readText() }
+            // pack.json 有界读取：超过 4 MiB 直接按无效清单处理（高压缩比 zip 不能让清单撑爆内存）。
+            val text = zip.getInputStream(manifestEntry).use { input ->
+                SecurityGuards.readUtf8Limited(input, SecurityGuards.MAX_MANIFEST_BYTES)
+            } ?: return@runCatching null
             JSONObject(text)
         }.getOrNull() ?: return Staged(false, L.s(R.string.imp_err_json))
 
@@ -595,8 +637,11 @@ object PackImporter {
                 if (shouldStop()) return rollbackAndFail(ctx, written, L.s(R.string.imp_err_cancelled))
                 onProgress(L.s(R.string.imp_progress_extract_day, i + 1), done, total)
                 val display = t.optString("display").ifBlank { PackNaming.stNameOf(rel) }
-                val st = PackBlobWriter.writeBlob(zip, match.second, rel, order, written, display)
-                    ?: return rollbackAndFail(ctx, written, L.s(R.string.imp_err_write_failed, rel))
+                val st = try {
+                    PackBlobWriter.writeBlob(zip, match.second, rel, order, written, display, space)
+                } catch (e: InsufficientSpaceException) {
+                    return rollbackAndFail(ctx, written, spaceError(e))
+                } ?: return rollbackAndFail(ctx, written, L.s(R.string.imp_err_write_failed, rel))
                 tracks.add(st)
                 order++
                 done++
@@ -948,6 +993,7 @@ object PackImporter {
         onProgress: (String, Int, Int) -> Unit,
         shouldStop: () -> Boolean,
         errors: MutableList<Throwable>? = null,
+        onBytes: ((Long) -> Unit)? = null,
     ): String? {
         return try {
             ctx.contentResolver.openInputStream(uri).use { input ->
@@ -964,10 +1010,14 @@ object PackImporter {
                         if (n <= 0) break
                         out.write(buf, 0, n)
                         total += n
+                        onBytes?.invoke(n.toLong())
                     }
                 }
             }
             null
+        } catch (e: InsufficientSpaceException) {
+            dest.delete()
+            throw e
         } catch (t: Throwable) {
             dest.delete()
             errors?.add(t)

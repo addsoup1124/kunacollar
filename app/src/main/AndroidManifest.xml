@@ -83,6 +83,18 @@
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
 
+    <!-- 移除 libadb-android / spake2-android（minSdkVersion=1）在 Manifest Merger 阶段
+         隐式带入的多余敏感权限：
+           * READ_PHONE_STATE：本应用目前未使用（以后若做通话状态相关功能再评估引入）；
+           * WRITE_EXTERNAL_STORAGE：音频/壁纸导入走 SAF、媒体库与 filesDir，不需要无上限写共享存储。
+         注意：这只是合并清单的移除指令，不会删除本文件里显式声明的其它权限。 -->
+    <uses-permission
+        android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+        tools:node="remove" />
+    <uses-permission
+        android:name="android.permission.READ_PHONE_STATE"
+        tools:node="remove" />
+
     <application
         android:name=".BambiApp"
         android:allowBackup="false"
@@ -326,12 +338,11 @@
             android:foregroundServiceType="mediaPlayback" />
 
         <!--
-            沉浸模式的可选增强：只用来判断前台是哪个 App。
-
-            它只申请"看到前台包名"这一项能力，不读屏幕内容、不模拟点击、
-            不阻止用户离开（见 res/xml/accessibility_service_config.xml）。
-
-            没有它，沉浸模式的离开判定照样工作，只是精度退回"屏幕亮灭"。
+            无障碍服务（能力声明见 res/xml/accessibility_service_config.xml）：
+              * 常态：识别前台包名，用于「限制应用」的拦截与离开判定（performGlobalAction）；
+              * 用户主动点击「防卸载」自动激活时：读取系统设置页面（开发者选项/无线调试/配对码）
+                并派发点击/滚动手势，辅助完成无线调试配对与设备所有者激活；
+              * 不读取输入内容，不阻止用户离开；可在系统设置中随时关闭。
             permission=BIND_ACCESSIBILITY_SERVICE 是系统约定，缺了服务装不上。
         -->
         <service

@@ -560,6 +560,7 @@
     <string name="ac_not_json">Response is not JSON: %1$s</string>
     <string name="ac_server_error">Server error: %1$s</string>
     <string name="ac_no_choices">Response has no choices: %1$s</string>
+    <string name="ac_response_too_large">HTTP %1$d: response body exceeds the %2$s limit</string>
     <string name="wu_lock_term">Lock term %1$d/%2$d</string>
     <string name="wu_day">Day %1$d · %2$d/%3$d</string>
     <string name="wu_today">Today %1$d/%2$d</string>

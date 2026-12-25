@@ -576,6 +576,7 @@
     <string name="ac_not_json">返回不是 JSON：%1$s</string>
     <string name="ac_server_error">服务端报错：%1$s</string>
     <string name="ac_no_choices">返回里没有 choices：%1$s</string>
+    <string name="ac_response_too_large">HTTP %1$d：响应体超过 %2$s 上限</string>
     <string name="wu_lock_term">锁定期 %1$d/%2$d</string>
     <string name="wu_day">第 %1$d 天 · %2$d/%3$d</string>
     <string name="wu_today">今日 %1$d/%2$d</string>

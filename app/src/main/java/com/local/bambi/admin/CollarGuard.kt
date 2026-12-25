@@ -7,6 +7,7 @@ import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import android.util.Log
+import com.local.bambi.net.SecurityGuards
 import java.security.MessageDigest
 
 /**
@@ -48,9 +49,10 @@ internal object CollarGuard {
                 cache = null
                 return null
             }
-            val text = ctx.contentResolver.openInputStream(uri)
-                ?.bufferedReader(Charsets.UTF_8)
-                ?.use { it.readText() }
+            // 只做有界读取：正常备份只有几十字节，超过 1 KiB 一律按无效备份处理（防止恶意大文件占满内存）。
+            val text = ctx.contentResolver.openInputStream(uri)?.use { input ->
+                SecurityGuards.readUtf8Limited(input, SecurityGuards.MAX_GUARD_BYTES)
+            }
             val parsed = parse(text)
             if (parsed == null) Log.w(TAG, "guard file unreadable/invalid")
             loaded = true

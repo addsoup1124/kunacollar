@@ -1,4 +1,4 @@
-﻿package com.local.bambi.net
+package com.local.bambi.net
 
 import android.content.Context
 import android.net.Uri
@@ -44,6 +44,18 @@ internal object WallPackImporter {
     ): PackImporter.WallpaperResult {
         PackImporter.cleanupCache(ctx)
 
+        // 整次导入共用一个空间守卫（累计计数跨文件、不在每个图片开头清零）。
+        val space = ImportSpaceGuard()
+        try {
+            space.start(ctx.filesDir)
+        } catch (e: InsufficientSpaceException) {
+            return PackImporter.WallpaperResult(
+                ok = false,
+                error = PackImporter.spaceError(e),
+                detail = "insufficient free space before wallpaper import: free=${e.freeBytes}; required=${e.requiredBytes}",
+            )
+        }
+
         onProgress(L.s(R.string.imp_progress_check_space), 0, 1)
         val zipSize = runCatching {
             ctx.contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length }
@@ -58,7 +70,30 @@ internal object WallPackImporter {
 
         val cacheFile = File(ctx.cacheDir, "wall-${System.currentTimeMillis()}.zip")
         val copyErrors = mutableListOf<Throwable>()
-        PackImporter.copyUri(ctx, uri, cacheFile, onProgress, shouldStop, copyErrors)?.let { err ->
+        try {
+            space.beforeNewFile(ctx.cacheDir)
+        } catch (e: InsufficientSpaceException) {
+            return PackImporter.WallpaperResult(
+                ok = false,
+                error = PackImporter.spaceError(e),
+                detail = "insufficient free space before copying zip to cache: free=${e.freeBytes}; required=${e.requiredBytes}",
+            )
+        }
+        val copyErr = try {
+            PackImporter.copyUri(
+                ctx, uri, cacheFile, onProgress, shouldStop, copyErrors,
+                onBytes = { n -> space.onBytesWritten(n, ctx.cacheDir) },
+            )
+        } catch (e: InsufficientSpaceException) {
+            cacheFile.delete()
+            return PackImporter.WallpaperResult(
+                ok = false,
+                error = PackImporter.spaceError(e),
+                detail = "insufficient free space while copying zip to cache: free=${e.freeBytes}; required=${e.requiredBytes}",
+            )
+        }
+        if (copyErr != null) {
+            val err = copyErr
             val free = runCatching { StatFs(ctx.cacheDir.absolutePath).availableBytes }.getOrDefault(-1L)
             val why = if (copyErrors.isEmpty()) "openInputStream returned null"
             else copyErrors.joinToString("; ") { it.toString() }
@@ -97,11 +132,14 @@ internal object WallPackImporter {
 
             val dest = com.local.bambi.immersive.Uniform.wallpaperDir(ctx)
             val oldHashes = readUniformManifest(ctx, packKey)
+            // 回滚保护：旧清单（含其它包）已经引用的文件即使被本次覆盖，也不能在失败清理时删掉。
+            val hashesReferencedBefore = allUniformManifestHashes(ctx)
             var copied = 0
             var skipped = 0
             var failed = 0
             var bytes = 0L
             val newHashes = LinkedHashSet<String>()
+            val createdInThisImport = ArrayList<File>()
 
             for ((i, p) in entries.withIndex()) {
                 if (shouldStop()) return PackImporter.WallpaperResult(false, L.s(R.string.imp_err_cancelled), copied, skipped, 0, bytes, packKey)
@@ -111,7 +149,27 @@ internal object WallPackImporter {
                     skipped++
                     continue
                 }
-                val written = writeWallpaperHashed(zip, p.second, dest) ?: run {
+                val written = try {
+                    writeWallpaperHashed(zip, p.second, dest, space)
+                } catch (e: InsufficientSpaceException) {
+                    // 中止整次导入：删掉本次已落盘的图片，旧清单/旧壁纸不受影响。
+                    createdInThisImport
+                        .filter { it.name !in hashesReferencedBefore }
+                        .forEach { runCatching { it.delete() } }
+                    return PackImporter.WallpaperResult(
+                        ok = false,
+                        error = PackImporter.spaceError(e),
+                        copied = 0,
+                        skipped = skipped,
+                        removed = 0,
+                        bytes = 0L,
+                        packKey = packKey,
+                        failed = failed,
+                        detail = "insufficient space while extracting wallpaper: free=${e.freeBytes}; " +
+                            "required=${e.requiredBytes}; rolledBack=${createdInThisImport.size}",
+                    )
+                }
+                if (written == null) {
                     failed++
                     skipped++
                     continue
@@ -122,6 +180,7 @@ internal object WallPackImporter {
                 if (created) {
                     copied++          // 真正新写到磁盘上的
                     bytes += File(dest, hashName).length()
+                    createdInThisImport.add(File(dest, hashName))
                 } else if (!isNewInPack) {
                     skipped++         // 同一个包内部就有重复
                 } else {
@@ -190,6 +249,16 @@ internal object WallPackImporter {
         if (uris.isEmpty()) return PackImporter.WallpaperResult(false, L.s(R.string.imp_err_no_files))
         PackImporter.cleanupCache(ctx)
         val dest = com.local.bambi.immersive.Uniform.wallpaperDir(ctx)
+        val space = ImportSpaceGuard()
+        try {
+            space.start(dest)
+        } catch (e: InsufficientSpaceException) {
+            return PackImporter.WallpaperResult(
+                ok = false,
+                error = PackImporter.spaceError(e),
+                detail = "insufficient free space before wallpaper import: free=${e.freeBytes}; required=${e.requiredBytes}",
+            )
+        }
         val existing = listWallPacks(ctx).firstOrNull { it.packKey == packKey }
         val key = existing?.packKey ?: "custom-${System.currentTimeMillis()}"
         val mf = File(packsDir(ctx), "${safeKey(key)}.json")
@@ -204,6 +273,7 @@ internal object WallPackImporter {
         var failed = 0
         var bytes = 0L
         val copyErrors = mutableListOf<Throwable>()
+        val createdInThisImport = ArrayList<File>()
 
         uris.forEachIndexed { index, uri ->
             if (shouldStop()) {
@@ -221,8 +291,45 @@ internal object WallPackImporter {
             }
             if (ext.isEmpty()) { failed++; return@forEachIndexed }
 
+            try {
+                space.beforeNewFile(dest)
+            } catch (e: InsufficientSpaceException) {
+                createdInThisImport.forEach { runCatching { it.delete() } }
+                return PackImporter.WallpaperResult(
+                    ok = false,
+                    error = PackImporter.spaceError(e),
+                    copied = 0,
+                    skipped = skipped,
+                    removed = 0,
+                    bytes = 0L,
+                    packKey = key,
+                    failed = failed,
+                    detail = "insufficient space while importing wallpaper images: free=${e.freeBytes}; " +
+                        "required=${e.requiredBytes}; rolledBack=${createdInThisImport.size}",
+                )
+            }
             val tmp = File(ctx.cacheDir, "wallimg-${System.currentTimeMillis()}-$index.tmp")
-            val copiedErr = PackImporter.copyUri(ctx, uri, tmp, { _, _, _ -> }, { shouldStop() }, copyErrors)
+            val copiedErr = try {
+                PackImporter.copyUri(
+                    ctx, uri, tmp, { _, _, _ -> }, { shouldStop() }, copyErrors,
+                    onBytes = { n -> space.onBytesWritten(n, dest) },
+                )
+            } catch (e: InsufficientSpaceException) {
+                tmp.delete()
+                createdInThisImport.forEach { runCatching { it.delete() } }
+                return PackImporter.WallpaperResult(
+                    ok = false,
+                    error = PackImporter.spaceError(e),
+                    copied = 0,
+                    skipped = skipped,
+                    removed = 0,
+                    bytes = 0L,
+                    packKey = key,
+                    failed = failed,
+                    detail = "insufficient space while importing wallpaper images: free=${e.freeBytes}; " +
+                        "required=${e.requiredBytes}; rolledBack=${createdInThisImport.size}",
+                )
+            }
             if (copiedErr != null) {
                 tmp.delete()
                 failed++
@@ -251,6 +358,7 @@ internal object WallPackImporter {
             val hash = md.digest().joinToString("") { "%02x".format(it) }.take(16)
             val fileName = "$hash.$ext"
             val target = File(dest, fileName)
+            val existedBefore = target.exists()
             if (target.isFile && target.length() == tmp.length()) {
                 tmp.delete()
                 if (!hashes.add(fileName)) skipped++
@@ -266,6 +374,7 @@ internal object WallPackImporter {
                 copied++
                 bytes += target.length()
                 hashes.add(fileName)
+                if (!existedBefore) createdInThisImport.add(target)
             }
         }
 
@@ -313,7 +422,10 @@ internal object WallPackImporter {
     private fun readUniformMeta(zip: ZipFile): UniformMeta? = runCatching {
         val e = zip.entries().asSequence()
             .firstOrNull { PackNaming.fileNameOf(PackNaming.normalizeName(it.name) ?: "").equals(PackImporter.MF, true) } ?: return null
-        val text = zip.getInputStream(e).bufferedReader(Charsets.UTF_8).use { it.readText() }
+        // pack.json 有界读取：超过 4 MiB 视为没有可用元数据，只按普通图片包导入，不 OOM。
+        val text = zip.getInputStream(e).use { input ->
+            SecurityGuards.readUtf8Limited(input, SecurityGuards.MAX_MANIFEST_BYTES)
+        } ?: return null
         val o = JSONObject(text)
         if (o.optString("kind", PackImporter.KIND_UNIFORM) != PackImporter.KIND_UNIFORM) return null
         UniformMeta(
@@ -443,9 +555,16 @@ internal object WallPackImporter {
      * 把一张图按内容写成 `<sha1-16>.<ext>`。
      * 返回 `(文件名, 是否真的新写了一份)`：内容已在池子里时复用原文件，不重复写盘。
      */
-    private fun writeWallpaperHashed(zip: ZipFile, entry: ZipEntry, dest: File): Pair<String, Boolean>? {
+    private fun writeWallpaperHashed(
+        zip: ZipFile,
+        entry: ZipEntry,
+        dest: File,
+        space: ImportSpaceGuard,
+    ): Pair<String, Boolean>? {
         val ext = PackNaming.extOf(entry.name).ifEmpty { "jpg" }
         val md = MessageDigest.getInstance("SHA-1")
+        // 每个新文件写入前检查（抛 InsufficientSpaceException 时由导入循环中止整个导入）。
+        space.beforeNewFile(dest)
         val tmp = File(dest, ".tmp-${System.nanoTime()}")
         try {
             zip.getInputStream(entry).use { input ->
@@ -456,9 +575,13 @@ internal object WallPackImporter {
                         if (n <= 0) break
                         md.update(buf, 0, n)
                         out.write(buf, 0, n)
+                        space.onBytesWritten(n.toLong(), dest)
                     }
                 }
             }
+        } catch (e: InsufficientSpaceException) {
+            tmp.delete()
+            throw e
         } catch (t: Throwable) {
             tmp.delete()
             return null

@@ -31,8 +31,8 @@
     <string name="app_name_uniform_slave_using">Slave In Use</string>
     <string name="app_name_uniform_slave_done">Slave Trained</string>
 
-    <string name="a11y_label">bambi departure detection</string>
-    <string name="a11y_description">Only used to tell when you are using another app. It does not read screen content, act on your behalf, or stop you from leaving.</string>
+    <string name="a11y_label">Bambi</string>
+    <string name="a11y_description">Used to detect and block restricted apps in the foreground, and to read and tap system settings pages during automated collar setup. Does not read typed input or prevent leaving.</string>
 
     <string name="widget_desc">Shows current status and today\'s progress. Play or pause right here.</string>
     <string name="widget_small_desc">Status and progress only. Tap to start today.</string>

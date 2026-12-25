@@ -543,6 +543,7 @@
     <string name="ac_not_json">Antwort ist kein JSON: %1$s</string>
     <string name="ac_server_error">Serverfehler: %1$s</string>
     <string name="ac_no_choices">Antwort enthält kein choices: %1$s</string>
+    <string name="ac_response_too_large">HTTP %1$d: Antwortinhalt überschreitet die Grenze von %2$s</string>
     <string name="wu_lock_term">Sperrzeitraum %1$d/%2$d</string>
     <string name="wu_day">Tag %1$d · %2$d/%3$d</string>
     <string name="wu_today">Heute %1$d/%2$d</string>

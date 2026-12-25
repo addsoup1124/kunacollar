@@ -1,4 +1,4 @@
-﻿package com.local.bambi.net
+package com.local.bambi.net
 
 import com.local.bambi.R
 
@@ -84,7 +84,30 @@ object ApiClient {
             .put("max_tokens", 512)
 
         val timeoutMs = ApiPrefs.timeoutSec(ctx) * 1000
-        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+        executeChat(url, key, body.toString(), timeoutMs)
+    }
+
+    /**
+     * 真正发出 POST 并读取响应（internal 供 JVM 单测注入假连接，覆盖成功/错误/超大响应路径）。
+     *
+     * 本轮只加响应体上限：成功流和错误流都最多读 [SecurityGuards.MAX_API_RESPONSE_BYTES]；
+     * 重定向策略、HTTPS 校验、endpointUrl 保持原样（属暂缓项）。
+     */
+    internal fun executeChat(
+        url: String,
+        key: String,
+        body: String,
+        timeoutMs: Int,
+        openConnection: (URL) -> HttpURLConnection = { it.openConnection() as HttpURLConnection },
+        tooLargeMessage: (Int) -> String = { code ->
+            com.local.bambi.i18n.L.s(
+                R.string.ac_response_too_large,
+                code,
+                "4 MiB",
+            )
+        },
+    ): String {
+        val conn = openConnection(URL(url)).apply {
             requestMethod = "POST"
             connectTimeout = timeoutMs
             readTimeout = timeoutMs
@@ -94,15 +117,18 @@ object ApiClient {
         }
 
         try {
-            conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+            conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
             val code = conn.responseCode
-            val text = (if (code in 200..299) conn.inputStream else conn.errorStream)
-                ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+            val text = stream?.use { input ->
+                SecurityGuards.readUtf8Limited(input, SecurityGuards.MAX_API_RESPONSE_BYTES)
+                    ?: throw ApiError(tooLargeMessage(code))
+            }.orEmpty()
 
             if (code !in 200..299) {
                 throw ApiError("HTTP $code：${serverMessage(text)}")
             }
-            parseContent(text)
+            return parseContent(text)
         } catch (e: ApiError) {
             throw e
         } catch (e: Exception) {
