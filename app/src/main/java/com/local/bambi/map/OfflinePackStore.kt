@@ -31,6 +31,8 @@ data class OfflinePackData(
 object OfflinePackStore {
     private const val NEARBY_RADIUS_M = 25_000.0
     private const val NEARBY_LIMIT = 1500
+    /** 同一省份包内，用户移动超过这个距离才重新查询附近切片（避免每个 GPS 更新都查库）。 */
+    private const val REQUERY_MIN_MOVE_M = 2_000.0
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val _data = MutableStateFlow<OfflinePackData?>(null)
     val data: StateFlow<OfflinePackData?> = _data.asStateFlow()
@@ -52,20 +54,38 @@ object OfflinePackStore {
     val offlinePlaceLabels: StateFlow<List<PlaceLabel>> = _offlinePlaceLabels.asStateFlow()
     private var loading = false
     private var currentPack: File? = null
+    private var lastQueryLat: Double? = null
+    private var lastQueryLon: Double? = null
     private var queryJob: Job? = null
     private var downloadJob: Job? = null
     private var loadGeneration = 0L
 
     fun load(ctx: Context, lat: Double? = null, lon: Double? = null) {
-        if (_data.value != null || loading) return
         if (lat == null || lon == null) return
-        loading = true
+        if (loading) return
         val app = ctx.applicationContext
-        val generation = ++loadGeneration
         // A manually imported pack is the user's current selection and must survive process restarts.
         val imported = File(app.filesDir, "map/offline_packs").listFiles { f ->
             f.isFile && f.name.startsWith("imported_") && f.name.endsWith(".json")
         }?.maxByOrNull { it.lastModified() }
+        val cur = currentPack
+        // 已加载过：位置变化时刷新附近切片；跨省时切换活动省份包（缓存包与索引保留，优先复用已验证的本地文件）。
+        if (_data.value != null && cur != null) {
+            val moved = if (lastQueryLat != null && lastQueryLon != null) {
+                SpatialMath.distanceM(GeoPoint(lastQueryLat!!, lastQueryLon!!), GeoPoint(lat, lon))
+            } else Double.MAX_VALUE
+            if (moved < REQUERY_MIN_MOVE_M) return
+            val targetName = if (imported != null) null else StaticPackProvider.selectedPackName(app, lat, lon)
+            if (imported != null || targetName == null || targetName == cur.name) {
+                // 同一省份（或用户手动导入的包优先）：不重新下载，只查当前包附近的新切片。
+                lastQueryLat = lat; lastQueryLon = lon
+                queryAround(ctx, lat, lon, NEARBY_RADIUS_M)
+                return
+            }
+            // 目标省份与当前活动包不同：走下面的加载流程切换活动包。
+        }
+        loading = true
+        val generation = ++loadGeneration
         if (imported != null) {
             downloadJob = scope.launch {
                 try {
@@ -74,6 +94,7 @@ object OfflinePackStore {
                     val total = OfflinePackDb.totalCount(app, imported)
                     if (generation != loadGeneration) return@launch
                     currentPack = imported
+                    lastQueryLat = lat; lastQueryLon = lon
                     _data.value = OfflinePackData(imported.nameWithoutExtension, nearby, System.currentTimeMillis(), total)
                     _baseMap.value = null; _baseFile.value = imported; _offlinePlaceLabels.value = OfflinePackDb.readPlaceLabels(imported)
                     _status.value = null
@@ -103,6 +124,7 @@ object OfflinePackStore {
                 }
                 if (generation != loadGeneration) return@launch
                 currentPack = pack
+                lastQueryLat = lat; lastQueryLon = lon
                 _status.value = "indexing"
                 val nearby = OfflinePackDb.queryNearby(app, pack, lat, lon, NEARBY_RADIUS_M, NEARBY_LIMIT)
                 val total = OfflinePackDb.totalCount(app, pack)
@@ -161,6 +183,7 @@ object OfflinePackStore {
                 if (totalCount <= 0) error("empty offline pack")
                 currentPack = dest
                 _data.value = OfflinePackData("imported", nearby, System.currentTimeMillis(), totalCount)
+                lastQueryLat = lat; lastQueryLon = lon
                 _baseMap.value = null
                 _baseFile.value = dest
                 _offlinePlaceLabels.value = emptyList()
@@ -192,6 +215,7 @@ object OfflinePackStore {
             try {
                 val nearby = OfflinePackDb.queryNearby(app, pack, lat, lon, radiusM.coerceIn(1200.0, 25_000.0), NEARBY_LIMIT)
                 _data.value = OfflinePackData(pack.nameWithoutExtension, nearby, System.currentTimeMillis(), _data.value?.totalCount ?: nearby.size)
+                lastQueryLat = lat; lastQueryLon = lon
             } catch (_: Throwable) { /* keep previous slice if a transient read fails */ }
         }
     }
@@ -227,7 +251,9 @@ object OfflinePackStore {
         downloadJob = null
         loading = false
         currentPack = null
+        lastQueryLat = null; lastQueryLon = null
         _data.value = null
+        lastQueryLat = null; lastQueryLon = null
         _baseMap.value = null
         _baseFile.value = null
         _offlinePlaceLabels.value = emptyList()
@@ -247,6 +273,7 @@ object OfflinePackStore {
         downloadJob = null
         loading = false
         _data.value = null
+        lastQueryLat = null; lastQueryLon = null
         _failed.value = false
         _status.value = null
         _progress.value = null

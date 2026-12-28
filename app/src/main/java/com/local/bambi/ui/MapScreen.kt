@@ -131,7 +131,6 @@ import kotlin.math.hypot
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 
 /** 走到多少米以内算"到了" */
@@ -484,30 +483,32 @@ fun MapScreen(
     }
     // 论坛户外任务优先落到真实 POI：任务文字里的地点词映射成类别，从环境层 + 离线包里挑候选。
     // 首次匹配成功后按任务持久化（POI 标识 + 坐标 + 类别）；之后移动、切后台、进程重启都优先
-    // 恢复同一落点，不随 GPS 抖动重选；只有没有保存记录、任务类别变化、或用户离开该区域
-    // （>100km）时才重新匹配。没有可用 POI 时才回退旧的模拟落点。
+    // 恢复同一落点，不随 GPS 抖动重选。位置距离检查是独立 Effect（见下），只在跨过 100km 阈值时
+    // 触发一次重新匹配；没有可用 POI 时才回退旧的模拟落点。
     val taskPoiCategories: Set<PoiCategory> = remember(activeTask?.postId, activeTask?.task?.poiCategories) {
         activeTask?.task?.poiCategories.orEmpty().mapNotNull { PoiCategory.fromId(it) }.toSet()
     }
     var taskPoiPoint by remember(activeTask?.postId) { mutableStateOf<GeoPoint?>(null) }
-    LaunchedEffect(activeTask?.postId, taskNeedsTravel, allPois, fix?.lat != null, anchor?.lat != null) {
+    var rematchNonce by remember(activeTask?.postId) { mutableIntStateOf(0) }
+    var handledRematchNonce by remember(activeTask?.postId) { mutableIntStateOf(0) }
+    var rematchFar by remember(activeTask?.postId) { mutableStateOf(false) }
+    LaunchedEffect(activeTask?.postId, taskNeedsTravel, allPois, fix?.lat != null, anchor?.lat != null, rematchNonce) {
         val task = activeTask
         if (task == null || !taskNeedsTravel) { taskPoiPoint = null; return@LaunchedEffect }
         val origin = fix?.let { GeoPoint(it.lat, it.lon) } ?: anchor?.let { GeoPoint(it.lat, it.lon) }
         val saved = TaskTargetStore.load(ctx, task.postId)
-        if (saved != null && saved.categories.toSet() == taskPoiCategories.map { it.id }.toSet()) {
+        val forceRematch = rematchNonce != handledRematchNonce
+        if (!forceRematch && saved != null && saved.categories.toSet() == taskPoiCategories.map { it.id }.toSet()) {
             // 优先按保存的 POI 标识找回同一地点（数据刷新后仍指向它）；找不到就用保存的坐标。
             val fresh = allPois.firstOrNull { it.ref.osmRef == saved.placeRef }
             val point = fresh?.let { p -> origin?.let { MapTaskPlacement.anchorPoint(p, it) } ?: p.geometry.matchPoints.firstOrNull() }
                 ?: GeoPoint(saved.lat, saved.lon)
-            // 仍在同一区域（100km 内）或暂时没有定位：恢复保存的落点，不重选。
-            if (origin == null || SpatialMath.distanceM(origin, point) <= TASK_TARGET_REMATCH_M) {
-                taskPoiPoint = point
-                return@LaunchedEffect
-            }
+            taskPoiPoint = point
+            return@LaunchedEffect
         }
         if (origin == null || allPois.isEmpty()) {
             taskPoiPoint = saved?.let { GeoPoint(it.lat, it.lon) }
+            if (forceRematch) handledRematchNonce = rematchNonce
             return@LaunchedEffect
         }
         val pick = MapTaskPlacement.pick(allPois, taskPoiCategories, origin)
@@ -521,6 +522,24 @@ fun MapScreen(
         } else {
             // 附近暂时没有可用 POI：保留已有保存落点，没有就回退模拟落点。
             taskPoiPoint = saved?.let { GeoPoint(it.lat, it.lon) }
+        }
+        handledRematchNonce = rematchNonce
+    }
+    // 位置变化检查（按约 100m 粒度的 fixKey）：只判断离已保存落点是否超过 100km，跨过阈值时触发一次
+    // 重新匹配；Effect 键里包含 fixKey，所以持续移动时也会执行，但不会每次 GPS 更新都重选 POI。
+    LaunchedEffect(fixKey, activeTask?.postId, taskNeedsTravel, taskPoiPoint) {
+        val f = fix
+        val target = taskPoiPoint
+        if (activeTask == null || !taskNeedsTravel || f == null || target == null) {
+            rematchFar = false
+            return@LaunchedEffect
+        }
+        val far = SpatialMath.distanceM(GeoPoint(f.lat, f.lon), target) > TASK_TARGET_REMATCH_M
+        if (far && !rematchFar) {
+            rematchFar = true
+            rematchNonce++
+        } else if (!far) {
+            rematchFar = false
         }
     }
     val me: Pt? = if (m != null && fix != null) m.project(fix!!.lat, fix!!.lon) else null
@@ -590,12 +609,13 @@ fun MapScreen(
 
     // 活动任务切换（新接取/完成/隐藏）或离开地图页时，把上一个任务的“在范围内”区间收口。
     // 不收口的话，旧任务重新成为活动任务时 since 还是旧的进入时刻，会把中间的时间一次补算进去。
-    DisposableEffect(activeTask?.postId) {
+DisposableEffect(activeTask?.postId) {
         val tid = activeTask?.postId
         onDispose {
             if (tid != null) {
                 runCatching {
-                    runBlocking(Dispatchers.IO) {
+                    // 不让页面退出的主线程同步等待 IO：用独立协程收口旧任务的时间区间（只按旧 postId 收，不与新任务冲突）。
+                    kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO).launch {
                         ForumRepository.syncTaskPresence(ctx, tid, false, System.currentTimeMillis())
                     }
                 }

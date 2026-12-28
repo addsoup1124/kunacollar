@@ -138,6 +138,23 @@ object StaticPackProvider {
         return true
     }
 
+    /**
+     * 仅读本地缓存清单（必须与当前 manifest URL 对应），按位置选出的省份包文件名；不发网络、不校验文件。
+     * 用于运行期间判断用户是否已经跨到另一个省份，需要切换活动包。
+     */
+    fun selectedPackName(ctx: Context, lat: Double?, lon: Double?): String? {
+        if (lat == null || lon == null) return null
+        val manifestUrl = BuildConfig.MAP_PACK_MANIFEST_URL
+        if (manifestUrl.isBlank()) return null
+        return runCatching {
+            val dir = File(ctx.applicationContext.filesDir, "map/offline_packs")
+            val cachedUrl = File(dir, MANIFEST_URL_FILE).takeIf { it.isFile }?.readText(Charsets.UTF_8)?.trim()
+            if (cachedUrl != manifestUrl) return@runCatching null
+            val manifest = JSONObject(File(dir, "manifest.json").readText(Charsets.UTF_8))
+            targetFor(manifest, URL(manifestUrl), dir, lat, lon)?.dest?.name
+        }.getOrNull()
+    }
+
     suspend fun fetchIfConfigured(ctx: Context, lat: Double?, lon: Double?, onProgress: ((Float?) -> Unit)? = null): File? {
         val manifestUrl = BuildConfig.MAP_PACK_MANIFEST_URL
         if (manifestUrl.isBlank()) return null
