@@ -12,15 +12,24 @@ import kotlinx.coroutines.ensureActive
 /**
  * Serverless static distribution client: fetch a manifest (HTTPS), choose a pack entry,
  * download it, verify size/SHA-256, atomically save under files/map/offline_packs/ and
- * return its JSON. Returns null when no manifest URL is configured or anything fails;
- * callers fall back to the bundled offline pack. Production URL is a build-time env
- * (BAMBI_MAP_PACK_URL); debug loopback http is allowed only for tests.
+ * return its JSON. Returns null when no manifest URL is configured, network consent is
+ * missing, or anything fails; callers fall back to the bundled offline pack.
+ *
+ * 本地缓存优先：
+ * - 已缓存的 manifest（同一 manifest URL）选出的省份包若大小/SHA-256 校验通过，直接复用，不联网；
+ * - 任何网络请求（manifest / pack）之前都要求 MapStore.hasNetworkConsent（与 Overpass 共用同一授权，
+ *   授权说明里写明 GitHub 静态仓库下载）；
+ * - 下载到临时文件并校验通过后才替换旧包；失败保留可用的旧包；切换地区时连旧 SQLite 索引一起清掉。
+ * Production URL is a build-time env (BAMBI_MAP_PACK_URL); debug loopback http is allowed only for tests.
  */
 object StaticPackProvider {
     // v3 manifests embed simplified province polygons (~470KB); keep headroom.
     private const val MAX_MANIFEST = 2 * 1024 * 1024
     // v3 packs include OSM base maps; largest province (Guangdong) is ~337MB.
     private const val MAX_PACK = 600 * 1024 * 1024
+    /** 与手动导入共用同一个上限（见 OfflinePackStore.importPack）。 */
+    const val MAX_PACK_BYTES: Long = 600L * 1024 * 1024
+    private const val MANIFEST_URL_FILE = "manifest.url"
 
     private fun allowedUrl(url: URL): Boolean {
         if (url.protocol == "https") return true
@@ -87,46 +96,114 @@ object StaticPackProvider {
         } finally { c.disconnect() }
     }
 
+    private data class PackTarget(
+        val dest: File,
+        val packUrl: URL,
+        val expectSize: Long?,
+        val expectSha: String,
+    )
+
+    /** 清单 + 位置 → 目标省份包文件名 / 下载地址 / 期望大小与哈希。 */
+    private fun targetFor(
+        manifest: JSONObject,
+        manifestUrlObj: URL,
+        dir: File,
+        lat: Double?,
+        lon: Double?,
+    ): PackTarget? {
+        val packs = manifest.optJSONArray("packs") ?: return null
+        // Choose the province polygon containing this location locally. No location is sent to the host.
+        val entry = selectEntry(packs, lat, lon) ?: return null
+        val file = entry.optString("file")
+        val releasePrefix = "https://github.com/addsoup1124/kunacollar-map-data/releases/download/"
+        val isReleaseUrl = file.startsWith(releasePrefix)
+        if (!isReleaseUrl && (file.isBlank() || file.contains('/') || file.contains('\\') || file.contains(".."))) return null
+        val packUrl = if (isReleaseUrl) URL(file) else URL(manifestUrlObj, file)
+        val destName = if (isReleaseUrl) file.substringAfterLast('/') else file
+        if (destName.isBlank() || destName.contains("..")) return null
+        return PackTarget(
+            dest = File(dir, destName),
+            packUrl = packUrl,
+            expectSize = entry.optString("sizeBytes").toLongOrNull(),
+            expectSha = entry.optString("sha256").lowercase(),
+        )
+    }
+
+    private fun validPack(file: File, expectSize: Long?, expectSha: String): Boolean {
+        if (!file.isFile) return false
+        if (expectSize != null && expectSize > 0 && file.length() != expectSize) return false
+        if (expectSha.length == 64 && sha256Of(file) != expectSha) return false
+        return true
+    }
+
+    /** 只保留当前省份包及其 SQLite 索引；其它省份的 .json 和 .json.sqlite 一起删掉，避免旧索引残留占空间。 */
+    private fun pruneOtherPacks(dir: File, keepName: String) {
+        val keepDb = "$keepName.sqlite"
+        dir.listFiles()?.forEach { f ->
+            val n = f.name
+            if (n != keepName && n != keepDb && n != "manifest.json" && n != "manifest.json.tmp" &&
+                n != MANIFEST_URL_FILE && n.contains("cn_") && (n.endsWith(".json") || n.endsWith(".sqlite"))
+            ) f.delete()
+        }
+    }
+
     suspend fun fetchIfConfigured(ctx: Context, lat: Double?, lon: Double?, onProgress: ((Float?) -> Unit)? = null): File? {
         val manifestUrl = BuildConfig.MAP_PACK_MANIFEST_URL
         if (manifestUrl.isBlank()) return null
         return runCatching {
             val dir = File(ctx.applicationContext.filesDir, "map/offline_packs").apply { mkdirs() }
             val manifestUrlObj = URL(manifestUrl)
+            val manifestFile = File(dir, "manifest.json")
+            val cachedManifest = runCatching { JSONObject(manifestFile.readText(Charsets.UTF_8)) }.getOrNull()
+            val cachedUrl = File(dir, MANIFEST_URL_FILE).takeIf { it.isFile }?.readText(Charsets.UTF_8)?.trim()
+
+            // 1) 本地已有校验通过的包，且清单来自同一个 manifest URL：直接复用，不联网、不重新下载。
+            if (cachedManifest != null && cachedUrl == manifestUrl) {
+                val cachedTarget = targetFor(cachedManifest, manifestUrlObj, dir, lat, lon)
+                if (cachedTarget != null && validPack(cachedTarget.dest, cachedTarget.expectSize, cachedTarget.expectSha)) {
+                    pruneOtherPacks(dir, cachedTarget.dest.name)
+                    android.util.Log.i("StaticPackProvider", "reuse cached pack ${cachedTarget.dest.name}")
+                    return@runCatching cachedTarget.dest
+                }
+            }
+
+            // 2) 任何网络请求（清单或数据包）之前必须先获得地图联网同意。
+            if (!MapStore.hasNetworkConsent(ctx)) return@runCatching null
+
+            // 3) 刷新清单；网络失败时退回已有缓存清单（允许继续用本地包或尝试旧地址）。
             val manifestText = try {
                 val b = get(manifestUrlObj, MAX_MANIFEST)
-                val tmp = File(dir, "manifest.json.tmp"); tmp.writeBytes(b)
-                val dest = File(dir, "manifest.json"); if (dest.exists()) dest.delete()
-                if (tmp.renameTo(dest)) String(b, Charsets.UTF_8) else String(b, Charsets.UTF_8)
-            } catch (_: Throwable) {
-                File(dir, "manifest.json").takeIf { it.isFile }?.readText(Charsets.UTF_8) ?: throw IllegalStateException("no manifest")
+                runCatching {
+                    manifestFile.writeBytes(b)
+                    File(dir, MANIFEST_URL_FILE).writeText(manifestUrl)
+                }
+                String(b, Charsets.UTF_8)
+            } catch (t: Throwable) {
+                if (t is kotlinx.coroutines.CancellationException) throw t
+                manifestFile.takeIf { it.isFile }?.readText(Charsets.UTF_8) ?: throw IllegalStateException("no manifest")
             }
             val manifest = JSONObject(manifestText)
-            val packs = manifest.optJSONArray("packs") ?: return@runCatching null
-            // Choose the province polygon containing this location locally. No location is sent to the host.
-            val entry = selectEntry(packs, lat, lon) ?: return@runCatching null
-            android.util.Log.i("StaticPackProvider", "manifestUrl=$manifestUrl packs=${packs.length()} selected id=${entry.optString("id")} file=${entry.optString("file")} size=${entry.optString("sizeBytes")}")
-            val file = entry.optString("file")
-            val releasePrefix = "https://github.com/addsoup1124/kunacollar-map-data/releases/download/"
-            val isReleaseUrl = file.startsWith(releasePrefix)
-            if (!isReleaseUrl && (file.isBlank() || file.contains('/') || file.contains('\\') || file.contains(".."))) return@runCatching null
-            val packUrl = if (isReleaseUrl) URL(file) else URL(manifestUrlObj, file)
-            val destName = if (isReleaseUrl) file.substringAfterLast('/') else file
-            if (destName.isBlank() || destName.contains("..")) return@runCatching null
-            val dest = File(dir, destName)
-            val expectSize = entry.optString("sizeBytes").toLongOrNull()
-            val expectSha = entry.optString("sha256").lowercase()
-            // A different manifest version can reuse the same file name (e.g. cn_zhejiang.json).
-            // Drop a stale file whose size does not match this entry so it is never mistaken for success.
-            if (dest.isFile && expectSize != null && expectSize > 0 && dest.length() != expectSize) dest.delete()
+            val target = targetFor(manifest, manifestUrlObj, dir, lat, lon) ?: return@runCatching null
+            val dest = target.dest
+            val expectSize = target.expectSize
+            val expectSha = target.expectSha
+            android.util.Log.i(
+                "StaticPackProvider",
+                "manifestUrl=$manifestUrl selected file=${dest.name} size=${expectSize ?: "?"}",
+            )
+            // 缓存清单被刷新后目标可能已经校验通过（例如刚刚校验失败但本次成功返回）。
+            if (validPack(dest, expectSize, expectSha)) {
+                pruneOtherPacks(dir, dest.name)
+                return@runCatching dest
+            }
             try {
-                val tmp = File(dir, "$destName.tmp")
+                val tmp = File(dir, "${dest.name}.tmp")
                 var bytesLen = -1L
                 var lastErr: Throwable? = null
                 for (attempt in 1..3) {
                     try {
                         tmp.delete()
-                        bytesLen = getToFile(packUrl, tmp, MAX_PACK, onProgress)
+                        bytesLen = getToFile(target.packUrl, tmp, MAX_PACK, onProgress)
                         break
                     } catch (t: kotlinx.coroutines.CancellationException) {
                         throw t
@@ -139,27 +216,17 @@ object StaticPackProvider {
                 }
                 if (bytesLen < 0) throw (lastErr ?: IllegalStateException("pack download failed"))
                 if (expectSize != null && expectSize > 0 && expectSize != bytesLen) error("size mismatch")
-                if (expectSha.length == 64) {
-                    val md = MessageDigest.getInstance("SHA-256")
-                    tmp.inputStream().use { ins -> val buf = ByteArray(64 * 1024); while (true) { val n = ins.read(buf); if (n < 0) break; md.update(buf, 0, n) } }
-                    val actual = md.digest().joinToString("") { "%02x".format(it) }
-                    if (actual != expectSha) error("sha256 mismatch")
-                }
+                if (expectSha.length == 64 && sha256Of(tmp) != expectSha) error("sha256 mismatch")
                 if (dest.exists()) dest.delete()
                 if (!tmp.renameTo(dest)) { tmp.delete(); error("save failed") }
                 android.util.Log.i("StaticPackProvider", "pack downloaded ok ${dest.name} bytes=$bytesLen")
-                // Keep only the pack for the current location; old province packs just waste space.
-                dir.listFiles()?.forEach { f ->
-                    val n = f.name
-                    if (n != dest.name && n != "manifest.json" && n != "manifest.json.tmp" &&
-                        n.endsWith(".json") && n.contains("cn_")
-                    ) f.delete()
-                }
+                pruneOtherPacks(dir, dest.name)
                 dest
             } catch (t: Throwable) {
-                android.util.Log.w("StaticPackProvider", "pack download failed for $destName: ${t.message}")
-                File(dir, "$destName.tmp").delete()
-                val validExisting = dest.isFile && (expectSha.length != 64 || sha256Of(dest) == expectSha)
+                if (t is kotlinx.coroutines.CancellationException) throw t
+                android.util.Log.w("StaticPackProvider", "pack download failed for ${dest.name}: ${t.message}")
+                File(dir, "${dest.name}.tmp").delete()
+                val validExisting = validPack(dest, expectSize, expectSha)
                 if (validExisting) dest else { if (dest.isFile) dest.delete(); throw IllegalStateException("pack download failed") }
             }
         }.getOrNull()

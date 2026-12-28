@@ -152,6 +152,42 @@ class MapEnvironmentParserTest {
     }
 
     @Test
+    fun relationOuterRingSplitAcrossWays_isAssembledComplete() {
+        val relation = JSONObject().put("type", "relation").put("id", 503).put("version", 1)
+            .put("timestamp", "2026-12-19T09:00:00Z")
+            .put("tags", tags("shop" to "mall", "name" to "分段商场"))
+            .put("members", JSONArray().apply {
+                // 一个外环被拆成 4 个 way（A→B→C→D→A），必须拼接成一个闭环才算完整。
+                put(JSONObject().put("type", "way").put("role", "outer").put("geometry", geom(0.0 to 0.0, 0.0 to 1.0)))
+                put(JSONObject().put("type", "way").put("role", "outer").put("geometry", geom(0.0 to 1.0, 1.0 to 1.0)))
+                put(JSONObject().put("type", "way").put("role", "outer").put("geometry", geom(1.0 to 1.0, 1.0 to 0.0)))
+                put(JSONObject().put("type", "way").put("role", "outer").put("geometry", geom(1.0 to 0.0, 0.0 to 0.0)))
+            })
+        val p = MapEnvironmentParser.parse(root(relation))
+        val poi = p.pois.single()
+        assertEquals(GeometryKind.MULTIPOLYGON, poi.geometry.kind)
+        assertEquals(GeometryStatus.COMPLETE, poi.geometry.status)
+        assertEquals(1, poi.geometry.components.size)
+        assertEquals(1, poi.geometry.matchPoints.size)
+        assertTrue(poi.geometry.matchPoints.single().lat in 0.0..1.0)
+        assertTrue(poi.geometry.matchPoints.single().lon in 0.0..1.0)
+    }
+
+    @Test
+    fun relationMissingOuterSegment_staysIncompleteAndCannotMatch() {
+        val relation = JSONObject().put("type", "relation").put("id", 504).put("version", 1)
+            .put("tags", tags("shop" to "mall", "name" to "缺一段商场"))
+            .put("members", JSONArray().apply {
+                put(JSONObject().put("type", "way").put("role", "outer").put("geometry", geom(0.0 to 0.0, 0.0 to 1.0)))
+                put(JSONObject().put("type", "way").put("role", "outer").put("geometry", geom(0.0 to 1.0, 1.0 to 1.0)))
+            })
+        val p = MapEnvironmentParser.parse(root(relation))
+        val poi = p.pois.single()
+        assertEquals(GeometryStatus.INCOMPLETE, poi.geometry.status)
+        assertTrue(poi.geometry.matchPoints.isEmpty())
+    }
+
+    @Test
     fun sanitizerRemovesContributorFieldsButKeepsMetaAndGeometry() {
         val raw = root(node(601, 1.0, 2.0, tags("shop" to "convenience", "name" to "A")))
         val sanitized = MapEnvironmentFetcher.sanitizeOverpassJson(raw)

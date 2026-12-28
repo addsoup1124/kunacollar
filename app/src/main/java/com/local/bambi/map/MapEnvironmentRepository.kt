@@ -58,8 +58,26 @@ object MapEnvironmentCache {
             tmp.delete(); return false
         }
         if (dest.exists()) dest.delete()
-        tmp.renameTo(dest)
+        val saved = tmp.renameTo(dest)
+        if (saved) prune(ctx, layer)
+        saved
     }.getOrDefault(false)
+
+    /** 缓存卫生：每个层最多保留 32 份、超过 14 天的自动清理，避免长期使用堆积大量旧位置缓存。 */
+    private const val MAX_CACHE_AGE_MS = 14L * 24 * 3600 * 1000
+    private const val MAX_FILES_PER_LAYER = 32
+
+    fun prune(ctx: Context, layer: EnvironmentLayer) {
+        runCatching {
+            val dir = layerDir(ctx, layer)
+            val now = System.currentTimeMillis()
+            val files = dir.listFiles { f -> f.isFile && f.name.endsWith(".json") }
+                ?.sortedByDescending { it.lastModified() } ?: return
+            files.forEachIndexed { idx, f ->
+                if (idx >= MAX_FILES_PER_LAYER || now - f.lastModified() > MAX_CACHE_AGE_MS) f.delete()
+            }
+        }
+    }
 
     fun read(ctx: Context, layer: EnvironmentLayer, lat: Double, lon: Double, radiusM: Int): StoredEnvironmentLayer? =
         runCatching {

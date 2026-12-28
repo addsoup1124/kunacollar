@@ -882,9 +882,9 @@
     <string name="sr_body">上次的佩戴流程在最后收尾时被中断了，部分设置可能还没有完全恢复。\n\n请不要清除 Bambi 的应用数据或卸载它，也不要自行修改系统设置。\n\n先正常重启手机，再打开 Bambi 看看是否还会提示。如果仍然出现，请确保手机 Wi-Fi 正常，回到项圈页面重新点一次「佩戴」或切换一次模式，让 App 接着完成收尾。</string>
     <string name="sr_ok">知道了</string>
     <string name="map_privacy_title">联网获取地图？</string>
-    <string name="map_privacy_body">这台手机还没有当前位置的离线地图。继续需要把下面的位置信息发送给公开的 OpenStreetMap 地图数据服务（Overpass）：\n\n• 位置坐标：%1$s, %2$s\n• 周边范围：约 %3$s km\n\n你的网络 IP 地址也会像访问普通网站一样被对方看到。如果第一个服务没有响应，会依次尝试下列服务，同一位置信息可能发送给多家服务商：\n%4$s\n\n选择「暂不联网」不会发送任何位置信息，已下载的地图仍可离线使用。</string>
+<string name="map_privacy_body">这台手机还没有当前位置的离线地图。继续需要把下面的位置信息发送给公开的 OpenStreetMap 地图数据服务（Overpass）：\n\n• 位置坐标：%1$s, %2$s\n• 周边范围：约 %3$s km\n\n你的网络 IP 地址也会像访问普通网站一样被对方看到。如果第一个服务没有响应，会依次尝试下列服务，同一位置信息可能发送给多家服务商：\n%4$s\n\n选择「暂不联网」不会发送任何位置信息，已下载的地图仍可离线使用。\n\n另外，为了显示店铺、建筑等环境数据，应用会从 GitHub 上的公开静态数据仓库（github.com/addsoup1124/kunacollar-map-data）下载当前省份的离线数据包（约 100–350 MB，取决于省份）。下载时对方可以看到你的 IP 地址和所请求的文件名（文件名可看出省份），但不会发送精确坐标。选择「暂不联网」时不会发起这类下载。</string>
     <string name="map_privacy_allow">允许联网</string>
-    <string name="map_privacy_persistent_note">点「允许联网」后，本机会记住这项选择：以后在其他位置需要下载无缓存的地图时，会直接联网发送当时的位置坐标，不再逐次询问。选择「暂不联网」不会保存同意。</string>
+<string name="map_privacy_persistent_note">点「允许联网」后，本机会记住这项选择：以后在其他位置需要下载无缓存的地图时，会直接联网发送当时的位置坐标，不再逐次询问；需要时也会自动从 GitHub 下载或更新当前省份的离线数据包（同一项同意，不再逐次询问）。选择「暂不联网」不会保存同意。</string>
     <string name="map_privacy_deny">暂不联网</string>
     <string name="map_privacy_declined">已取消地图联网查询；已缓存的地图仍可离线使用，点击可再次选择是否联网。</string>
     <string name="au_off_title">摘不下来。</string>

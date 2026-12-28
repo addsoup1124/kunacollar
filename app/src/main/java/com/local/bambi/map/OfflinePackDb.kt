@@ -17,6 +17,8 @@ import kotlin.math.min
  */
 object OfflinePackDb {
     private const val DB_SUFFIX = ".sqlite"
+    /** 索引结构版本；升结构时旧库会被重建（包本体不动）。 */
+    private const val SCHEMA = "2"
 
     private fun dbFile(ctx: Context, pack: File): File =
         File(File(ctx.applicationContext.filesDir, "map/offline_packs"), pack.name + DB_SUFFIX)
@@ -29,10 +31,15 @@ object OfflinePackDb {
         return runCatching {
             if (out.isFile) {
                 val db = SQLiteDatabase.openDatabase(out.path, null, SQLiteDatabase.OPEN_READWRITE)
-                val ok = db.rawQuery("SELECT value FROM meta WHERE key='stamp'", null).use { c ->
-                    c.moveToFirst() && c.getString(0) == stamp(pack)
+                var stampOk = false
+                var schemaOk = false
+                db.rawQuery("SELECT key,value FROM meta WHERE key IN ('stamp','schema')", null).use { c ->
+                    while (c.moveToNext()) when (c.getString(0)) {
+                        "stamp" -> stampOk = c.getString(1) == stamp(pack)
+                        "schema" -> schemaOk = c.getString(1) == SCHEMA
+                    }
                 }
-                if (ok) return db
+                if (stampOk && schemaOk) return db
                 db.close()
             }
             build(ctx, pack, out)
@@ -66,7 +73,9 @@ object OfflinePackDb {
                             while (reader.hasNext()) {
                                 val p = readPlace(reader) ?: continue
                                 idSeq++
-                                val id = syntheticId(p.id)
+                                // 用自增序号做主键：不再用 32 位 hashCode（可能碰撞后被 REPLACE 静默覆盖）。
+                                // 真实来源保存在 source/sourceId 列，不用主键表达来源。
+                                val id = idSeq
                                 val cv = ContentValues().apply {
                                     put("id", id); put("name", p.name); put("brand", p.brand)
                                     put("lat", p.lat); put("lon", p.lon)
@@ -91,6 +100,7 @@ object OfflinePackDb {
             } finally { reader.close() }
             db.execSQL("INSERT OR REPLACE INTO meta(key,value) VALUES('stamp',?)", arrayOf(stamp(pack)))
             db.execSQL("INSERT OR REPLACE INTO meta(key,value) VALUES('packId',?)", arrayOf(pack.name))
+            db.execSQL("INSERT OR REPLACE INTO meta(key,value) VALUES('schema',?)", arrayOf(SCHEMA))
             db.setTransactionSuccessful()
             db.endTransaction()
             db.close()
@@ -105,9 +115,6 @@ object OfflinePackDb {
             return null
         }
     }
-
-    private fun syntheticId(rawId: String): Long =
-        9_000_000_000_000L + (rawId.hashCode().toLong() and 0x00000000ffffffffL)
 
     private data class RawPlace(
         val id: String, val source: String, val sourceId: String, val name: String,
@@ -156,16 +163,25 @@ object OfflinePackDb {
         val rKm = radiusM / 1000.0
         val dLat = rKm / 111.0
         val dLon = rKm / (111.0 * cos(Math.toRadians(lat)).coerceAtLeast(0.01))
+        val cosLat = cos(Math.toRadians(lat)).coerceAtLeast(0.01)
         val out = ArrayList<PoiPlace>(min(limit, 1500))
+        // 先按近似距离排序再 LIMIT：矩形 bbox 内取前 N 条会把更近的点漏掉。
+        // 近似距离用 (Δlat)² + (Δlon·cos lat)²（同一局部区域内与真实距离单调一致）。
         db.rawQuery(
             """SELECT p.id,p.name,p.brand,p.lat,p.lon,p.categories,p.rawKind,p.address,p.source,p.sourceId,p.snapshot,p.license,p.tel,p.website,p.rawCategories
                FROM places p JOIN places_rtree r ON p.id=r.id
-               WHERE r.minLat>=? AND r.maxLat<=? AND r.minLon>=? AND r.maxLon<=? LIMIT ?""",
-            arrayOf((lat - dLat).toString(), (lat + dLat).toString(), (lon - dLon).toString(), (lon + dLon).toString(), (limit * 2).toString())
+               WHERE r.minLat>=? AND r.maxLat<=? AND r.minLon>=? AND r.maxLon<=?
+               ORDER BY ((p.lat - ?) * (p.lat - ?)) + ((p.lon - ?) * (p.lon - ?) * ?) LIMIT ?""",
+            arrayOf(
+                (lat - dLat).toString(), (lat + dLat).toString(), (lon - dLon).toString(), (lon + dLon).toString(),
+                lat.toString(), lat.toString(), lon.toString(), lon.toString(), (cosLat * cosLat).toString(),
+                limit.toString(),
+            )
         ).use { c ->
             while (c.moveToNext() && out.size < limit) {
                 val id = c.getLong(0); val name = c.getString(1) ?: continue
                 val point = GeoPoint(c.getDouble(3), c.getDouble(4)); if (!point.isValid()) continue
+                if (SpatialMath.distanceM(GeoPoint(lat, lon), point) > radiusM) continue
                 val cats = (c.getString(5) ?: "").split('|').mapNotNull { PoiCategory.fromId(it) }.ifEmpty { listOf(PoiCategory.OTHER) }.toSet()
                 val source = c.getString(8) ?: "public-snapshot"
                 val tags = HashMap<String, String>()

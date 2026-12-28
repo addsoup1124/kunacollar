@@ -50,13 +50,20 @@ data class PlaceGeometry(
     val line: List<GeoPoint> = emptyList(),
     val displayAnchor: GeoPoint? = SpatialMath.bestAnchor(kind, point, components),
 ) {
-    /** 用于范围匹配的位置：点直接使用；面使用各连通分量内部点；不跨分量取整体质心。 */
-    val matchPoints: List<GeoPoint> get() = when (kind) {
-        GeometryKind.POINT -> listOfNotNull(point?.takeIf { it.isValid() })
-        GeometryKind.POLYGON, GeometryKind.MULTIPOLYGON ->
-            components.mapNotNull { it.interiorPoint?.takeIf { p -> p.isValid() } }
-        GeometryKind.LINE -> listOfNotNull(SpatialMath.lineMidpoint(line)?.takeIf { it.isValid() })
-        GeometryKind.MISSING -> emptyList()
+    /**
+     * 用于范围匹配的位置：点直接使用；面使用各连通分量内部点；不跨分量取整体质心。
+     * **只有几何完整（COMPLETE）的对象才参与匹配**——残缺的多边形/多段线可能把不完整的位置
+     * 当成可靠位置，与设计契约不符。
+     */
+    val matchPoints: List<GeoPoint> get() {
+        if (status != GeometryStatus.COMPLETE) return emptyList()
+        return when (kind) {
+            GeometryKind.POINT -> listOfNotNull(point?.takeIf { it.isValid() })
+            GeometryKind.POLYGON, GeometryKind.MULTIPOLYGON ->
+                components.mapNotNull { it.interiorPoint?.takeIf { p -> p.isValid() } }
+            GeometryKind.LINE -> listOfNotNull(SpatialMath.lineMidpoint(line)?.takeIf { it.isValid() })
+            GeometryKind.MISSING -> emptyList()
+        }
     }
 }
 
@@ -488,10 +495,27 @@ object SpatialMath {
         return (listOf(ringDist(area.outer)) + area.holes.filter { it.size >= 3 }.map(::ringDist)).minOrNull() ?: Double.POSITIVE_INFINITY
     }
 
+    /** 折线按长度的中点（落在折线上），不是首尾两点的几何中点。 */
     fun lineMidpoint(line: List<GeoPoint>): GeoPoint? {
         if (line.isEmpty()) return null
         if (line.size == 1) return line[0]
-        return GeoPoint((line.first().lat + line.last().lat) / 2.0, (line.first().lon + line.last().lon) / 2.0)
+        var total = 0.0
+        for (i in 0 until line.size - 1) total += distanceM(line[i], line[i + 1])
+        if (total <= 0.0) return line[0]
+        val half = total / 2.0
+        var walked = 0.0
+        for (i in 0 until line.size - 1) {
+            val d = distanceM(line[i], line[i + 1])
+            if (d > 0.0 && walked + d >= half) {
+                val t = ((half - walked) / d).coerceIn(0.0, 1.0)
+                return GeoPoint(
+                    line[i].lat + (line[i + 1].lat - line[i].lat) * t,
+                    line[i].lon + (line[i + 1].lon - line[i].lon) * t,
+                )
+            }
+            walked += d
+        }
+        return line.last()
     }
 
     fun bestAnchor(kind: GeometryKind, point: GeoPoint?, components: List<PolygonComponent>): GeoPoint? = when (kind) {

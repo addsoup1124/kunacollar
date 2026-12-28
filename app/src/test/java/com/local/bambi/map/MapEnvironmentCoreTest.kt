@@ -115,6 +115,31 @@ class MapEnvironmentCoreTest {
         assertTrue(res.candidates.isEmpty())
     }
 
+    @Test
+    fun incompleteGeometry_isNotMatchedEvenWithComponents() {
+        val island = SpatialMath.polygonComponent(listOf(pt(0.0, 0.0), pt(2.0, 0.0), pt(2.0, 2.0), pt(0.0, 2.0)))!!
+        val geom = PlaceGeometry(GeometryKind.MULTIPOLYGON, GeometryStatus.INCOMPLETE, listOf(island), displayAnchor = island.interiorPoint)
+        assertTrue(geom.matchPoints.isEmpty())
+        val place = PoiPlace(OsmObjectRef(OsmType.RELATION, 100, 1), setOf(PoiCategory.MALL), "残缺商场", geometry = geom)
+        val res = PoiMatcher.match(listOf(place), PlaceRefRegistry(), setOf(PoiCategory.MALL), area = GeoArea.Circle(GeoPoint(1.0, 1.0), 5000.0))
+        assertTrue(res.candidates.isEmpty())
+    }
+
+    @Test
+    fun lineMidpoint_isHalfLengthOnPolylineNotEndpointAverage() {
+        // L 形折线：首尾中点是 (1,1)，不在折线上；沿长度一半的点是拐角 (0,2)。
+        val line = listOf(GeoPoint(0.0, 0.0), GeoPoint(0.0, 2.0), GeoPoint(2.0, 2.0))
+        val mid = SpatialMath.lineMidpoint(line)!!
+        assertEquals(0.0, mid.lat, 1e-9)
+        assertEquals(2.0, mid.lon, 1e-9)
+        // 空/单点
+        assertEquals(null, SpatialMath.lineMidpoint(emptyList()))
+        assertEquals(line[0], SpatialMath.lineMidpoint(listOf(line[0])))
+        // 折线匹配只用这个落在折线上的中点
+        val geom = PlaceGeometry(GeometryKind.LINE, GeometryStatus.COMPLETE, line = line)
+        assertEquals(listOf(mid), geom.matchPoints)
+    }
+
     private fun makePlace(id: Long, lat: Double, lon: Double): PoiPlace = PoiPlace(
         OsmObjectRef(OsmType.NODE, id, 1),
         setOf(PoiCategory.CONVENIENCE),

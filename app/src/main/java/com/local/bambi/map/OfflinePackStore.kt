@@ -131,8 +131,8 @@ object OfflinePackStore {
                 // Replacing an imported pack: drop the previous in-memory state immediately.
                 _data.value = null
                 _baseMap.value = null
-                _baseFile.value = dest
-                _offlinePlaceLabels.value = OfflinePackDb.readPlaceLabels(dest)
+                // 导入完成前不要发布半成品：baseFile / 标签等成功后再设置。
+                _offlinePlaceLabels.value = emptyList()
                 currentPack = null
                 val ins = app.contentResolver.openInputStream(uri) ?: error("无法读取文件")
                 var total = 0L
@@ -142,7 +142,7 @@ object OfflinePackStore {
                         while (true) {
                             val n = input.read(buf); if (n < 0) break
                             total += n
-                            if (total > 256L * 1024 * 1024) error("离线包超过 256MB")
+                            if (total > StaticPackProvider.MAX_PACK_BYTES) error("离线包超过 600MB")
                             out.write(buf, 0, n)
                         }
                     }
@@ -155,10 +155,11 @@ object OfflinePackStore {
                 currentPack = dest
                 _data.value = OfflinePackData("imported", nearby, System.currentTimeMillis(), totalCount)
                 _baseMap.value = null
+                _baseFile.value = dest
                 _offlinePlaceLabels.value = emptyList()
                 _status.value = "imported_ok"
                 // Remove old imported packs and their SQLite/RTree/bbox indexes; keep manifest/download cache.
-                val keep = setOf("manifest.json", "manifest.json.tmp", dest.name, dest.name + ".sqlite")
+                val keep = setOf("manifest.json", "manifest.json.tmp", "manifest.url", dest.name, dest.name + ".sqlite")
                 dir.listFiles()?.forEach { f ->
                     if (f.name !in keep) f.deleteRecursively()
                 }

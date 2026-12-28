@@ -415,6 +415,8 @@ object MapStore {
         consentDeclined = false
         privacyPrefs(ctx).edit().putBoolean("network_consent_v1", true).apply()
         _pendingConsent.value = null
+        // 静态离线包下载与 Overpass 共用同一项联网授权：同意后补上这次因未授权而跳过的下载。
+        OfflinePackStore.retry(ctx, pending.lat, pending.lon)
         ensureFor(ctx, pending.lat, pending.lon)
     }
 

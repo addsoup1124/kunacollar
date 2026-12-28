@@ -64,27 +64,34 @@ object MapEnvironmentParser {
 
     private fun ringFromMember(member: JSONObject): List<GeoPoint> = readGeometryArray(member.optJSONArray("geometry"))
 
-    /** 拼接 relation 的 way 成员片段为闭环；无法闭合则返回 null。 */
-    private fun assembleRing(segments: List<List<GeoPoint>>): List<GeoPoint>? {
+    /**
+     * 把 relation 的 way 成员片段拼成若干闭环（multipolygon 可能有多段外环/内环）。
+     * 每个闭环首尾点相同；无法闭合的片段计入 incomplete，不会抛出。
+     */
+    private fun assembleRings(segments: List<List<GeoPoint>>): Pair<List<List<GeoPoint>>, Boolean> {
         val open = segments.filter { it.size >= 2 }.map { ArrayList(it) }.toMutableList()
-        if (open.isEmpty()) return null
-        val ring = ArrayList<GeoPoint>(open.removeAt(0))
+        val rings = ArrayList<List<GeoPoint>>()
+        var incomplete = false
         while (open.isNotEmpty()) {
-            val tail = ring.last()
-            var found = -1; var reverse = false
-            for (i in open.indices) {
-                val s = open[i]
-                if (same(s.first(), tail)) { found = i; reverse = false; break }
-                if (same(s.last(), tail)) { found = i; reverse = true; break }
+            val ring = open.removeAt(0)
+            while (!same(ring.first(), ring.last())) {
+                var attached = false
+                for (i in open.indices) {
+                    val s = open[i]
+                    when {
+                        same(s.first(), ring.last()) -> { ring.addAll(s.drop(1)); open.removeAt(i); attached = true }
+                        same(s.last(), ring.last()) -> { ring.addAll(s.reversed().drop(1)); open.removeAt(i); attached = true }
+                        same(s.last(), ring.first()) -> { ring.addAll(0, s.dropLast(1)); open.removeAt(i); attached = true }
+                        same(s.first(), ring.first()) -> { ring.addAll(0, s.reversed().dropLast(1)); open.removeAt(i); attached = true }
+                        else -> continue
+                    }
+                    break
+                }
+                if (!attached) break
             }
-            if (found < 0) return null
-            val seg = open.removeAt(found)
-            if (reverse) seg.reverse()
-            ring.addAll(seg.drop(1))
-            if (same(ring.first(), ring.last())) break
+            if (same(ring.first(), ring.last()) && ring.size >= 4) rings += ring else incomplete = true
         }
-        if (!same(ring.first(), ring.last()) || ring.size < 4) return null
-        return ring
+        return rings to incomplete
     }
 
     private fun same(a: GeoPoint, b: GeoPoint) = a.lat == b.lat && a.lon == b.lon
@@ -103,15 +110,26 @@ object MapEnvironmentParser {
             }
         }
         if (outers.isEmpty()) return PlaceGeometry(GeometryKind.MISSING, GeometryStatus.MISSING)
+        val (outerRings, outerIncomplete) = assembleRings(outers)
+        val (innerRings, innerIncomplete) = assembleRings(inners)
+        var incomplete = outerIncomplete || innerIncomplete
         val components = ArrayList<PolygonComponent>()
-        var incomplete = false
-        for (segments in outers) {
-            val ring = assembleRing(listOf(segments)) ?: run { incomplete = true; null }
-            if (ring == null) continue
-            val innerRings = inners.mapNotNull { inner -> assembleRing(listOf(inner)) }
-            val comp = SpatialMath.polygonComponent(ring.dropLast(1), innerRings.map { it.dropLast(1) })
+        val assignedInner = BooleanArray(innerRings.size)
+        for (ring in outerRings) {
+            val outer = ring.dropLast(1)
+            val area = GeoArea.Polygon(outer)
+            val holes = ArrayList<List<GeoPoint>>()
+            for (j in innerRings.indices) {
+                if (!assignedInner[j] && SpatialMath.contains(area, innerRings[j].first())) {
+                    assignedInner[j] = true
+                    holes += innerRings[j].dropLast(1)
+                }
+            }
+            val comp = SpatialMath.polygonComponent(outer, holes)
             if (comp != null) components += comp else incomplete = true
         }
+        // 没有落到任何外环里的内环说明几何不完整，不能当作完整关系。
+        if (assignedInner.any { !it }) incomplete = true
         if (components.isEmpty()) return PlaceGeometry(GeometryKind.MULTIPOLYGON, GeometryStatus.INCOMPLETE)
         val status = if (incomplete) GeometryStatus.INCOMPLETE else GeometryStatus.COMPLETE
         return PlaceGeometry(
