@@ -114,6 +114,7 @@ import com.local.bambi.map.PoiCategory
 import com.local.bambi.map.PoiPlace
 import com.local.bambi.map.PoiDisplayMode
 import com.local.bambi.map.MapPresentation
+import com.local.bambi.map.MapTaskPlacement
 import com.local.bambi.map.GeoArea
 import com.local.bambi.map.LocationSample
 import com.local.bambi.map.PoiMatcher
@@ -147,7 +148,7 @@ private val ME_RING = Color(0xFF3A2A33)
 
 /** 底部横条往上拖多少像素算"唤出导航栏" */
 
-/** 已接取的户外悬赏在地图上的落点：按帖子 id 稳定派生，离锚点 90–470 米。 */
+/** 没有可用 POI 时的兜底落点：按帖子 id 稳定派生，离锚点 90–470 米。 */
 private fun mapTaskOffset(postId: String): Pair<Float, Float> {
     val h = postId.hashCode()
     val x = 90f + ((h and 0x3FF) % 380).toFloat()
@@ -469,12 +470,32 @@ fun MapScreen(
             matched.candidates.mapNotNull { demoRegistry.resolve(it.placeRef)?.osmRef }.toSet()
         }
     }
+    // 论坛户外任务优先落到真实 POI：任务文字里提到的地点（便利店/超市/公园/地铁…）映射成类别，
+    // 从环境层 + 离线包里的完整 POI 中挑离用户最近的一个；同一任务/同一区域保持稳定，
+    // 只有数据为空或附近没有匹配类别时才回退到旧的模拟落点。
+    val taskPoiCategories: Set<PoiCategory> = remember(activeTask?.postId, activeTask?.task?.poiCategories) {
+        activeTask?.task?.poiCategories.orEmpty().mapNotNull { PoiCategory.fromId(it) }.toSet()
+    }
+    val taskOriginKey = fix?.let { "${it.lat.toInt()}_${it.lon.toInt()}" }
+        ?: anchor?.let { "${it.lat.toInt()}_${it.lon.toInt()}" } ?: "none"
+    val taskPoiTarget: PoiPlace? = remember(activeTask?.postId, taskNeedsTravel, allPois, taskOriginKey, taskPoiCategories) {
+        if (activeTask == null || !taskNeedsTravel || allPois.isEmpty()) null
+        else {
+            val origin = fix?.let { GeoPoint(it.lat, it.lon) } ?: anchor?.let { GeoPoint(it.lat, it.lon) }
+            origin?.let { MapTaskPlacement.pick(allPois, taskPoiCategories, it) }
+        }
+    }
+    val taskPoiPoint: GeoPoint? = taskPoiTarget?.let { place ->
+        val origin = fix?.let { GeoPoint(it.lat, it.lon) } ?: anchor?.let { GeoPoint(it.lat, it.lon) }
+        if (origin != null) MapTaskPlacement.anchorPoint(place, origin) else place.geometry.matchPoints.firstOrNull()
+    }
     val me: Pt? = if (m != null && fix != null) m.project(fix!!.lat, fix!!.lon) else null
     val anchorWorld: Pt? = if (m != null && anchor != null) {
         m.project(anchor!!.lat, anchor!!.lon)
     } else null
     val taskWorld: Pt? = if (activeTask != null && taskNeedsTravel) {
-        anchorWorld?.let { Pt(it.x + taskOffset.first, it.y + taskOffset.second) }
+        taskPoiPoint?.let { p -> m?.let { map -> map.project(p.lat, p.lon) } }
+            ?: anchorWorld?.let { Pt(it.x + taskOffset.first, it.y + taskOffset.second) }
     } else null
     val distTask = if (me != null && taskWorld != null) {
         hypot(taskWorld.x - me.x, taskWorld.y - me.y)

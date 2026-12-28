@@ -23,6 +23,10 @@ object ListenLedger {
 
     private val lock = Any()
     private var sp: SharedPreferences? = null
+    /** 落盘专用单线程队列：commit() 是阻塞 IO，不能放在主线程（暂停/切换/生命周期的调用方）。 */
+    private val flushExecutor = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+        Thread(r, "bambi-listen-flush").apply { isDaemon = true }
+    }
 
     /**
      * 进程内初始化一次。
@@ -99,9 +103,9 @@ object ListenLedger {
 
     /** Force queued listen-time writes to disk (pause/stop/track-change and every 30s while playing). */
     fun flush() {
-        synchronized(lock) {
-            runCatching { sp?.edit()?.commit() }
-        }
+        val p = synchronized(lock) { sp } ?: return
+        // 队列串行执行、顺序落盘；add() 的 apply() 已先更新内存，commit 写到的也是最新累计值。
+        flushExecutor.execute { runCatching { p.edit().commit() } }
     }
 
     // ---------------- 仅隐藏测试面板使用 ----------------

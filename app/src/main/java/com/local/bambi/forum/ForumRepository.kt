@@ -74,24 +74,40 @@ private val API_FORMATS = listOf(
     }
 
     /** 打开/进入论坛：先补算再读快照（缓存内容在补算失败时仍可被 UI 读取）。 */
-    @Synchronized
     fun open(ctx: Context, now: Long = System.currentTimeMillis()): ForumSnapshot {
         advanceWorldTo(ctx, now)
         return snapshot(ctx)
     }
 
-    @Synchronized
-    fun advanceWorldTo(ctx: Context, now: Long = System.currentTimeMillis()): ForumAdvanceResult {
+    private val advanceLock = Any()
+
+    /**
+     * 推进论坛世界。远程 API 调用绝不能发生在 SQLite 写事务里：
+     * 只把「初始化世界 / 刷新旧悬赏」放进一个短事务，后续每条写操作各自自动提交，
+     * 这样 API 慢请求不会长时间占着数据库写锁；用独立锁串行化多次 advance，
+     * 不阻塞 snapshot / 点赞 / 接取任务等其它仓库调用。
+     */
+    fun advanceWorldTo(ctx: Context, now: Long = System.currentTimeMillis()): ForumAdvanceResult =
+        synchronized(advanceLock) { advanceWorldToLocked(ctx, now) }
+
+    private fun advanceWorldToLocked(ctx: Context, now: Long): ForumAdvanceResult {
         val db = helper(ctx).writableDatabase
         val pack = ForumContentPackLoader.load(ctx)
         val rng = Random(System.nanoTime() xor now)
         var result = ForumAdvanceResult(0, 0)
-        db.beginTransaction()
-        try {
-            val world = ensureWorldLocked(db, pack, now, rng)
-            // 老版本生成过一些“出门待五分钟”这类不含具体色情动作的悬赏任务：
-            // 帖子与回复全部保留，只把它的任务附件换成当前文本库里同方向的具体任务。
-            refreshVagueBountyTasks(db, pack, rng)
+        val world: ForumWorldRecord = run {
+            db.beginTransaction()
+            try {
+                val w = ensureWorldLocked(db, pack, now, rng)
+                // 老版本生成过一些“出门待五分钟”这类不含具体色情动作的悬赏任务：
+                // 帖子与回复全部保留，只把它的任务附件换成当前文本库里同方向的具体任务。
+                refreshVagueBountyTasks(db, pack, rng)
+                db.setTransactionSuccessful()
+                w
+            } finally {
+                db.endTransaction()
+            }
+        }
             var nextPostAt = world.nextPostAt
             val blocks = loadBlocks(db)
             val blockedChars = blocks.filter { it.kind == ForumBlockRecord.KIND_CHARACTER }.map { it.targetId }.toSet()
@@ -315,11 +331,7 @@ private val API_FORMATS = listOf(
                     SQLiteDatabase.CONFLICT_REPLACE,
                 )
             }
-            result = ForumAdvanceResult(postsMade, repliesMade, skippedPosts, skippedReplies)
-            db.setTransactionSuccessful()
-        } finally {
-            db.endTransaction()
-        }
+        result = ForumAdvanceResult(postsMade, repliesMade, skippedPosts, skippedReplies)
         return result
     }
 
@@ -393,6 +405,7 @@ private val API_FORMATS = listOf(
                     proofKind = meta?.proof ?: "photo",
                     placeType = meta?.placeType ?: if (outdoor) "point" else "none",
                     radiusM = meta?.radiusM ?: if (outdoor) 60 else 0,
+                    poiCategories = ForumTaskRules.inferPoiCategories(task, dir.id),
                 )
                 db.update(
                     "posts",
@@ -417,6 +430,7 @@ private val API_FORMATS = listOf(
                     proofKind = meta?.proof ?: "photo",
                     placeType = meta?.placeType ?: if (outdoor) "point" else "none",
                     radiusM = meta?.radiusM ?: if (outdoor) 60 else 0,
+                    poiCategories = ForumTaskRules.inferPoiCategories(task, dir.id),
                 )
                 db.update(
                     "posts",
@@ -441,6 +455,7 @@ private val API_FORMATS = listOf(
                     proofKind = "photo",
                     placeType = placeType,
                     radiusM = ForumTaskRules.radiusFor(placeType),
+                    poiCategories = ForumTaskRules.inferPoiCategories(oldTitle, dir.id),
                 )
                 db.update(
                     "posts",
@@ -1251,6 +1266,7 @@ private val API_FORMATS = listOf(
         put("indoor", t.indoor); put("intensity", t.intensity); put("requiresProof", t.requiresProof)
         put("proofKind", t.proofKind)
         put("placeType", t.placeType); put("radiusM", t.radiusM)
+        put("poiCategories", org.json.JSONArray(t.poiCategories))
     }.toString()
 
     private fun taskFromJson(s: String): ForumTaskSpec? = runCatching {
@@ -1265,6 +1281,9 @@ private val API_FORMATS = listOf(
             proofKind = o.optString("proofKind", "none"),
             placeType = o.optString("placeType", "none"),
             radiusM = o.optInt("radiusM", 0),
+            poiCategories = o.optJSONArray("poiCategories")?.let { a ->
+                (0 until a.length()).mapNotNull { i -> a.optString(i).takeIf { it.isNotBlank() } }
+            } ?: emptyList(),
         )
     }.getOrNull()
 }

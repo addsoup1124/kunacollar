@@ -184,6 +184,7 @@ object OfflinePackDb {
                 if (SpatialMath.distanceM(GeoPoint(lat, lon), point) > radiusM) continue
                 val cats = (c.getString(5) ?: "").split('|').mapNotNull { PoiCategory.fromId(it) }.ifEmpty { listOf(PoiCategory.OTHER) }.toSet()
                 val source = c.getString(8) ?: "public-snapshot"
+                val sourceId = c.getString(9)
                 val tags = HashMap<String, String>()
                 tags["source"] = source
                 c.getString(9)?.takeIf { it.isNotBlank() }?.let { tags["sourceId"] = it }
@@ -193,7 +194,8 @@ object OfflinePackDb {
                 c.getString(13)?.takeIf { it.isNotBlank() }?.let { tags["website"] = it }
                 c.getString(14)?.takeIf { it.isNotBlank() }?.let { tags["rawCategories"] = it }
                 out += PoiPlace(
-                    ref = OsmObjectRef(OsmType.NODE, id, 0, c.getString(10)),
+                    // 不把离线快照（FSQ / Overture / 公共快照）伪装成 OSM node：保留来源与原标识。
+                    ref = OsmObjectRef(OsmType.NODE, id, 0, c.getString(10), source = source, sourceId = sourceId),
                     categories = cats, name = name, brand = c.getString(2)?.takeIf { it.isNotBlank() && it != "null" },
                     geometry = PlaceGeometry(GeometryKind.POINT, GeometryStatus.COMPLETE, point = point, displayAnchor = point),
                     address = c.getString(7)?.takeIf { it.isNotBlank() && it != "null" },
@@ -318,7 +320,7 @@ object OfflinePackDb {
                                     poly += proj(la, lo)
                                 }
                                 r.endArray()
-                                if (poly.size >= 3) dst += poly
+                                if (poly.size >= 3 && polyNear(poly, cull)) dst += poly
                             }
                             r.endArray()
                         }
@@ -331,7 +333,32 @@ object OfflinePackDb {
         } finally { r.close() }
         fun distKey(r: MapRoad): Float = r.pts.firstOrNull()?.let { it.x * it.x + it.y * it.y } ?: Float.MAX_VALUE
         val limitedRoads = if (roads.size > 2500) roads.sortedBy(::distKey).take(2500) else roads
-        RealMap(lat, lon, radiusM.coerceAtLeast(4000).toFloat(), "© OpenStreetMap contributors (ODbL)", limitedRoads, water.take(800), green.take(800))
+        // 水绿面同样先按视口 bbox 裁剪、再按离视口中心的距离保留最近的，不能按文件顺序硬截 800。
+        val waterKept = if (water.size > 800) water.sortedBy(::polyDist).take(800) else water
+        val greenKept = if (green.size > 800) green.sortedBy(::polyDist).take(800) else green
+        RealMap(lat, lon, radiusM.coerceAtLeast(4000).toFloat(), "© OpenStreetMap contributors (ODbL)", limitedRoads, waterKept, greenKept)
     }.getOrNull()
+
+    private fun polyNear(poly: List<Pt>, cull: Double): Boolean {
+        var minX = Float.MAX_VALUE; var maxX = -Float.MAX_VALUE
+        var minY = Float.MAX_VALUE; var maxY = -Float.MAX_VALUE
+        for (p in poly) {
+            if (p.x < minX) minX = p.x
+            if (p.x > maxX) maxX = p.x
+            if (p.y < minY) minY = p.y
+            if (p.y > maxY) maxY = p.y
+        }
+        val c = cull.toFloat()
+        return maxX >= -c && minX <= c && maxY >= -c && minY <= c
+    }
+
+    private fun polyDist(poly: List<Pt>): Float {
+        var min = Float.MAX_VALUE
+        for (p in poly) {
+            val d = p.x * p.x + p.y * p.y
+            if (d < min) min = d
+        }
+        return min
+    }
 
 }

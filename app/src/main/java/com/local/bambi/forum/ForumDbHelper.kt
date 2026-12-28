@@ -123,6 +123,18 @@ class ForumDbHelper(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, NAM
         )
     }
 
+    /** 只在列不存在时才 ALTER；ALTER 失败直接抛出，让 SQLiteOpenHelper 回滚本次升级，不再吞异常后照样升版本号。 */
+    private fun addColumnIfMissing(db: SQLiteDatabase, table: String, column: String, ddl: String) {
+        var exists = false
+        db.rawQuery("PRAGMA table_info($table)", null).use { c ->
+            val nameIdx = c.getColumnIndex("name")
+            while (c.moveToNext()) {
+                if (nameIdx >= 0 && c.getString(nameIdx) == column) { exists = true; break }
+            }
+        }
+        if (!exists) db.execSQL("ALTER TABLE $table ADD COLUMN $ddl")
+    }
+
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         // v2: 修掉旧生成器让"原帖作者用自己的名字充当路人回复自己"的历史评论。
         // 只删非本人（is_self=0）且作者等于原帖作者的自动回复，不碰用户的留言。
@@ -154,14 +166,12 @@ class ForumDbHelper(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, NAM
         }
         // v4: 记录"接取悬赏"的时间，地图页按最新接取排序。
         if (oldVersion < 4) {
-            runCatching {
-                db.execSQL("ALTER TABLE interactions ADD COLUMN accepted_at INTEGER NOT NULL DEFAULT 0")
-                db.execSQL("UPDATE interactions SET accepted_at = updated_at WHERE accepted = 1")
-            }
+            addColumnIfMissing(db, "interactions", "accepted_at", "accepted_at INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("UPDATE interactions SET accepted_at = updated_at WHERE accepted = 1")
         }
         // v5: 给某条用户留言安排"稍后回复"的任务（不保证每条都有，可指定回复人）。
         if (oldVersion < 5) {
-            runCatching { db.execSQL("ALTER TABLE comments ADD COLUMN reply_to_comment_id TEXT") }
+            addColumnIfMissing(db, "comments", "reply_to_comment_id", "reply_to_comment_id TEXT")
             db.execSQL(
                 "CREATE TABLE IF NOT EXISTS reply_jobs (" +
                     "id INTEGER PRIMARY KEY AUTOINCREMENT, post_id TEXT NOT NULL, user_comment_id TEXT NOT NULL, " +
@@ -170,20 +180,20 @@ class ForumDbHelper(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, NAM
         }
         // v6: 任务状态补齐"已完成"：手动标记完成的时间。已接取的历史记录保持未完成。
         if (oldVersion < 6) {
-            runCatching { db.execSQL("ALTER TABLE interactions ADD COLUMN completed INTEGER NOT NULL DEFAULT 0") }
-            runCatching { db.execSQL("ALTER TABLE interactions ADD COLUMN completed_at INTEGER NOT NULL DEFAULT 0") }
+            addColumnIfMissing(db, "interactions", "completed", "completed INTEGER NOT NULL DEFAULT 0")
+            addColumnIfMissing(db, "interactions", "completed_at", "completed_at INTEGER NOT NULL DEFAULT 0")
         }
         // v7: 任务完成凭证（拍照/录像）存本地文件路径与类型
         if (oldVersion < 7) {
-            runCatching { db.execSQL("ALTER TABLE interactions ADD COLUMN proof_kind TEXT") }
-            runCatching { db.execSQL("ALTER TABLE interactions ADD COLUMN proof_path TEXT") }
-            runCatching { db.execSQL("ALTER TABLE interactions ADD COLUMN proof_at INTEGER NOT NULL DEFAULT 0") }
+            addColumnIfMissing(db, "interactions", "proof_kind", "proof_kind TEXT")
+            addColumnIfMissing(db, "interactions", "proof_path", "proof_path TEXT")
+            addColumnIfMissing(db, "interactions", "proof_at", "proof_at INTEGER NOT NULL DEFAULT 0")
         }
         // v8: 任务到达范围计时持久化：累计毫秒、本次进入范围时刻、最后一次观测在范围内时刻
         if (oldVersion < 8) {
-            runCatching { db.execSQL("ALTER TABLE interactions ADD COLUMN timer_accum_ms INTEGER NOT NULL DEFAULT 0") }
-            runCatching { db.execSQL("ALTER TABLE interactions ADD COLUMN timer_since INTEGER NOT NULL DEFAULT 0") }
-            runCatching { db.execSQL("ALTER TABLE interactions ADD COLUMN timer_last_seen INTEGER NOT NULL DEFAULT 0") }
+            addColumnIfMissing(db, "interactions", "timer_accum_ms", "timer_accum_ms INTEGER NOT NULL DEFAULT 0")
+            addColumnIfMissing(db, "interactions", "timer_since", "timer_since INTEGER NOT NULL DEFAULT 0")
+            addColumnIfMissing(db, "interactions", "timer_last_seen", "timer_last_seen INTEGER NOT NULL DEFAULT 0")
         }
         // 更早的版本没有发布过；后续版本按需在这里做增量迁移，不再重建整库。
     }

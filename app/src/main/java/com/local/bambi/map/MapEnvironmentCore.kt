@@ -20,9 +20,15 @@ data class OsmObjectRef(
     val osmId: Long,
     val osmVersion: Int = 0,
     val osmTimestamp: String? = null,
+    /** 数据来源：osm（默认）或 public-snapshot / fsq / overture 等非 OSM 快照。 */
+    val source: String = "osm",
+    /** 原始来源里的地点标识；非 OSM 来源用它定位，不再伪装成 OSM node。 */
+    val sourceId: String? = null,
 ) {
     /** 仅地图内部/诊断使用的 OSM 组合标识；不是给任务/论坛的 PlaceRef。 */
-    val osmRef: String get() = "osm:${osmType.name.lowercase()}:$osmId"
+    val osmRef: String get() =
+        if (source == "osm") "osm:${osmType.name.lowercase()}:$osmId"
+        else "$source:${sourceId ?: osmId}"
 }
 
 data class GeoPoint(val lat: Double, val lon: Double) {

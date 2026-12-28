@@ -114,12 +114,18 @@ object MapEnvironmentStore {
     private var lastLat: Double? = null
     private var lastLon: Double? = null
     private var lastRadius = 0
+    private var pending: Triple<Double, Double, Int>? = null
 
     fun ensureFor(ctx: Context, lat: Double, lon: Double, radiusM: Int = FETCH_RADIUS_M) {
         val app = ctx.applicationContext
         val oldLat = lastLat; val oldLon = lastLon
-        if (busy) return
+        if (busy) {
+            // 上一轮还在跑：记住最新请求，结束后自动补跑，不再静默丢弃。
+            pending = Triple(lat, lon, radiusM)
+            return
+        }
         if (_data.value != null && oldLat != null && oldLon != null &&
+            lastRadius == radiusM &&
             SpatialMath.distanceM(GeoPoint(oldLat, oldLon), GeoPoint(lat, lon)) < radiusM * 0.3
         ) return
         busy = true
@@ -176,9 +182,12 @@ object MapEnvironmentStore {
             } finally {
                 _loading.value = false
                 busy = false
+                val p = pending
+                pending = null
+                if (p != null) ensureFor(app, p.first, p.second, p.third)
             }
         }
     }
 
-    fun reset() { _data.value = null; _error.value = null; lastLat = null; lastLon = null }
+    fun reset() { _data.value = null; _error.value = null; lastLat = null; lastLon = null; lastRadius = 0; pending = null }
 }

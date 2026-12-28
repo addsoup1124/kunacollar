@@ -135,6 +135,7 @@ object ForumLocalGenerator {
                 proofKind = taskMeta?.proof ?: "photo",
                 placeType = taskMeta?.placeType ?: if (outdoor) "point" else "none",
                 radiusM = taskMeta?.radiusM ?: if (outdoor) 60 else 0,
+                poiCategories = ForumTaskRules.inferPoiCategories(task ?: displayTitle, dir.id),
             )
         } else null
         return GeneratedForumPost(

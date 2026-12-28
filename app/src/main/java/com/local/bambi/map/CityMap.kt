@@ -282,7 +282,8 @@ object MapStore {
             val dx = ((tile.centerLon - lon) * mLon).toFloat()
             val dy = ((tile.centerLat - lat) * RealMap.M_PER_DEG_LAT).toFloat()
             val tileM = RealMap.M_PER_DEG_LAT * cos(Math.toRadians(tile.centerLat))
-            val xScale = (tileM / mLon).toFloat()
+            // tile 坐标的经度方向比例是 tileM；本地坐标是 mLon，换算要乘 mLon / tileM。
+            val xScale = (mLon / tileM).toFloat()
             fun shift(p: Pt) = Pt(dx + p.x * xScale, p.y + dy)
             for (r in tile.roads) {
                 val pts = r.pts.map(::shift)
@@ -417,7 +418,7 @@ object MapStore {
         _pendingConsent.value = null
         // 静态离线包下载与 Overpass 共用同一项联网授权：同意后补上这次因未授权而跳过的下载。
         OfflinePackStore.retry(ctx, pending.lat, pending.lon)
-        ensureFor(ctx, pending.lat, pending.lon)
+        ensureFor(ctx, pending.lat, pending.lon, pending.radiusM)
     }
 
     /** 用户取消/点外部关闭：清掉待发请求，不向任何镜像发送坐标；已有缓存仍可用。 */
@@ -429,13 +430,14 @@ object MapStore {
     }
 
     /** 用户点错误提示/重试时显式再次发起（会自动重新弹出确认框，不会静默联网）。 */
-    fun requestNetworkAgain(ctx: Context, lat: Double, lon: Double) {
+    fun requestNetworkAgain(ctx: Context, lat: Double, lon: Double, radiusM: Int = FETCH_RADIUS_M) {
         consentDeclined = false
-        ensureFor(ctx, lat, lon)
+        ensureFor(ctx, lat, lon, radiusM)
     }
 
     fun clearCache() {
-        cacheDir().listFiles()?.forEach { runCatching { it.deleteRecursively() } }
+        // 只清 files/map 根目录下的缓存文件；不能递归删掉 offline_packs/（离线省份包）与 v2/（环境层缓存）。
+        cacheDir().listFiles()?.forEach { f -> if (f.isFile) runCatching { f.delete() } }
         MapEnvironmentStore.reset()
         _map.value = null
         loadedKey = null

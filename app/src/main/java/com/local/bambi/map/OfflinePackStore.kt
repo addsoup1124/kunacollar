@@ -93,7 +93,14 @@ object OfflinePackStore {
                 _progress.value = null
                 _canCancel.value = true
                 _status.value = "loading"
-                val pack = StaticPackProvider.fetchIfConfigured(app, lat, lon) { p -> _progress.value = p } ?: return@launch
+                val pack = StaticPackProvider.fetchIfConfigured(app, lat, lon) { p -> _progress.value = p }
+                if (pack == null) {
+                    // 没拿到包（未同意联网 / 下载失败 / 无清单）时必须退出 loading 状态，不能永远停在"加载中"。
+                    _status.value = null
+                    _progress.value = null
+                    _failed.value = MapStore.hasNetworkConsent(app)
+                    return@launch
+                }
                 if (generation != loadGeneration) return@launch
                 currentPack = pack
                 _status.value = "indexing"

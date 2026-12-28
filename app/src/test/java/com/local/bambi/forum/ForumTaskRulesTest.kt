@@ -1,5 +1,6 @@
 package com.local.bambi.forum
 
+import com.local.bambi.map.PoiCategory
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -69,5 +70,16 @@ class ForumTaskRulesTest {
         assertEquals(60, ForumTaskRules.radiusFor("point"))
         assertEquals(200, ForumTaskRules.radiusFor("area"))
         assertEquals(0, ForumTaskRules.radiusFor("none"))
+    }
+
+    @Test
+    fun poiCategoriesFollowVenueWordsInTaskText() {
+        assertEquals(
+            listOf(PoiCategory.CONVENIENCE.id),
+            ForumTaskRules.inferPoiCategories("在便利店门口待十分钟，拍一张照片交上来。", "public_exposure"),
+        )
+        assertTrue(PoiCategory.PARK.id in ForumTaskRules.inferPoiCategories("在公园长椅上坐着，拍一张照片交上来。", "public_exposure"))
+        // 室内任务没有户外地点词 → 空列表（由地图层判断 indoor，不落地图点）
+        assertTrue(ForumTaskRules.inferPoiCategories("在家戴上口球十分钟，拍一张照片交上来。", "bondage_gear").isEmpty())
     }
 }

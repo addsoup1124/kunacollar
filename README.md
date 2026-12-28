@@ -4,7 +4,7 @@
 
 KunaCollar 是一个 Android 本地音频播放器 / 日程提醒 / 打卡与自我约束工具。Kotlin + Jetpack Compose，数据保存在本机（SharedPreferences / SQLite + JSON），没有开发者后端服务或账号；「锁打卡」优先用本机离线模型判定，本机未通过（或本机模型不可用）且用户已配置视觉接口时，才会调用其自行选择的视觉 API。
 
-当前公开源码：**7.4.1（versionCode 9186）**。
+当前公开源码：**7.4.2（versionCode 9187）**。
 
 已发布的安装包、SHA-256 校验值与更新说明见 [GitHub Releases](https://github.com/addsoup1124/kunacollar/releases)；资源包不随安装包提供。
 
@@ -77,7 +77,7 @@ KunaCollar 是一个 Android 本地音频播放器 / 日程提醒 / 打卡与自
 # 无签名发布包（输出 app/build/outputs/apk/release/app-release-unsigned.apk）
 ./gradlew :app:assembleRelease
 
-# JVM 单元测试（当前基线 328 条，离线可加 --offline）
+# JVM 单元测试（当前基线 333 条，离线可加 --offline）
 ./gradlew :app:testDebugUnitTest
 ```
 
@@ -99,7 +99,7 @@ export BAMBI_RELEASE_KEY_PASSWORD=...
 
 | 变量 | 作用 |
 |---|---|
-| `BAMBI_VERSION_CODE` / `BAMBI_VERSION_NAME` | 覆盖 versionCode / versionName；未设置时默认 **9186 / 7.4.1**（当前公开版本，见 `app/build.gradle` 与 README 顶部） |
+| `BAMBI_VERSION_CODE` / `BAMBI_VERSION_NAME` | 覆盖 versionCode / versionName；未设置时默认 **9187 / 7.4.2**（当前公开版本，见 `app/build.gradle` 与 README 顶部） |
 | `BAMBI_APP_ID` | 覆盖 applicationId（默认 `com.local.bambi`） |
 | `BAMBI_EN=1` | 英文构建：默认界面为英文，并使用 `src/enSys` 的英文系统级文案（桌面名 / 无障碍名 / 小组件）。界面仍可在设置里切换语言 |
 | `BAMBI_IMPORT=0` | 关闭资源导入与课程编辑器入口 |

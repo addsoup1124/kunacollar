@@ -201,6 +201,7 @@ object ForumApiGenerator {
                 proofKind = ForumTaskRules.inferProofKind(taskText, dir.id),
                 placeType = placeType,
                 radiusM = ForumTaskRules.radiusFor(placeType),
+                poiCategories = ForumTaskRules.inferPoiCategories(taskText, dir.id),
             )
         } else null
         return GeneratedForumPost(

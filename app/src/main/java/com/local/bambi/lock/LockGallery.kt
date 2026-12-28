@@ -108,9 +108,9 @@ object LockGallery {
                 // 没有缓存（写入失败过）：从 uri 再读一次
                 ctx.contentResolver.openInputStream(uri)?.use { input ->
                     FileOutputStream(tmp).use { output -> input.copyTo(output, 256 * 1024) }
-                } ?: return null
+                } ?: throw IllegalStateException("no input stream")
             }
-            if (!tmp.isFile || tmp.length() <= 0L) return null
+            if (!tmp.isFile || tmp.length() <= 0L) throw IllegalStateException("empty temp file")
             val ext = com.local.bambi.net.SecurityGuards.detectImageFormat(tmp)?.extension ?: "jpg"
             val finalName = LockFileNaming.shotFileName(planId, round, day, at, extension = ext)
             val dest = File(root, finalName)
@@ -238,8 +238,11 @@ object LockGallery {
     /** 删单张（用户要求允许）。 */
     fun delete(ctx: Context, shot: Shot) {
         runCatching { fileOf(ctx, shot)?.delete() }
-        write(all(ctx).filterNot { it.file == shot.file }, ctx)
+        write(all(ctx).filterNot { shotKey(it) == shotKey(shot) }, ctx)
     }
+
+    /** 记录身份（不只看文件名：不同计划/轮次/时间的历史记录可能重名，不能一起删/归档）。 */
+    private fun shotKey(s: Shot): String = "${s.file}|${s.planId}|${s.round}|${s.day}|${s.at}"
 
     // ---------------- 归档（重置进度时用） ----------------
 
@@ -275,7 +278,7 @@ object LockGallery {
         val batchDir = File(File(rootDir(ctx), "archive"), batch).also { it.mkdirs() }
 
         var moved = 0
-        val movedFiles = mutableMapOf<String, String>()
+        val movedKeys = HashSet<String>()
         target.forEach { s ->
             val src = File(rootDir(ctx), s.file)
             if (!src.isFile) return@forEach
@@ -285,12 +288,12 @@ object LockGallery {
                     src.copyTo(dst, overwrite = true)
                     src.delete()
                 }
-            }.onSuccess { movedFiles[s.file] = batch }
+            }.onSuccess { movedKeys += shotKey(s) }
             moved++
         }
 
         val updated = all(ctx).map { s ->
-            movedFiles[s.file]?.let { b -> s.copy(archived = true, archiveBatch = b) } ?: s
+            if (shotKey(s) in movedKeys) s.copy(archived = true, archiveBatch = batch) else s
         }
         write(updated, ctx)
         return moved

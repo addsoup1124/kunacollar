@@ -37,6 +37,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -408,10 +409,11 @@ fun ForumV2Screen(
     var selectedId by remember { mutableStateOf<String?>(null) }
     var menuPostId by remember { mutableStateOf<String?>(null) }
     var deletePostId by remember { mutableStateOf<String?>(null) }
-    var homeTab by remember { mutableIntStateOf(initialHomeTab) }
+    var homeTab by rememberSaveable { mutableIntStateOf(initialHomeTab) }
     var sortHot by remember { mutableStateOf(false) }
     var taskFilter by remember { mutableStateOf(TaskFilter.ALL) }
     val homeListState = rememberLazyListState()
+    val taskListState = rememberLazyListState()
     val bookmarksListState = rememberLazyListState()
     val searchListState = rememberLazyListState()
     // 切换 最新/热门、动态/任务、任务筛选 时把首页滚回顶部。
@@ -434,18 +436,20 @@ fun ForumV2Screen(
         loading = false
     }
 
+    var loadGeneration by remember { mutableIntStateOf(0) }
     fun loadLater(advance: Boolean, announce: Boolean = false) {
+        if (announce && refreshing) return
+        val generation = ++loadGeneration
         scope.launch {
-            if (announce) {
-                if (refreshing) return@launch
-                refreshing = true
-            }
+            if (announce) refreshing = true
             try {
                 val loaded = withContext(Dispatchers.IO) {
                     val now = System.currentTimeMillis()
                     val result = if (advance) ForumRepository.advanceWorldTo(ctx, now) else ForumAdvanceResult(0, 0)
                     Triple(result, ForumRepository.snapshot(ctx), now)
                 }
+                // 并发加载时，旧请求的快照可能后到；只接受最新一次请求的结果，避免把新状态覆盖回旧内容。
+                if (generation != loadGeneration) return@launch
                 applySnapshot(loaded.second, loaded.third)
                 if (announce) {
                     val msg = if (loaded.first.newPosts > 0 || loaded.first.newReplies > 0) {
@@ -455,8 +459,8 @@ fun ForumV2Screen(
                 }
             } catch (e: Exception) {
                 // 首次加载失败也要退出“加载中”，否则页面永远卡在转圈、整页横滑还被禁用。
-                loading = false
-                if (announce) {
+                if (generation == loadGeneration) loading = false
+                if (announce && generation == loadGeneration) {
                     Toast.makeText(ctx, R.string.fv2_refresh_failed, Toast.LENGTH_SHORT).show()
                 }
             } finally {
@@ -610,6 +614,7 @@ fun ForumV2Screen(
         if (homeScrollToken != appliedHomeScrollToken) {
             appliedHomeScrollToken = homeScrollToken
             homeListState.scrollToItem(0, 0)
+            taskListState.scrollToItem(0, 0)
         }
     }
 
@@ -665,6 +670,7 @@ fun ForumV2Screen(
                     sortHot = sortHot,
                     taskFilter = taskFilter,
                     listState = homeListState,
+                    taskListState = taskListState,
                     refreshing = refreshing,
                     onRefresh = { loadLater(advance = true, announce = true) },
                     onTab = { switchHomeTab(it) },
@@ -802,6 +808,7 @@ private fun ForumHomeV2(
     sortHot: Boolean,
     taskFilter: TaskFilter,
     listState: LazyListState,
+    taskListState: LazyListState,
     refreshing: Boolean,
     onRefresh: () -> Unit,
     onTab: (Int) -> Unit,
@@ -865,6 +872,7 @@ private fun ForumHomeV2(
                 label = "forumHomeTabs",
                 modifier = Modifier.fillMaxSize(),
             ) { tab ->
+                val activeListState = if (tab == 0) listState else taskListState
                 val feed = feedFor(tab)
                 Column(Modifier.fillMaxSize()) {
                     if (tab == 0) {
@@ -899,7 +907,7 @@ private fun ForumHomeV2(
                             }
                         } else {
                             LazyColumn(
-                                state = listState,
+                                state = activeListState,
                                 modifier = Modifier.fillMaxSize(),
                                 contentPadding = PaddingValues(bottom = 20.dp + LocalNavInset.current),
                             ) {

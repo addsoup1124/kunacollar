@@ -1,5 +1,7 @@
 package com.local.bambi.forum
 
+import com.local.bambi.map.PoiCategory
+
 /**
  * 悬赏任务的硬规则：
  * - 任务文字必须是具体的性/身体动作或道具，不能只写“出门待五分钟”“记录感受”；
@@ -67,6 +69,35 @@ object ForumTaskRules {
         "area" -> 200
         "point" -> 60
         else -> 0
+    }
+
+    /** 任务文字明确提到的户外地点 → 本机地图 POI 类别；地图落点优先使用真实 POI 候选。 */
+    private val POI_HINTS: List<Pair<String, List<PoiCategory>>> = listOf(
+        "便利店" to listOf(PoiCategory.CONVENIENCE),
+        "超市" to listOf(PoiCategory.SUPERMARKET),
+        "商场" to listOf(PoiCategory.MALL, PoiCategory.DEPARTMENT_STORE),
+        "试衣间" to listOf(PoiCategory.CLOTHING, PoiCategory.MALL),
+        "公园" to listOf(PoiCategory.PARK),
+        "长椅" to listOf(PoiCategory.PARK),
+        "咖啡" to listOf(PoiCategory.CAFE),
+        "餐厅" to listOf(PoiCategory.RESTAURANT),
+        "饭店" to listOf(PoiCategory.RESTAURANT),
+        "地铁" to listOf(PoiCategory.SUBWAY),
+        "公交" to listOf(PoiCategory.BUS_STOP),
+        "厕所" to listOf(PoiCategory.TOILETS),
+        "书店" to listOf(PoiCategory.BOOKS),
+        "药店" to listOf(PoiCategory.PHARMACY),
+        "医院" to listOf(PoiCategory.HOSPITAL),
+        "图书馆" to listOf(PoiCategory.LIBRARY),
+        "电影院" to listOf(PoiCategory.CINEMA),
+        "健身房" to listOf(PoiCategory.FITNESS_CENTRE),
+        "货架" to listOf(PoiCategory.CONVENIENCE, PoiCategory.SUPERMARKET),
+    )
+
+    fun inferPoiCategories(instruction: String, directionId: String): List<String> {
+        val out = LinkedHashSet<String>()
+        for ((word, cats) in POI_HINTS) if (instruction.contains(word)) cats.forEach { out += it.id }
+        return out.toList()
     }
 
     /**

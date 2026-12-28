@@ -54,6 +54,8 @@ data class ForumTaskSpec(
     val placeType: String = "none",
     /** 到达判定半径（米）：点位默认 60，范围默认 200 */
     val radiusM: Int = 0,
+    /** 本机地图匹配用的 POI 类别 id 列表（PoiCategory.id）；空 = 由地图层用默认户外候选类别兜底 */
+    val poiCategories: List<String> = emptyList(),
 )
 
 /** 文本库里与 tasks 一一对应的地点/时长信息；没有时由方向默认推。 */
