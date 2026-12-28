@@ -75,6 +75,20 @@ data class ForumTaskTimer(
     val lastSeen: Long = 0L,
 )
 
+/** 任务过程/回顾数据：接取时间、完成时间、范围内累计时长与凭证。 */
+data class TaskHistory(
+    val acceptedAt: Long = 0L,
+    val completedAt: Long = 0L,
+    val abandonedAt: Long = 0L,
+    val timerAccumMs: Long = 0L,
+    val proofKind: String? = null,
+    val proofPath: String? = null,
+    val proofAt: Long = 0L,
+)
+
+/** 任务移动轨迹点：只在地图页前台、任务进行中时记录（不后台定位）。 */
+data class TaskTrackPoint(val lat: Double, val lon: Double, val ts: Long)
+
 data class ForumPostRecord(
     val id: String,
     val authorId: String,
@@ -98,6 +112,8 @@ data class ForumPostRecord(
     val bountyAccepted: Boolean,
     /** 接取后由用户手动标记完成；已完成的任务不再显示在地图进行中列表 */
     val bountyCompleted: Boolean = false,
+    /** 用户放弃任务（失败结局）：不再出现在地图进行中列表，但过程/地点/轨迹保留供回顾 */
+    val bountyAbandoned: Boolean = false,
     /** 被隐藏、被屏蔽作者/方向后的展示过滤标记；不删除数据 */
     val hidden: Boolean,
 )

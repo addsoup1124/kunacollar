@@ -14,6 +14,9 @@ class ForumDbHelper(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, NAM
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
+            "CREATE TABLE task_track (post_id TEXT NOT NULL, ts INTEGER NOT NULL, lat REAL NOT NULL, lon REAL NOT NULL, PRIMARY KEY (post_id, ts))"
+        )
+        db.execSQL(
             """
             CREATE TABLE world (
               id TEXT PRIMARY KEY,
@@ -83,6 +86,8 @@ class ForumDbHelper(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, NAM
               accepted_at INTEGER NOT NULL DEFAULT 0,
               completed INTEGER NOT NULL DEFAULT 0,
               completed_at INTEGER NOT NULL DEFAULT 0,
+              abandoned INTEGER NOT NULL DEFAULT 0,
+              abandoned_at INTEGER NOT NULL DEFAULT 0,
               proof_kind TEXT,
               proof_path TEXT,
               proof_at INTEGER NOT NULL DEFAULT 0,
@@ -195,11 +200,22 @@ class ForumDbHelper(ctx: Context) : SQLiteOpenHelper(ctx.applicationContext, NAM
             addColumnIfMissing(db, "interactions", "timer_since", "timer_since INTEGER NOT NULL DEFAULT 0")
             addColumnIfMissing(db, "interactions", "timer_last_seen", "timer_last_seen INTEGER NOT NULL DEFAULT 0")
         }
+        // v9: 任务移动轨迹（仅地图页前台、任务进行中时记录）。
+        if (oldVersion < 9) {
+            db.execSQL(
+                "CREATE TABLE IF NOT EXISTS task_track (post_id TEXT NOT NULL, ts INTEGER NOT NULL, lat REAL NOT NULL, lon REAL NOT NULL, PRIMARY KEY (post_id, ts))"
+            )
+        }
+        // v10: 任务“失败/放弃”结局：放弃状态与时间。
+        if (oldVersion < 10) {
+            addColumnIfMissing(db, "interactions", "abandoned", "abandoned INTEGER NOT NULL DEFAULT 0")
+            addColumnIfMissing(db, "interactions", "abandoned_at", "abandoned_at INTEGER NOT NULL DEFAULT 0")
+        }
         // 更早的版本没有发布过；后续版本按需在这里做增量迁移，不再重建整库。
     }
 
     companion object {
         const val NAME = "bambi-forum-v2.db"
-        const val VERSION = 8
+        const val VERSION = 10
     }
 }

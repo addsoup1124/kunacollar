@@ -444,6 +444,25 @@ fun MapScreen(
             offlineCacheInfo = withContext(Dispatchers.IO) { OfflinePackStore.cachedPackSummary(ctx) }
         }
     }
+    // 任务移动轨迹：只在任务进行中、地图页处于前台（resumed）且已定位时，每移动 ≥20m 且距上次 ≥5s
+    // 记一个点；写入本地 SQLite task_track，随任务完成保留、随删帖/清空论坛删除。不启用后台定位。
+    var lastTrackAt by remember(activeTask?.postId) { mutableLongStateOf(0L) }
+    var lastTrackPoint by remember(activeTask?.postId) { mutableStateOf<GeoPoint?>(null) }
+    LaunchedEffect(fixKey, activeTask?.postId, taskNeedsTravel, resumed) {
+        val task = activeTask
+        val f = fix
+        if (task == null || !taskNeedsTravel || !resumed || f == null) return@LaunchedEffect
+        val now = System.currentTimeMillis()
+        if (now - lastTrackAt < 5_000L) return@LaunchedEffect
+        val p = GeoPoint(f.lat, f.lon)
+        val last = lastTrackPoint
+        if (last != null && SpatialMath.distanceM(last, p) < 20.0) return@LaunchedEffect
+        lastTrackAt = now
+        lastTrackPoint = p
+        withContext(Dispatchers.IO) {
+            runCatching { ForumRepository.appendTaskTrack(ctx, task.postId, p.lat, p.lon, now) }
+        }
+    }
 
     // 精度圈平滑过渡。
     // GPS 回调每秒一次，精度值在几米到几十米之间乱跳；直接用原始值画，

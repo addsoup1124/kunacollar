@@ -118,6 +118,17 @@ import com.local.bambi.forum.ForumBlockRecord
 import com.local.bambi.forum.ForumContentPackLoader
 import com.local.bambi.forum.ForumHotness
 import com.local.bambi.forum.ForumKind
+import com.local.bambi.map.TaskTargetStore
+import com.local.bambi.forum.TaskTrackPoint
+import com.local.bambi.map.GeoPoint
+import com.local.bambi.map.SpatialMath
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.Image
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.window.Dialog
+import kotlin.math.roundToInt
 import com.local.bambi.forum.ForumPostRecord
 import com.local.bambi.forum.ForumRepository
 import com.local.bambi.forum.ForumSnapshot
@@ -180,6 +191,7 @@ private data class V2Post(
     val bountyTitle: String? = null,
     val bountyAccepted: Boolean = false,
     val bountyCompleted: Boolean = false,
+    val bountyAbandoned: Boolean = false,
     val proofKind: String = "none",
     val comments: List<V2Comment> = emptyList(),
     val authorId: String = "",
@@ -198,7 +210,7 @@ private fun forumPageDepth(p: ForumV2Page): Int = when (p) {
     ForumV2Page.DETAIL, ForumV2Page.BOUNTY, ForumV2Page.PREFS, ForumV2Page.MANAGE -> 2
 }
 
-private enum class TaskFilter { ALL, BOUNTY, LOG, ACCEPTED }
+private enum class TaskFilter { ALL, BOUNTY, LOG, ACCEPTED, SETTLED }
 
 private fun sampleForumPosts(): List<V2Post> = listOf(
     V2Post(
@@ -362,6 +374,7 @@ private fun mapSnapshot(
             bountyTitle = p.bountyTitle,
             bountyAccepted = p.bountyAccepted,
             bountyCompleted = p.bountyCompleted,
+            bountyAbandoned = p.bountyAbandoned,
             proofKind = p.task?.proofKind ?: "none",
             comments = comments,
             authorId = p.authorId,
@@ -574,6 +587,13 @@ fun ForumV2Screen(
             loadLater(false)
         }
     }
+    val abandonBounty: (String) -> Unit = { id ->
+        scope.launch {
+            val ok = withContext(Dispatchers.IO) { ForumRepository.abandonBounty(ctx, id) }
+            if (ok) Toast.makeText(ctx, R.string.fv2_abandon_done, Toast.LENGTH_SHORT).show()
+            loadLater(false)
+        }
+    }
     val addComment: (String, String, String?, String?) -> Unit = { id, text, targetId, replyToCommentId ->
         scope.launch {
             withContext(Dispatchers.IO) {
@@ -746,6 +766,7 @@ fun ForumV2Screen(
                     onDeleteComment = { commentId -> deleteComment(selectedPost.id, commentId) },
                     onAccept = { acceptBounty(selectedPost.id) },
                     onComplete = { completeBounty(selectedPost.id) },
+                    onAbandon = { abandonBounty(selectedPost.id) },
                     onMore = { menuPostId = selectedPost.id },
                 )
             }
@@ -846,7 +867,8 @@ private fun ForumHomeV2(
             TaskFilter.ALL -> base
             TaskFilter.BOUNTY -> base.filter { it.kind == V2Kind.BOUNTY }
             TaskFilter.LOG -> base.filter { it.kind == V2Kind.TASK_LOG }
-            TaskFilter.ACCEPTED -> base.filter { it.kind == V2Kind.BOUNTY && it.bountyAccepted }
+            TaskFilter.ACCEPTED -> base.filter { it.kind == V2Kind.BOUNTY && it.bountyAccepted && !it.bountyCompleted && !it.bountyAbandoned }
+            TaskFilter.SETTLED -> base.filter { it.kind == V2Kind.BOUNTY && (it.bountyCompleted || it.bountyAbandoned) }
         }
     }
 
@@ -885,7 +907,8 @@ private fun ForumHomeV2(
                             V2TextOption(stringResource(R.string.fv2_all), taskFilter == TaskFilter.ALL) { onTaskFilter(TaskFilter.ALL) }
                             V2TextOption(stringResource(R.string.fv2_task_bounty), taskFilter == TaskFilter.BOUNTY) { onTaskFilter(TaskFilter.BOUNTY) }
                             V2TextOption(stringResource(R.string.fv2_task_log), taskFilter == TaskFilter.LOG) { onTaskFilter(TaskFilter.LOG) }
-                            V2TextOption(stringResource(R.string.fv2_accepted), taskFilter == TaskFilter.ACCEPTED) { onTaskFilter(TaskFilter.ACCEPTED) }
+                        V2TextOption(stringResource(R.string.fv2_accepted), taskFilter == TaskFilter.ACCEPTED) { onTaskFilter(TaskFilter.ACCEPTED) }
+                        V2TextOption(stringResource(R.string.fv2_settled), taskFilter == TaskFilter.SETTLED) { onTaskFilter(TaskFilter.SETTLED) }
                         }
                     }
                     HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.68f))
@@ -1280,6 +1303,12 @@ private fun V2BountyAttachment(post: V2Post, onOpenBounty: () -> Unit) {
                     style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp, lineHeight = 16.sp),
                     color = cs.onPrimaryContainer,
                 )
+            } else if (post.bountyAbandoned) {
+                Text(
+                    stringResource(R.string.fv2_abandoned),
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp, lineHeight = 16.sp),
+                    color = cs.onSurfaceVariant,
+                )
             } else if (post.bountyAccepted) {
                 Text(
                     stringResource(R.string.fv2_accepted),
@@ -1466,6 +1495,7 @@ private fun ForumPostV2Screen(
     onDeleteComment: (String) -> Unit,
     onAccept: () -> Unit,
     onComplete: () -> Unit,
+    onAbandon: () -> Unit = {},
     onMore: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -1506,6 +1536,7 @@ private fun ForumPostV2Screen(
                     onLike = onLike,
                     onBookmark = onBookmark,
                     onComplete = onComplete,
+                    onAbandon = onAbandon,
                 )
                 HorizontalDivider(color = cs.outlineVariant.copy(alpha = 0.68f))
                 Text(
@@ -1668,8 +1699,10 @@ private fun V2DetailPost(
     onLike: () -> Unit,
     onBookmark: () -> Unit,
     onComplete: () -> Unit = {},
+    onAbandon: () -> Unit = {},
 ) {
     val cs = MaterialTheme.colorScheme
+    val ctx = LocalContext.current
     Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             ProceduralAvatar(post.seed, 48.dp)
@@ -1761,6 +1794,139 @@ private fun V2DetailPost(
                     style = MaterialTheme.typography.labelSmall.copy(fontSize = 13.sp, lineHeight = 19.sp),
                     color = cs.onSurfaceVariant,
                 )
+                // 已接取/已完成的任务：显示本地保存的任务地点，方便完成后回顾（仅本地，不上传）。
+                if (post.bountyAccepted || post.bountyCompleted || post.bountyAbandoned) {
+                    val savedTarget = remember(post.id) { TaskTargetStore.load(ctx, post.id) }
+                    if (savedTarget != null) {
+                        Spacer(Modifier.height(6.dp))
+                        val targetName = savedTarget.label?.takeIf { it.isNotBlank() }
+                        Text(
+                            if (targetName != null) {
+                                stringResource(R.string.fv2_task_target, targetName)
+                            } else {
+                                stringResource(
+                                    R.string.fv2_task_target_coords,
+                                    String.format(java.util.Locale.US, "%.4f", savedTarget.lat),
+                                    String.format(java.util.Locale.US, "%.4f", savedTarget.lon),
+                                )
+                            },
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 13.sp, lineHeight = 19.sp),
+                            color = cs.onSurfaceVariant,
+                        )
+                    }
+                }
+                // 任务完成后可回顾：过程时间线、凭证照片、移动轨迹（全部只读本地数据）。
+                if (post.bountyAccepted || post.bountyCompleted || post.bountyAbandoned) {
+                    val history = remember(post.id, post.bountyAccepted, post.bountyCompleted, post.bountyAbandoned) {
+                        ForumRepository.taskHistory(ctx, post.id)
+                    }
+                    if (history != null && (history.acceptedAt > 0L || history.completedAt > 0L)) {
+                        Spacer(Modifier.height(8.dp))
+                        val timeFmt = remember { java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.getDefault()) }
+                        fun fmtTime(ms: Long): String = timeFmt.format(java.util.Date(ms))
+                        if (history.acceptedAt > 0L) {
+                            Text(
+                                stringResource(R.string.fv2_task_accepted_at, fmtTime(history.acceptedAt)),
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 13.sp, lineHeight = 19.sp),
+                                color = cs.onSurfaceVariant,
+                            )
+                        }
+                        if (history.timerAccumMs > 0L) {
+                            val totalSec = history.timerAccumMs / 1000L
+                            val dur = if (totalSec >= 60L) "${totalSec / 60L} 分 ${totalSec % 60L} 秒" else "${totalSec} 秒"
+                            Text(
+                                stringResource(R.string.fv2_task_duration, dur),
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 13.sp, lineHeight = 19.sp),
+                                color = cs.onSurfaceVariant,
+                            )
+                        }
+                        if (history.completedAt > 0L) {
+                            Text(
+                                stringResource(R.string.fv2_task_completed_at, fmtTime(history.completedAt)),
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 13.sp, lineHeight = 19.sp),
+                                color = cs.onSurfaceVariant,
+                            )
+                        }
+                        if (history.abandonedAt > 0L) {
+                            Text(
+                                stringResource(R.string.fv2_task_abandoned_at, fmtTime(history.abandonedAt)),
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 13.sp, lineHeight = 19.sp),
+                                color = cs.onSurfaceVariant,
+                            )
+                        }
+                        val proofFile = history.proofPath?.takeIf { it.isNotBlank() }?.let { java.io.File(it) }?.takeIf { it.isFile }
+                        if (proofFile != null) {
+                            Spacer(Modifier.height(8.dp))
+                            val proofAt = if (history.proofAt > 0L) history.proofAt else history.completedAt
+                            Text(
+                                if (proofAt > 0L) stringResource(R.string.fv2_task_proof_photo, fmtTime(proofAt)) else stringResource(R.string.fv2_task_proof_photo_label),
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 13.sp, lineHeight = 19.sp),
+                                color = cs.onSurfaceVariant,
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            var showProof by remember(post.id) { mutableStateOf(false) }
+                            val proofBitmap = remember(proofFile.absolutePath) { BitmapFactory.decodeFile(proofFile.absolutePath)?.asImageBitmap() }
+                            if (proofBitmap != null) {
+                                Image(
+                                    bitmap = proofBitmap,
+                                    contentDescription = stringResource(R.string.fv2_task_proof_photo_label),
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxWidth().height(180.dp).clip(RoundedCornerShape(12.dp)).clickable { showProof = true },
+                                )
+                                if (showProof) {
+                                    Dialog(onDismissRequest = { showProof = false }) {
+                                        Column(Modifier.background(cs.surface, RoundedCornerShape(16.dp)).padding(10.dp)) {
+                                            Image(bitmap = proofBitmap, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxWidth().height(420.dp))
+                                            TextButton(onClick = { showProof = false }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                                                Text(stringResource(R.string.fv2_task_close), color = cs.primary)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        val track = remember(post.id, post.bountyAccepted, post.bountyCompleted, post.bountyAbandoned) {
+                            ForumRepository.taskTrack(ctx, post.id)
+                        }
+                        if (track.size >= 2) {
+                            Spacer(Modifier.height(10.dp))
+                            var trackMeters = 0.0
+                            for (i in 0 until track.size - 1) {
+                                trackMeters += SpatialMath.distanceM(GeoPoint(track[i].lat, track[i].lon), GeoPoint(track[i + 1].lat, track[i + 1].lon))
+                            }
+                            Text(
+                                stringResource(R.string.fv2_task_track, track.size, trackMeters.roundToInt()),
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 13.sp, lineHeight = 19.sp),
+                                color = cs.onSurfaceVariant,
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Canvas(Modifier.fillMaxWidth().height(110.dp).clip(RoundedCornerShape(10.dp)).background(cs.surface)) {
+                                val minLat = track.minOf { it.lat }; val maxLat = track.maxOf { it.lat }
+                                val minLon = track.minOf { it.lon }; val maxLon = track.maxOf { it.lon }
+                                val spanLon = (maxLon - minLon).coerceAtLeast(1e-6)
+                                val spanLat = (maxLat - minLat).coerceAtLeast(1e-6)
+                                val pad = 14f
+                                fun xy(p: TaskTrackPoint): Offset {
+                                    val x = pad + ((p.lon - minLon) / spanLon * (size.width - 2 * pad)).toFloat()
+                                    val y = size.height - pad - ((p.lat - minLat) / spanLat * (size.height - 2 * pad)).toFloat()
+                                    return Offset(x, y)
+                                }
+                                val path = Path()
+                                track.forEachIndexed { i, p ->
+                                    val o = xy(p)
+                                    if (i == 0) path.moveTo(o.x, o.y) else path.lineTo(o.x, o.y)
+                                }
+                                drawPath(path, color = cs.primary, style = Stroke(width = 5f))
+                            }
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                stringResource(R.string.fv2_task_track_note),
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp, lineHeight = 18.sp),
+                                color = cs.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
             }
             Spacer(Modifier.height(12.dp))
             if (post.bountyCompleted) {
@@ -1787,6 +1953,29 @@ private fun V2DetailPost(
                         color = cs.onPrimaryContainer,
                     )
                 }
+            } else if (post.bountyAbandoned) {
+                Row(
+                    Modifier.fillMaxWidth().height(50.dp).clip(RoundedCornerShape(999.dp))
+                        .background(cs.surfaceVariant),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center,
+                ) {
+                    Text(
+                        stringResource(R.string.fv2_abandoned),
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontSize = 14.sp,
+                            lineHeight = 18.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        ),
+                        color = cs.onSurfaceVariant,
+                    )
+                }
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    stringResource(R.string.fv2_abandon_outcome),
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 13.sp, lineHeight = 19.sp),
+                    color = cs.onSurfaceVariant,
+                )
             } else if (post.bountyAccepted) {
                 Row(
                     Modifier.fillMaxWidth().height(50.dp).clip(RoundedCornerShape(999.dp))
@@ -1833,6 +2022,50 @@ private fun V2DetailPost(
                             color = cs.primary,
                         )
                     }
+                }
+                Spacer(Modifier.height(2.dp))
+                var confirmAbandon by remember(post.id) { mutableStateOf(false) }
+                TextButton(
+                    onClick = { confirmAbandon = true },
+                    modifier = Modifier.fillMaxWidth().height(44.dp),
+                ) {
+                    Text(
+                        stringResource(R.string.fv2_abandon_task),
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontSize = 14.sp,
+                            lineHeight = 18.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        ),
+                        color = cs.error,
+                    )
+                }
+                if (confirmAbandon) {
+                    BambiDialog(
+                        title = stringResource(R.string.fv2_abandon_title),
+                        onDismissRequest = { confirmAbandon = false },
+                        content = {
+                            Text(
+                                stringResource(R.string.fv2_abandon_body),
+                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp, lineHeight = 23.sp),
+                                color = cs.onSurfaceVariant,
+                            )
+                        },
+                        actions = {
+                            BambiDialogPrimaryButton(
+                                text = stringResource(R.string.fv2_abandon_confirm),
+                                destructive = true,
+                                onClick = {
+                                    confirmAbandon = false
+                                    onAbandon()
+                                },
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            BambiDialogSecondaryButton(
+                                text = stringResource(R.string.fv2_cancel),
+                                onClick = { confirmAbandon = false },
+                            )
+                        },
+                    )
                 }
             } else {
                 Button(

@@ -5,6 +5,7 @@ import android.content.Context
 import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import com.local.bambi.data.LocalDay
+import com.local.bambi.map.TaskTargetStore
 import com.local.bambi.net.ApiPrefs
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -565,9 +566,13 @@ private val API_FORMATS = listOf(
         ensureInteractionRow(db, postId, now)
         db.update(
             "interactions",
-            ContentValues().apply { put("accepted", 1); put("completed", 0); put("completed_at", 0); put("accepted_at", now); put("updated_at", now) },
+            ContentValues().apply { put("accepted", 1); put("completed", 0); put("completed_at", 0); put("abandoned", 0); put("abandoned_at", 0); put("accepted_at", now); put("updated_at", now) },
             "post_id = ? AND accepted = 0", arrayOf(postId),
         )
+        // 重新接取从新的轨迹开始；已完成任务的历史轨迹不受此影响（这里只会在 accepted=0 时运行）。
+        db.delete("task_track", "post_id = ?", arrayOf(postId))
+        // 接取（或重新接取）时清掉旧的任务落点，下一次打开地图时按当前位置重新匹配。
+        TaskTargetStore.clear(ctx, postId)
     }
 
     /** 手动把已接取的任务标记为完成；未接取的帖子不会被标记，返回是否真的改了状态。 */
@@ -577,7 +582,19 @@ private val API_FORMATS = listOf(
         val n = db.update(
             "interactions",
             ContentValues().apply { put("completed", 1); put("completed_at", now); put("updated_at", now) },
-            "post_id = ? AND accepted = 1", arrayOf(postId),
+            "post_id = ? AND accepted = 1 AND abandoned = 0", arrayOf(postId),
+        )
+        return n > 0
+    }
+
+    /** 放弃（失败结局）：已接取且未完成/未放弃的任务才能放弃；过程数据保留供回顾，仅不再算进行中。 */
+    @Synchronized
+    fun abandonBounty(ctx: Context, postId: String, now: Long = System.currentTimeMillis()): Boolean {
+        val db = helper(ctx).writableDatabase
+        val n = db.update(
+            "interactions",
+            ContentValues().apply { put("abandoned", 1); put("abandoned_at", now); put("updated_at", now) },
+            "post_id = ? AND accepted = 1 AND completed = 0 AND abandoned = 0", arrayOf(postId),
         )
         return n > 0
     }
@@ -602,7 +619,7 @@ private val API_FORMATS = listOf(
                 put("completed_at", now)
                 put("updated_at", now)
             },
-            "post_id = ? AND accepted = 1", arrayOf(postId),
+            "post_id = ? AND accepted = 1 AND abandoned = 0", arrayOf(postId),
         )
         return n > 0
     }
@@ -616,6 +633,50 @@ private val API_FORMATS = listOf(
         ).use { c ->
             return if (c.moveToFirst()) ForumTaskTimer(c.getLong(0), c.getLong(1), c.getLong(2)) else ForumTaskTimer()
         }
+    }
+
+    /** 任务回顾：接取/完成时间、范围内累计时长、凭证照片路径。没有互动记录时返回 null。 */
+    @Synchronized
+    fun taskHistory(ctx: Context, postId: String): TaskHistory? {
+        val db = helper(ctx).readableDatabase
+        db.rawQuery(
+            "SELECT accepted_at, completed_at, abandoned_at, timer_accum_ms, proof_kind, proof_path, proof_at FROM interactions WHERE post_id = ?",
+            arrayOf(postId),
+        ).use { c ->
+            if (!c.moveToFirst()) return null
+            return TaskHistory(
+                acceptedAt = c.getLong(0), completedAt = c.getLong(1), abandonedAt = c.getLong(2),
+                timerAccumMs = c.getLong(3),
+                proofKind = c.getString(4), proofPath = c.getString(5), proofAt = c.getLong(6),
+            )
+        }
+    }
+
+    /** 追加一个任务移动轨迹点（地图页前台采样）；同毫秒冲突时替换。 */
+    @Synchronized
+    fun appendTaskTrack(ctx: Context, postId: String, lat: Double, lon: Double, ts: Long) {
+        runCatching {
+            val db = helper(ctx).writableDatabase
+            db.insertWithOnConflict(
+                "task_track", null,
+                ContentValues().apply { put("post_id", postId); put("ts", ts); put("lat", lat); put("lon", lon) },
+                SQLiteDatabase.CONFLICT_REPLACE,
+            )
+        }
+    }
+
+    /** 某个任务的全部轨迹点（按时间升序）；任务删除/清空论坛时一并删除。 */
+    @Synchronized
+    fun taskTrack(ctx: Context, postId: String): List<TaskTrackPoint> {
+        val out = ArrayList<TaskTrackPoint>()
+        runCatching {
+            helper(ctx).readableDatabase.rawQuery(
+                "SELECT lat, lon, ts FROM task_track WHERE post_id = ? ORDER BY ts ASC", arrayOf(postId),
+            ).use { c ->
+                while (c.moveToNext()) out.add(TaskTrackPoint(c.getDouble(0), c.getDouble(1), c.getLong(2)))
+            }
+        }
+        return out
     }
 
     /**
@@ -669,13 +730,15 @@ private val API_FORMATS = listOf(
         val db = helper(ctx).readableDatabase
         val snap = loadSnapshot(db)
         val acceptedAt = HashMap<String, Long>()
-        db.rawQuery("SELECT post_id, accepted_at FROM interactions WHERE accepted = 1 AND completed = 0", null).use { c ->
+        db.rawQuery("SELECT post_id, accepted_at FROM interactions WHERE accepted = 1", null).use { c ->
             while (c.moveToNext()) acceptedAt[c.getString(0)] = c.getLong(1)
         }
+        // 兜底清理：保留所有仍存在的已接取任务目标（含已完成，供用户回顾地点）；已删除/清空的任务才清掉。
+        TaskTargetStore.prune(ctx, acceptedAt.keys)
         val names = runCatching { ForumContentPackLoader.load(ctx).directions.associate { it.id to it.name } }
             .getOrDefault(emptyMap())
         return snap.posts.asSequence()
-            .filter { it.kind == ForumKind.BOUNTY && it.bountyAccepted && !it.bountyCompleted && !it.isHiddenBy(snap) }
+            .filter { it.kind == ForumKind.BOUNTY && it.bountyAccepted && !it.bountyCompleted && !it.bountyAbandoned && !it.isHiddenBy(snap) }
             .map { p ->
                 AcceptedForumTask(
                     postId = p.id, title = p.title, body = p.body,
@@ -780,6 +843,7 @@ private val API_FORMATS = listOf(
             db.delete("comments", "post_id = ?", arrayOf(postId))
             db.delete("reply_jobs", "post_id = ?", arrayOf(postId))
             db.delete("interactions", "post_id = ?", arrayOf(postId))
+            db.delete("task_track", "post_id = ?", arrayOf(postId))
             db.delete("blocks", "kind = ? AND target_id = ?", arrayOf(ForumBlockRecord.KIND_POST, postId))
             db.delete("posts", "id = ?", arrayOf(postId))
             db.setTransactionSuccessful()
@@ -787,6 +851,7 @@ private val API_FORMATS = listOf(
             db.endTransaction()
         }
         deleteProofFiles(ctx, proofs)
+        TaskTargetStore.clear(ctx, postId)
     }
 
     @Synchronized
@@ -799,6 +864,7 @@ private val API_FORMATS = listOf(
                 db.delete("comments", "post_id = ?", arrayOf(id))
                 db.delete("reply_jobs", "post_id = ?", arrayOf(id))
                 db.delete("interactions", "post_id = ?", arrayOf(id))
+                db.delete("task_track", "post_id = ?", arrayOf(id))
                 db.delete("blocks", "kind = ? AND target_id = ?", arrayOf(ForumBlockRecord.KIND_POST, id))
                 db.delete("posts", "id = ?", arrayOf(id))
             }
@@ -807,6 +873,7 @@ private val API_FORMATS = listOf(
             db.endTransaction()
         }
         deleteProofFiles(ctx, proofs)
+        postIds.forEach { TaskTargetStore.clear(ctx, it) }
     }
 
     @Synchronized
@@ -818,6 +885,7 @@ private val API_FORMATS = listOf(
             db.delete("comments", null, null)
             db.delete("reply_jobs", null, null)
             db.delete("interactions", null, null)
+            db.delete("task_track", null, null)
             db.delete("blocks", null, null)
             db.delete("posts", null, null)
             db.delete("characters", null, null)
@@ -828,6 +896,7 @@ private val API_FORMATS = listOf(
             db.endTransaction()
         }
         deleteProofFiles(ctx, proofs)
+        TaskTargetStore.clearAll(ctx)
     }
 
     /** 删帖时一并清掉该帖留存的凭证照片路径（只查路径，不动别的数据）。 */
@@ -976,13 +1045,14 @@ private val API_FORMATS = listOf(
         val chars = loadCharacters(db).associateBy { it.id }
         val blocks = loadBlocks(db)
         val interactions = HashMap<String, InteractionRow>()
-        db.rawQuery("SELECT post_id, liked, bookmarked, accepted, completed FROM interactions", null).use { c ->
+        db.rawQuery("SELECT post_id, liked, bookmarked, accepted, completed, abandoned FROM interactions", null).use { c ->
             while (c.moveToNext()) {
                 interactions[c.getString(0)] = InteractionRow(
                     liked = c.getInt(1) == 1,
                     bookmarked = c.getInt(2) == 1,
                     accepted = c.getInt(3) == 1,
                     completed = c.getInt(4) == 1,
+                    abandoned = c.getInt(5) == 1,
                 )
             }
         }
@@ -1026,8 +1096,9 @@ private val API_FORMATS = listOf(
                         bountyTitle = p.bountyTitle, task = p.task,
                         liked = inter?.liked ?: false,
                         bookmarked = inter?.bookmarked ?: false,
-                        bountyAccepted = inter?.accepted ?: false,
-                        bountyCompleted = inter?.completed ?: false,
+            bountyAccepted = inter?.accepted ?: false,
+            bountyCompleted = inter?.completed ?: false,
+            bountyAbandoned = inter?.abandoned ?: false,
                         hidden = hidden,
                     )
                 )
@@ -1161,12 +1232,13 @@ private val API_FORMATS = listOf(
         db.insertWithOnConflict("interactions", null, cv, SQLiteDatabase.CONFLICT_IGNORE)
     }
 
-    private data class InteractionRow(
-        val liked: Boolean,
-        val bookmarked: Boolean,
-        val accepted: Boolean,
-        val completed: Boolean,
-    )
+private data class InteractionRow(
+    val liked: Boolean,
+    val bookmarked: Boolean,
+    val accepted: Boolean,
+    val completed: Boolean,
+    val abandoned: Boolean,
+)
 
     private fun settings(db: SQLiteDatabase): Map<String, String> {
         val out = HashMap<String, String>()
