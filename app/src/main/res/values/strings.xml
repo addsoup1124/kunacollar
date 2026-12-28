@@ -1181,7 +1181,7 @@
     <string name="map_task_pin">任务</string>
 
     <string name="map_task_pin_arrived">任务·到了</string>
-    <string name="map_task_accepted">已接取任务</string>
+    <string name="map_task_accepted">进行中任务</string>
     <string name="map_task_no_place">无需地点</string>
     <string name="map_task_need_travel">需要外出</string>
     <string name="map_task_empty_title">还没有接取任务</string>
@@ -1191,7 +1191,7 @@
     <string name="map_task_detail_place">地点要求</string>
     <string name="map_task_detail_duration">预计时长</string>
     <string name="map_task_detail_status">状态</string>
-    <string name="map_task_detail_accepted">已接取</string>
+    <string name="map_task_detail_accepted">进行中</string>
     <string name="map_task_detail_source">来自论坛任务</string>
     <string name="map_task_detail_close">关闭</string>
     <string name="map_task_duration">约 %1$d 分钟</string>

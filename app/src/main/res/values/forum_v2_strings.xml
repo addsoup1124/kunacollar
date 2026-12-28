@@ -8,7 +8,7 @@
     <string name="fv2_all">全部</string>
     <string name="fv2_task_bounty">任务</string>
     <string name="fv2_task_log">记录</string>
-    <string name="fv2_accepted">已接取</string>
+    <string name="fv2_accepted">进行中</string>
     <string name="fv2_settled">已结算</string>
     <string name="fv2_post_title">帖子</string>
     <string name="fv2_bookmarks_title">收藏</string>
@@ -115,7 +115,7 @@
     <string name="fv2_comment_reply_action">回复</string>
     <string name="fv2_reply_to_preview">回复 %1$s：%2$s</string>
     <string name="fv2_reply_placeholder">回复 %1$s…</string>
-    <string name="fv2_in_progress">已接取 · 进行中</string>
+    <string name="fv2_in_progress">进行中</string>
     <string name="fv2_completed">已完成</string>
     <string name="fv2_mark_complete">标记完成</string>
     <string name="fv2_complete_done">已标记完成</string>
