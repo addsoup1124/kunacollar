@@ -73,6 +73,10 @@ internal object SetupRecoveryPolicy {
         return saved == current
     }
 
+    /** 读取失败（异常）与“设置项不存在（成功读到 null）”必须区分；异常时绝不清恢复标记。 */
+    fun manualRestoreVerifiedAfterRead(original: String?, currentRead: Result<String?>): Boolean =
+        currentRead.isSuccess && manualRestoreVerified(original, currentRead.getOrNull())
+
     /** 重试激活时优先沿用上次已保存的原值，避免中断后系统值变成 0 时把原值覆盖成 0。 */
     fun originalForRetry(currentRaw: String, pendingOriginal: String?): String? {
         // 已有 pending 但内容损坏时返回 null（中止重试），不能退回读取已被改坏的当前值。
@@ -114,10 +118,10 @@ internal object SetupRecoveryStore {
         if (!isPending(ctx)) return false
         val original = original(ctx) ?: return false
         val app = ctx.applicationContext
-        val current = runCatching {
+        val currentRead = runCatching {
             Settings.Secure.getString(app.contentResolver, "user_setup_complete")
-        }.getOrNull()
-        if (!SetupRecoveryPolicy.manualRestoreVerified(original, current)) return false
+        }
+        if (!SetupRecoveryPolicy.manualRestoreVerifiedAfterRead(original, currentRead)) return false
         return clear(app)
     }
 

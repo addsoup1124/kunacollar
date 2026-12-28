@@ -4,12 +4,20 @@ import android.Manifest
 import android.app.Activity
 import android.os.Build
 import android.os.Bundle
+import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -43,6 +51,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -195,7 +204,8 @@ class MainActivity : ComponentActivity() {
             PermissionStep.ACCESSIBILITY -> runCatching {
                 com.local.bambi.immersive.BambiAccessibilityService.refreshEnabled(this)
                 if (!com.local.bambi.immersive.BambiAccessibilityService.usable() &&
-                    com.local.bambi.immersive.BambiAccessibilityService.hasWriteSecurePermission(this)
+                    com.local.bambi.immersive.BambiAccessibilityService.hasWriteSecurePermission(this) &&
+                    !com.local.bambi.startup.AccessibilityCompatExemption.isActive(this)
                 ) {
                     com.local.bambi.immersive.BambiAccessibilityService.reenableWithGrantedPermission(this)
                 }
@@ -304,6 +314,7 @@ class MainActivity : ComponentActivity() {
         com.local.bambi.immersive.ImmersivePrefs.load(this)
         com.local.bambi.notify.NotifyStores.load(this)
 
+        val previousSoftInputMode = window.attributes.softInputMode
         setContent {
             BambiTheme {
                 val playerState by PlayerEngine.state.collectAsState()
@@ -311,6 +322,20 @@ class MainActivity : ComponentActivity() {
                 val roundDone by app.roundComplete.collectAsState()
                 val ctx = LocalContext.current
     var tab by remember { mutableStateOf(0) }
+    // 论坛的二级页（帖子详情 / 收藏 / 悬赏）隐藏全局悬浮导航，返回论坛首页时恢复。
+    var forumSubpage by remember { mutableStateOf(false) }
+    // 切去别的 Tab 再切回论坛时，保留上次停在「动态」还是「任务」。
+    var forumHomeTab by remember { mutableIntStateOf(0) }
+    // 设置二级页也自己处理右滑返回，避免和主级左右滑切 Tab 抢手势。
+    var settingsSubpage by remember { mutableStateOf(false) }
+    // 只有论坛的留言详情需要 adjustResize + imePadding；其它页面保持 Activity 原有键盘模式，
+    // 避免这一页的底部留言条修复影响设置、计划编辑等已有输入框。
+    LaunchedEffect(tab == 1 && forumSubpage) {
+        this@MainActivity.window.setSoftInputMode(
+            if (tab == 1 && forumSubpage) WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+            else previousSoftInputMode
+        )
+    }
     // 计划页「还没有音频」卡 → 直接落到设置的资源管理页 / 导入流程
     var openResource by remember { mutableStateOf(false) }
     var openImport by remember { mutableStateOf(false) }
@@ -369,6 +394,19 @@ class MainActivity : ComponentActivity() {
                 // 上一次的显隐意图（只在「进地图自动收起」用得上）
                 var lastNavWant by remember { mutableStateOf(true) }
 
+                /** 点击底栏和左右滑切换主页面都走这里，导航栏收放规则保持一致。 */
+                fun selectTab(picked: Int) {
+                    tab = picked
+                    if (picked != 1) forumSubpage = false
+                    if (picked != 4) settingsSubpage = false
+                    uiScope.launch {
+                        // 进地图自动收起，那里要整屏视野
+                        val show = picked != TAB_MAP
+                        lastNavWant = show
+                        navSlide.animateTo(if (show) 1f else 0f, tween(240))
+                    }
+                }
+
                 // 滚动方向自动收放导航栏（保留底部空间），但加去抖：
                 // 连续滚动时最多每 350ms 切一次状态，避免 LocalNavInset 反复翻转让内容区
                 // 连续重排、把点击吃掉（§12.48）。
@@ -402,7 +440,6 @@ class MainActivity : ComponentActivity() {
     LaunchedEffect(playerState.current, playerState.playing) {
         if (playerState.current == null && !playerState.playing) showPlayer = false
     }
-    com.local.bambi.player.PlayLog.log(ctx, "MainActivity composed, showPlayer initial=false")
                 var openDay by remember { mutableStateOf<Day?>(null) }
                 // 计划介绍（计划页右上角问号进来的二级页面）
                 var showIntro by remember { mutableStateOf(false) }
@@ -531,31 +568,50 @@ class MainActivity : ComponentActivity() {
                 when {
                     // 全屏页面各自带 Scaffold，单独处理内边距
                     // freeMode 交给播放器决定要不要显示曲目列表 —— 这就是两种模式的区分点
-                    showPlayer -> PlayerScreen(
-                        state = playerState,
-                        freeMode = course.mode == CourseMode.FREE,
-                    ) { leavePlayer() }
+                    showPlayer -> Box(
+                        Modifier.fillMaxSize().horizontalPageSwipe(enabled = true) { dir ->
+                            // 播放器：右滑返回（与返回键一致），左滑不做事。
+                            if (dir < 0) leavePlayer()
+                        }
+                    ) {
+                        PlayerScreen(
+                            state = playerState,
+                            freeMode = course.mode == CourseMode.FREE,
+                        ) { leavePlayer() }
+                    }
 
                     // 计划介绍：二级页面，返回键应该回到计划页，而不是退出 App
-                    showIntro -> PlanIntroScreen(
-                        plans = app.plans,
-                        onBack = { showIntro = false },
-                    )
+                    showIntro -> Box(
+                        Modifier.fillMaxSize().horizontalPageSwipe(enabled = true) { dir ->
+                            if (dir < 0) showIntro = false
+                        }
+                    ) {
+                        PlanIntroScreen(
+                            plans = app.plans,
+                            onBack = { showIntro = false },
+                        )
+                    }
 
-                    day != null -> DayDetailScreen(
-                        day = day,
-                        course = course,
-                        chastity = chastity,
-                        playerState = playerState,
-                        onPlayTrack = { index, resume ->
-                            // 记下"上次实际听的是哪套课程"，提醒按这个报天数
-                            app.lastPlayedPlanId = plan.id
-                            PlayerEngine.playQueue(day.dayIndex, day.tracks, index, plan.id, resumeFromUnfinished = resume)
-                            showPlayer = true
-                            com.local.bambi.player.PlayLog.log(ctx, "showPlayer -> true @L490")
-                        },
-                        onBack = { openDay = null },
-                    )
+                    day != null -> Box(
+                        Modifier.fillMaxSize().horizontalPageSwipe(enabled = true) { dir ->
+                            if (dir < 0) openDay = null
+                        }
+                    ) {
+                        DayDetailScreen(
+                            day = day,
+                            course = course,
+                            chastity = chastity,
+                            playerState = playerState,
+                            onPlayTrack = { index, resume ->
+                                // 记下"上次实际听的是哪套课程"，提醒按这个报天数
+                                app.lastPlayedPlanId = plan.id
+                                PlayerEngine.playQueue(day.dayIndex, day.tracks, index, plan.id, resumeFromUnfinished = resume)
+                                showPlayer = true
+                                com.local.bambi.player.PlayLog.log(ctx, "showPlayer -> true @L490")
+                            },
+                            onBack = { openDay = null },
+                        )
+                    }
 
                     else -> Box(
                         Modifier
@@ -564,11 +620,19 @@ class MainActivity : ComponentActivity() {
                             // 下面让出来的那块没有任何东西绘制，露出来的是窗口白底。
                             .background(MaterialTheme.colorScheme.background)
                     ) {
+                        val swipeTabs = visibleTabs()
+                        val topSwipeEnabled = tab != 1 && tab != 2 && !(tab == 4 && settingsSubpage)
                         Box(
                             Modifier
                                 .fillMaxSize()
                                 .statusBarsPadding()
                                 .nestedScroll(scrollConn)
+                                .horizontalPageSwipe(enabled = topSwipeEnabled) { dir ->
+                                    // 论坛、地图、设置子页在自己的界面里处理手势；这里是主级 Tab。
+                                    val index = swipeTabs.indexOfFirst { it.index == tab }
+                                    val next = swipeTabs.getOrNull(index + dir)
+                                    if (next != null) selectTab(next.index)
+                                }
                         ) {
                             // 内容铺满整屏，导航栏浮在上面 —— 所以这里**不能**用 padding，
                             // 那会把内容的布局区域缩小，底部那块就真的什么都不画了。
@@ -582,9 +646,24 @@ class MainActivity : ComponentActivity() {
                                 derivedStateOf { navSlide.value > 0.5f }
                             }
                             CompositionLocalProvider(
-                                LocalNavInset provides if (navShown) NAV_SPACE else 0.dp
+                                LocalNavInset provides if (navShown && !(tab == 1 && forumSubpage)) NAV_SPACE else 0.dp
                             ) {
-                            when (tab) {
+                            AnimatedContent(
+                                targetState = tab,
+                                transitionSpec = {
+                                    // 数值顺序就是可见页签的先后顺序（论坛/地图可能被用户隐藏，但顺序不变）。
+                                    val dir = if (targetState > initialState) 1 else -1
+                                    (slideInHorizontally(tween(260, easing = FastOutSlowInEasing)) { full ->
+                                        full * dir / 5
+                                    } + fadeIn(tween(200))) togetherWith
+                                        (slideOutHorizontally(tween(260, easing = FastOutSlowInEasing)) { full ->
+                                            -full * dir / 5
+                                        } + fadeOut(tween(160)))
+                                },
+                                label = "mainTabs",
+                                contentAlignment = Alignment.Center,
+                            ) { currentTab ->
+                            when (currentTab) {
                                 0 -> PlanScreen(
                                     plan = plan,
                                     allPlans = app.plans,
@@ -620,41 +699,54 @@ class MainActivity : ComponentActivity() {
                                     onOpenResources = { openResource = true; tab = 4 },
                                     onOpenImport = { openImport = true; tab = 4 },
                                 )
-                                1 -> ForumTabScreen(taskStore)
-                                2 -> MapScreen(taskStore, onRevealNav = {
-                                    uiScope.launch { navSlide.animateTo(1f, tween(240)) }
-                                })
-                                3 -> LockScreen()
-                                else -> SettingsScreen(
-                                    course = course,
-                                    chastity = chastity,
-                                    onNeedPermission = { requestFor(it) },
-                                    onRequestPermissions = { requestFor(PermNeed.ALL) },
-                                    openResource = openResource,
-                                    onResourceOpened = { openResource = false },
-                                    openImport = openImport,
-                                    onImportOpened = { openImport = false },
+                                1 -> ForumV2Screen(
+                                    onSubpageChange = { forumSubpage = it },
+                                    initialHomeTab = forumHomeTab,
+                                    onHomeTabChange = { forumHomeTab = it },
+                                    onSwitchTab = { dir ->
+                                        val index = swipeTabs.indexOfFirst { it.index == 1 }
+                                        val next = swipeTabs.getOrNull(index + dir)
+                                        if (next != null) selectTab(next.index)
+                                    },
                                 )
+                                2 -> MapScreen(
+                                    taskStore,
+                                    onRevealNav = {
+                                        uiScope.launch { navSlide.animateTo(1f, tween(240)) }
+                                    },
+                                    onSwitchTab = { dir ->
+                                        val index = swipeTabs.indexOfFirst { it.index == 2 }
+                                        val next = swipeTabs.getOrNull(index + dir)
+                                        if (next != null) selectTab(next.index)
+                                    },
+                                )
+                                    3 -> LockScreen()
+                                    else -> SettingsScreen(
+                                        course = course,
+                                        chastity = chastity,
+                                        onNeedPermission = { requestFor(it) },
+                                        onRequestPermissions = { requestFor(PermNeed.ALL) },
+                                        openResource = openResource,
+                                        onResourceOpened = { openResource = false },
+                                        openImport = openImport,
+                                        onImportOpened = { openImport = false },
+                                        onSubpageChange = { settingsSubpage = it },
+                                    )
 
+                            }
                             }
                         }
                         // ---- 悬浮导航栏 ----
-                        val tabs = visibleTabs()
-                        FloatingNavBar(
-                            modifier = Modifier.align(Alignment.BottomCenter),
-                            tab = tab,
-                            tabs = tabs,
-                            slide = navSlide,
-                            onSelect = { picked ->
-                                tab = picked
-                                uiScope.launch {
-                                    // 进地图自动收起，那里要整屏视野
-                                    val show = picked != TAB_MAP
-                                    lastNavWant = show
-                                    navSlide.animateTo(if (show) 1f else 0f, tween(240))
-                                }
-                            },
-                        )
+                        if (!(tab == 1 && forumSubpage)) {
+                            val tabs = swipeTabs
+                            FloatingNavBar(
+                                modifier = Modifier.align(Alignment.BottomCenter),
+                                tab = tab,
+                                tabs = tabs,
+                                slide = navSlide,
+                                onSelect = { picked -> selectTab(picked) },
+                            )
+                        }
 
                     }
                     // ---- 通关反馈：盖在所有东西上面 ----

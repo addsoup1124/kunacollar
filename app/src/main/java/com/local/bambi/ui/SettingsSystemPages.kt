@@ -129,6 +129,9 @@ internal fun SettingsSystem(
 @Composable
 internal fun SettingsSystemCompat(onBack: () -> Unit) {
     val ctx = LocalContext.current
+    // 不缓存：页面开着时脱下项圈/结束锁定期，文案要跟着变（实际 grant 的窗口也是现算的）。
+    val collarOrTerm = com.local.bambi.admin.DeviceOwner.isWearing(ctx) ||
+        com.local.bambi.immersive.LockTerm.active
     SettingsSubPage(stringResource(R.string.s_compat), onBack) {
         Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
             Column(
@@ -145,10 +148,21 @@ internal fun SettingsSystemCompat(onBack: () -> Unit) {
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                Text(
+                    stringResource(
+                        if (collarOrTerm) R.string.s_compat_exempt_long
+                        else R.string.s_compat_exempt_short
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary,
+                )
                 Spacer(Modifier.height(6.dp))
                 Button(
                     onClick = {
                         runCatching {
+                            // 先发豁免：项圈/锁定期下看门狗会很快把无障碍写回来，
+                            // 豁免期内不自动恢复，保证用户能关掉后去用银行/支付 App。
+                            com.local.bambi.startup.AccessibilityWatchdog.grantCompatExemption(ctx)
                             ctx.startActivity(
                                 com.local.bambi.immersive.BambiAccessibilityService.settingsIntent(ctx)
                             )

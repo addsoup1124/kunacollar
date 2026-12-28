@@ -906,6 +906,7 @@ bambi を離れる（ホーム・他のアプリ・ブロック画面に覆わ�
     <string name="map_privacy_title">地図をオンラインで取得しますか？</string>
     <string name="map_privacy_body">この端末には現在地のオフラインマップがありません。続けると、次の位置情報を公開の OpenStreetMap 地図データサービス（Overpass）へ送信します：\n\n• 位置：%1$s, %2$s\n• 範囲：半径約 %3$s km\n\n通常のウェブサイトと同じように、あなたの IP アドレスも相手に見えます。最初のサービスが応答しない場合は、以下のサービスを順に試すため、同じ位置情報が複数の提供元に送られることがあります：\n%4$s\n\n「今は通信しない」を選ぶと位置情報は送信されず、ダウンロード済みの地図は引き続きオフラインで使えます。</string>
     <string name="map_privacy_allow">オンライン取得を許可</string>
+    <string name="map_privacy_persistent_note">「通信を許可」を選ぶと、この端末はその選択を記憶します。別の場所でキャッシュのない地図が必要になると、その時点の位置情報を確認なしで直接送信します。「今は通信しない」を選んだ場合は同意を保存しません。</string>
     <string name="map_privacy_deny">今はしない</string>
     <string name="map_privacy_declined">地図のオンライン取得をキャンセルしました。キャッシュ済みの地図はオフラインで利用できます。タップすると再度選択できます。</string>
     <string name="au_off_title">外れない。</string>
@@ -927,6 +928,7 @@ bambi を離れる（ホーム・他のアプリ・ブロック画面に覆わ�
     <string name="au_auto_failed">失敗しました。もう一度お試しください。</string>
     <string name="au_auto_confirm_title">首輪を着ける？</string>
     <string name="au_auto_confirm_body">%1$s\n\n装着には Wi-Fi が必要です。確認すると自動でセットアップを進め、必要に応じて端末のワイヤレスデバッグを一時的に有効にし、完了後にオフに戻します。アクセシビリティの有効化を求められたら案内に従ってください。完了するまで端末を操作しないでください。</string>
+    <string name="au_batch_grant_security_note">また「セキュリティ設定の変更」権限も付与しようとします。項圈装着中にこのアプリのアクセシビリティサービスを自動復元するためだけに使い、他のシステムセキュリティ設定は変更しません。\n\n項圈の装着中・ロック期間中・自動有効化中に、このアプリが権限を要求した直後、アクセシビリティがこのアプリ自身のシステムダイアログでボタン文言が正確に「許可」の場合のみ自動確認することがあります。拒否は押しません。文言が一致しない場合は手動で操作してください。</string>
     <string name="au_auto_confirm_do_warning">標準モードは一部のシステム設定を引き受けます：Android 15 以上のプライベートスペースは削除され、アプリの複製・デュアルアプリは制限されます（新規作成はできず、既存のものも使えなくなる場合があります）。残したい場合はキャンセルし、モードを「プライベート」に変更してください。</string>
     <string name="au_batch_grant_disclosure">セットアップ中、Bambi は次の権限を自動で有効にしようとします：通知、カメラ、正確な位置情報・おおよその位置情報、Bluetooth の接続とスキャン、音声メディアの読み取り（対応端末のみ）、サイレントモードへのアクセス、他のアプリの上に表示、システム設定の変更、使用状況へのアクセス、正確なアラーム、全画面通知、バッテリー最適化の対象外など。すべての端末やバージョンで成功するとは限らず、実際の状態はシステムの権限ページが優先されます。付近のデバイス・ローカルネットワークの権限は、引き続きシステムのダイアログで個別に確認されます。\n\n自動許可は基本的なセットアップの後、最後の装着確認より前に実行されます。最後の手順に失敗した場合、一部の権限がすでに有効になっている可能性があります。システムの「アプリ情報 → 権限」から個別にオフにでき、一部の特別な権限はそれぞれのシステム設定ページで変更できます。</string>
     <string name="au_auto_confirm_ok">着ける</string>
@@ -1064,4 +1066,172 @@ Samsung One UI：ユーザー補助 → インストール済みアプリ / ダ�
     <string name="au_mode_switch_failed">モードの切り替えが完了しませんでした。現在、首輪は解除されています（回数には含まれません）。スイッチを入れ直して装着できます。</string>
     <string name="au_mode_switch_failed_still">モードの切り替えに失敗しましたが、首輪は装着されたままです（回数には含まれません）。ワイヤレスデバッグとネットワークを確認して再試行してください。</string>
     <string name="org_owner_name">Bambi の飼い主</string>
+    <string name="map_layers_cd">レイヤーとオフラインデータ</string>
+
+    <string name="map_loading_env">周辺環境を読み込み中…</string>
+
+    <string name="map_online_env_retry">オンライン環境を読み込めません · タップして再試行</string>
+
+    <string name="map_no_candidates_500">500m 内に一致する候補がありません（公開データの範囲が限定的です）</string>
+
+    <string name="map_candidates_500">500m 内に %1$d 件の候補</string>
+
+    <string name="map_sheet_layers">レイヤーと凡例</string>
+
+    <string name="map_show_names">店名を表示（ShowNames）</string>
+
+    <string name="map_demo_range">500m 範囲サンプルを表示</string>
+
+    <string name="map_offline_entry">オフライン地域パックとデータ出典 ›</string>
+
+    <string name="map_jump_nearest_offline">最寄りのオフライン公開地点へ移動</string>
+
+    <string name="map_legend_title">地図の凡例</string>
+
+    <string name="map_legend_shop">スーパー / コンビニ / ショッピングモール</string>
+
+    <string name="map_legend_food">レストラン / カフェ / ファストフード</string>
+
+    <string name="map_legend_public">病院 / 薬局 / 公共施設</string>
+
+    <string name="map_legend_park">公園 / レジャー</string>
+
+    <string name="map_legend_hotel">ホテル / 宿泊</string>
+
+    <string name="map_legend_candidate">候補は外輪で強調、範囲外は薄く表示</string>
+
+    <string name="map_count_nearby">近くの参考地点：%1$d 件</string>
+
+    <string name="map_no_pack">オフライン地域パック未読み込み。現在はオンライン環境と動的 OSM データのみ表示。</string>
+
+    <string name="map_source_info">出典：Foursquare OS Places / Overture Places の公開スナップショット。リアルタイム検証済みではなく、公開データの範囲は限定的です。記録がないことは実在しないことを意味しません。</string>
+
+    <string name="map_import_pack">オフラインパックを手動でインポート…</string>
+
+    <string name="map_cancel_download">ダウンロードをキャンセル</string>
+
+    <string name="map_retry_download">ダウンロードを再試行</string>
+
+    <string name="map_close">閉じる</string>
+
+    <string name="map_offline_title">オフライン地域パックとデータ出典</string>
+
+    <string name="map_detail_unknown_hours">営業情報：不明</string>
+
+    <string name="map_detail_unknown_note">解析可能な営業時間がないだけで、現在閉店しているという意味ではありません。</string>
+    <string name="map_offline_fetching">この地域のオフラインパックを取得中…</string>
+
+    <string name="map_offline_indexing">近くの地点インデックスを作成中…</string>
+
+    <string name="map_offline_failed">オフライン地域パックの読み込みに失敗しました</string>
+
+    <string name="map_offline_cancelled">ダウンロードをキャンセルしました</string>
+
+    <string name="map_offline_importing">ローカルのオフラインパックを読み込み中…</string>
+
+    <string name="map_offline_import_failed">オフラインパックのインポートに失敗しました（有効な地域 JSON パックを選択してください）</string>
+    <string name="map_detail_brand">ブランド：%1$s</string>
+
+    <string name="map_detail_category">カテゴリ：%1$s</string>
+
+    <string name="map_detail_distance">直線距離：%1$s</string>
+
+    <string name="map_detail_address">住所：%1$s</string>
+
+    <string name="map_detail_completeness">データ完全度：%1$s</string>
+
+    <string name="map_detail_source_unverified">出典：%1$s · 現地未確認</string>
+
+    <string name="map_detail_snapshot_suffix"> · データ時刻 %1$s</string>
+
+    <string name="map_detail_not_provided">未提供</string>
+
+    <string name="map_snapshot_license">スナップショット日時：%1$s\nライセンス：Foursquare Apache-2.0 · Overture は出典別 · OSM ODbL</string>
+
+    <string name="map_source_release_fallback">データソースのリリースを参照</string>
+    <string name="map_imported_ok">インポート成功：パック合計 %1$d 件、現在の近く %2$d 件</string>
+    <string name="map_legend_supermarket">スーパー</string>
+
+    <string name="map_legend_convenience">コンビニ</string>
+
+    <string name="map_legend_restaurant">レストラン / ファストフード</string>
+
+    <string name="map_legend_cafe">カフェ / バー / ベーカリー</string>
+
+    <string name="map_legend_pharmacy">薬局</string>
+
+    <string name="map_legend_school">学校</string>
+
+    <string name="map_legend_hospital">病院</string>
+
+    <string name="map_legend_transit">バス / 地下鉄 / フェリー</string>
+
+    <string name="map_legend_parking">駐車場</string>
+
+    <string name="map_legend_toilets">公衆トイレ</string>
+
+    <string name="map_legend_library">図書館 / 博物館</string>
+
+    <string name="map_legend_mall">ショッピングモール / 買い物</string>
+
+    <string name="map_legend_other">その他 / 未分類</string>
+    <string name="map_completeness_complete">完全</string>
+
+    <string name="map_completeness_partial">一部</string>
+
+    <string name="map_completeness_minimal">最小</string>
+
+    <string name="map_completeness_unknown">不明</string>
+
+    <string name="map_loading_base">道路ベースマップを読み込み中…</string>
+
+    <string name="map_base_failed">道路ベースマップの読み込みに失敗しました</string>
+    <string name="map_cd_locate">現在地に戻る</string>
+
+    <string name="map_import_error_prefix">エラー：%1$s</string>
+
+    <string name="map_task_today">今日のタスク</string>
+
+    <string name="map_task_here_done">その場で完了</string>
+
+    <string name="map_task_no_perm">位置情報未許可</string>
+
+    <string name="map_task_locating">現在地を取得中…</string>
+
+    <string name="map_task_fetching_map">ローカル地図を取得中…</string>
+
+    <string name="map_task_map_failed">地図の取得に失敗しました</string>
+
+    <string name="map_task_arrived">到着しました</string>
+
+    <string name="map_task_distance_away">%1$s 先</string>
+
+    <string name="map_task_turn">%1$sへ約%2$s</string>
+
+    <string name="map_enable_location">位置情報を有効にする</string>
+
+    <string name="map_retry_click">タップして再試行</string>
+
+    <string name="map_toggle_on">オン</string>
+
+    <string name="map_toggle_off">オフ</string>
+
+    <string name="map_task_pin">タスク</string>
+
+    <string name="map_task_pin_arrived">タスク・到着</string>
+    <string name="map_dir_n">北</string>
+
+    <string name="map_dir_ne">北東</string>
+
+    <string name="map_dir_e">東</string>
+
+    <string name="map_dir_se">南東</string>
+
+    <string name="map_dir_s">南</string>
+
+    <string name="map_dir_sw">南西</string>
+
+    <string name="map_dir_w">西</string>
+
+    <string name="map_dir_nw">北西</string>
 </resources>

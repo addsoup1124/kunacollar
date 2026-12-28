@@ -10,7 +10,9 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -174,7 +176,22 @@ internal fun RowScope.BarItem(
     onClick: () -> Unit,
 ) {
     val c = MaterialTheme.colorScheme
-    val content = if (selected) c.onPrimary else c.outline
+    // 选中态平滑过渡：底色胶囊淡入淡出，图标/文字颜色渐变，图标轻微放大。
+    val indicator by animateColorAsState(
+        targetValue = if (selected) c.primary else Color.Transparent,
+        animationSpec = tween(220),
+        label = "navIndicator",
+    )
+    val content by animateColorAsState(
+        targetValue = if (selected) c.onPrimary else c.outline,
+        animationSpec = tween(200),
+        label = "navContent",
+    )
+    val iconScale by animateFloatAsState(
+        targetValue = if (selected) 1f else 0.94f,
+        animationSpec = tween(220),
+        label = "navIconScale",
+    )
     Box(
         Modifier
             .weight(1f)
@@ -182,7 +199,7 @@ internal fun RowScope.BarItem(
             .padding(vertical = 6.dp, horizontal = 2.dp)
             .clip(RoundedCornerShape(20.dp))
             // 选中项做成实心胶囊。之前只是换个文字颜色，五个页签挤在一起分不清哪个是当前页。
-            .background(if (selected) c.primary else Color.Transparent)
+            .background(indicator)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = ripple(bounded = true),
@@ -195,7 +212,10 @@ internal fun RowScope.BarItem(
                 painter = painterResource(iconRes),
                 contentDescription = label,
                 tint = content,
-                modifier = Modifier.size(21.dp),
+                modifier = Modifier.size(21.dp).graphicsLayer {
+                    scaleX = iconScale
+                    scaleY = iconScale
+                },
             )
             Spacer(Modifier.height(3.dp))
             Text(

@@ -295,7 +295,7 @@ private fun shareExported(ctx: Context, shot: LockGallery.Shot, stripMetadata: B
     runCatching {
         val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.fileprovider", file)
         val send = Intent(Intent.ACTION_SEND).apply {
-            type = "image/jpeg"
+            type = com.local.bambi.lock.LockPhotoExport.formatOf(file).mimeType
             putExtra(Intent.EXTRA_STREAM, uri)
             clipData = ClipData.newRawUri("photo", uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)

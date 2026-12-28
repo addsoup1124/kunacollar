@@ -97,26 +97,32 @@ object LockGallery {
         shotAt: Long,
     ): String? {
         val at = System.currentTimeMillis()
-        val name = LockFileNaming.shotFileName(planId, round, day, at)
-        val dest = File(rootDir(ctx), name)
+        val root = rootDir(ctx)
+        val tmp = File(root, ".keep-$at.tmp")
 
-        val ok = runCatching {
+        val name = runCatching {
             if (cached != null && cached.isFile) {
-                if (!cached.renameTo(dest)) {
-                    cached.copyTo(dest, overwrite = true)
-                    cached.delete()
-                }
+                cached.copyTo(tmp, overwrite = true)
+                cached.delete()
             } else {
                 // 没有缓存（写入失败过）：从 uri 再读一次
                 ctx.contentResolver.openInputStream(uri)?.use { input ->
-                    FileOutputStream(dest).use { output -> input.copyTo(output, 256 * 1024) }
+                    FileOutputStream(tmp).use { output -> input.copyTo(output, 256 * 1024) }
                 } ?: return null
             }
-            dest.isFile && dest.length() > 0
-        }.getOrDefault(false)
+            if (!tmp.isFile || tmp.length() <= 0L) return null
+            val ext = com.local.bambi.net.SecurityGuards.detectImageFormat(tmp)?.extension ?: "jpg"
+            val finalName = LockFileNaming.shotFileName(planId, round, day, at, extension = ext)
+            val dest = File(root, finalName)
+            if (!tmp.renameTo(dest)) {
+                tmp.copyTo(dest, overwrite = true)
+                tmp.delete()
+            }
+            finalName
+        }.getOrNull()
 
-        if (!ok) {
-            runCatching { dest.delete() }
+        if (name == null) {
+            runCatching { tmp.delete() }
             return null
         }
 
@@ -217,7 +223,8 @@ object LockGallery {
         dir.listFiles()?.forEach { runCatching { it.delete() } }
         val base = SecurityGuards.sanitizeFileNameSegment(shot.file.substringBeforeLast('.'), "photo")
         val suffix = if (stripMetadata) "noexif" else "original"
-        val dest = File(dir, "${base}_${System.currentTimeMillis()}_$suffix.jpg")
+        val ext = if (stripMetadata) "jpg" else LockPhotoExport.formatOf(src).extension
+        val dest = File(dir, "${base}_${System.currentTimeMillis()}_$suffix.$ext")
         val mode = if (stripMetadata) LockPhotoExport.MODE_STRIP else LockPhotoExport.MODE_KEEP
         if (!LockPhotoExport.export(src, dest, mode)) {
             runCatching { dest.delete() }
@@ -245,6 +252,22 @@ object LockGallery {
         val list = all(ctx)
         val target = if (planId == null) list.filter { !it.archived } else
             list.filter { !it.archived && it.planId == planId }
+        return archiveShots(ctx, target)
+    }
+
+    /** 一轮打完、开新一轮时：把这一轮的照片整体归档，之后在展览柜「往期存档」里还能看。 */
+    fun archiveRound(ctx: Context, planId: String, round: Int): Int {
+        val target = all(ctx).filter { !it.archived && it.planId == planId && it.round == round }
+        return archiveShots(ctx, target)
+    }
+
+    /** 兜底：旧数据里已经开了新一轮、但上一轮及更早的照片还没归档的，一并挪进往期存档。 */
+    fun archiveRoundsBefore(ctx: Context, planId: String, currentRound: Int): Int {
+        val target = all(ctx).filter { !it.archived && it.planId == planId && it.round < currentRound }
+        return archiveShots(ctx, target)
+    }
+
+    private fun archiveShots(ctx: Context, target: List<Shot>): Int {
         if (target.isEmpty()) return 0
 
         val batch = java.text.SimpleDateFormat("yyyyMMdd-HHmmss", java.util.Locale.US)

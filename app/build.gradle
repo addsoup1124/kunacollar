@@ -197,14 +197,15 @@ android {
         //       现在"没记下原值/原值本身就是我们的片段"时，从系统铃声列表里挑一个真实存在的音来还原；
         //       存原值时也用 URI 记录识别，避免把制服片段误存成原值。
         // 版本号可以由环境变量覆盖：中英两套计划各自独立发版，不该共用一个号。
-        // 不设时默认就是当前公开源码的版本（与 README 顶部一致）；改版时两处一起改。
-        versionCode = System.getenv("BAMBI_VERSION_CODE") ? System.getenv("BAMBI_VERSION_CODE").toInteger() : 9130
-        versionName = System.getenv("BAMBI_VERSION_NAME") ?: "7.3.3"
+        //   BAMBI_VERSION_CODE / BAMBI_VERSION_NAME 不设时保持中文版原号。
+        versionCode = System.getenv("BAMBI_VERSION_CODE") ? System.getenv("BAMBI_VERSION_CODE").toInteger() : 9185
+        versionName = System.getenv("BAMBI_VERSION_NAME") ?: "7.4.0"
 
         // 英文构建默认英文界面，中文构建默认跟随系统。
         // 生成到 BuildConfig 而不是运行期猜（比如看 assets 里有没有英文课程表），
         // 这样"这个包是什么语言的产品"是构建时定死的常量。
         buildConfigField("boolean", "BAMBI_EN_BUILD", (System.getenv("BAMBI_EN") == "1").toString())
+            buildConfigField("String", "MAP_PACK_MANIFEST_URL", "\"${(System.getenv("BAMBI_MAP_PACK_URL") ?: "https://github.com/addsoup1124/kunacollar-map-data/releases/download/packs-2026-12-27-cn-provinces-v3/manifest.json").replace("\\", "\\\\").replace("\"", "\\\"")}\"")
         // 外部导入课程的总开关：导入器与课程编辑器已实现，但界面未验收，
         // 发布构建用 BAMBI_IMPORT=0 关掉，界面上不出现入口、也不扫导入目录。
         buildConfigField(
@@ -212,10 +213,30 @@ android {
             "IMPORT_ENABLED",
             ((System.getenv("BAMBI_IMPORT") ?: "1") != "0").toString(),
         )
+        // 仅配合 BAMBI_TEST_UNLOCK=1 的一次性救急包使用：启动时自动解除项圈并清空关闭次数，
+        // 不依赖 files/unlock 文件或测试面板手势。正式发布构建必须保持未设置（false）。
+        buildConfigField(
+            "boolean",
+            "AUTO_RESCUE",
+            (System.getenv("BAMBI_AUTO_RESCUE") == "1").toString(),
+        )
     }
 
-    // 只编译 src/nohook 的空实现（无测试面板、无解锁入口）。开源仓库不含 testhook 源码集。
-    sourceSets.getByName("main").kotlin.srcDir("src/nohook/java")
+    // 测试入口按构建开关走源码集（不是布尔常量，发布包里连代码/文案都没有）：
+    //   * 默认（发布包）只编译 src/nohook：CollarPageHook 是空实现；
+    //   * BAMBI_TEST_UNLOCK=1（测试包）改编译 src/testhook/java + src/testhook/res：
+    //     项圈页长按标题 → 测试面板；启动时检查 files/unlock 文件后门。
+    // 两个源码集之间只有 CollarPageHook.kt 是同名替换，其余代码完全一样。
+    if (System.getenv("BAMBI_TEST_UNLOCK") == "1") {
+        println "=================================================================="
+        println "!!! BAMBI_TEST_UNLOCK=1 -> 正在构建【测试包】：含测试面板 + files/unlock 后门"
+        println "!!! 测试包不可外发；发布包请先清掉 BAMBI_TEST_UNLOCK 再构建"
+        println "=================================================================="
+        sourceSets.getByName("main").kotlin.srcDir("src/testhook/java")
+        sourceSets.getByName("main").res.srcDir("src/testhook/res")
+    } else {
+        sourceSets.getByName("main").kotlin.srcDir("src/nohook/java")
+    }
 
     // 英文包的**系统级文案**覆盖。
     //
@@ -228,27 +249,26 @@ android {
         sourceSets.getByName("release").res.srcDir("src/enSys/res")
     }
 
-    // 仓库不包含任何 keystore。
-    // 需要签名发布包时用 Gradle 属性或环境变量提供自己的 keystore：
-    //   -Pbambi.release.storeFile=... -Pbambi.release.storePassword=... -Pbambi.release.keyAlias=... -Pbambi.release.keyPassword=...
-    //   或 BAMBI_RELEASE_STORE_FILE / BAMBI_RELEASE_STORE_PASSWORD / BAMBI_RELEASE_KEY_ALIAS / BAMBI_RELEASE_KEY_PASSWORD
-    // 未提供时 assembleRelease 产出未签名的 app-release-unsigned.apk；debug 构建使用 AGP 默认调试签名。
-    def releaseStore = project.findProperty("bambi.release.storeFile") ?: System.getenv("BAMBI_RELEASE_STORE_FILE")
+    // 默认的 debug keystore 在 %USERPROFILE%\.android\ 下，沙箱不可写；
+    // 挪到工程目录里，用 keytool 生成。
     signingConfigs {
-        if (releaseStore) {
-            release {
-                storeFile = rootProject.file(releaseStore.toString())
-                storePassword = (project.findProperty("bambi.release.storePassword")
-                    ?: System.getenv("BAMBI_RELEASE_STORE_PASSWORD") ?: "").toString()
-                keyAlias = (project.findProperty("bambi.release.keyAlias")
-                    ?: System.getenv("BAMBI_RELEASE_KEY_ALIAS") ?: "").toString()
-                keyPassword = (project.findProperty("bambi.release.keyPassword")
-                    ?: System.getenv("BAMBI_RELEASE_KEY_PASSWORD") ?: "").toString()
-                // minSdk 26，v1(JAR) 不需要；v2 + v3 都开。
-                enableV1Signing = false
-                enableV2Signing = true
-                enableV3Signing = true
-            }
+        debug {
+            storeFile = rootProject.file("keystore/debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
+        release {
+            storeFile = rootProject.file(
+                (project.findProperty("bambi.release.storeFile") ?: "keystore/release.keystore")
+            )
+            storePassword = (project.findProperty("bambi.release.storePassword") ?: "bambi-release")
+            keyAlias = (project.findProperty("bambi.release.keyAlias") ?: "bambi")
+            keyPassword = (project.findProperty("bambi.release.keyPassword") ?: "bambi-release")
+            // minSdk 26，v1(JAR) 不需要；v2 + v3 都开。
+            enableV1Signing = false
+            enableV2Signing = true
+            enableV3Signing = true
         }
     }
 
@@ -258,9 +278,7 @@ android {
             // 反而有 shrinkResources 误删 assets/blobs 的风险，不值当。
             minifyEnabled false
             shrinkResources false
-            if (releaseStore) {
-                signingConfig signingConfigs.release
-            }
+            signingConfig signingConfigs.release
         }
     }
 
@@ -350,9 +368,14 @@ configurations.all {
 dependencies {
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
+
     implementation("androidx.core:core-ktx:1.18.0")
     implementation("androidx.activity:activity-compose:1.10.1")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
+
+    // 锁打卡本机离线判定：TensorFlow Lite 运行时（Java API，兼容工程当前 Kotlin），
+    // 模型在 assets/lock_model.tflite。LiteRT 2.5 的 Kotlin 元数据 2.4 与工程 Kotlin 2.2 不兼容。
+    implementation("org.tensorflow:tensorflow-lite:2.17.0")
 
     // profileinstaller 在后台线程里会用到它。显式声明、钉死版本。
     implementation("androidx.concurrent:concurrent-futures:1.2.0")
@@ -373,6 +396,7 @@ dependencies {
 
     // 设备所有者（防卸载）激活用的本机无线 ADB 客户端。
     // 三个构件都放在根目录 libs-repo/ 下，离线可构建；Apache-2.0 / LGPL-3.0 / Bouncy Castle 许可。
+    // 本地重打包版（Android 16 配对补丁 + AdbStream 收尾补丁），用后缀与上游 3.1.1 区分。
     implementation("com.github.MuntashirAkon:libadb-android:3.1.1-kuna1")
     implementation("com.github.MuntashirAkon.spake2-java:spake2-android:2.2.1")
     implementation("org.bouncycastle:bcprov-jdk15to18:1.81")

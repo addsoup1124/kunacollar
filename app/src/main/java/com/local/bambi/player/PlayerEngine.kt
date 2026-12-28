@@ -230,7 +230,10 @@ object PlayerEngine {
             return
         }
         val pos = runCatching { p.currentPosition }.getOrDefault(listenClock.lastPosition)
-        val playing = playingHint ?: runCatching { p.isPlaying }.getOrDefault(false)
+        // Some ROMs make MediaPlayer.isPlaying briefly report false while screen is off even though
+        // audio is still advancing. Fall back to our own playing state; position advance is still
+        // required as proof, so buffering/stalled playback is never credited.
+        val playing = playingHint ?: runCatching { p.isPlaying || _state.value.playing }.getOrDefault(_state.value.playing)
         listenClock.settle(now, positionMs = pos, playing = playing, speed = _state.value.speed)
     }
 
@@ -303,6 +306,7 @@ object PlayerEngine {
         if (p.isPlaying) p.pause()
         savePosition()
         flushListen()
+        ListenLedger.flush()
         listenClock.clearAnchor()
         _state.value = _state.value.copy(playing = false)
         stopTicker()
@@ -450,6 +454,7 @@ object PlayerEngine {
         }
         // 停止前把没落盘的收听时长冲掉——这段是真实听过的，要算
         flushListen()
+        ListenLedger.flush()
 
         // 必须走 stopTicker()：它同时 releaseWake()。
         // 之前这里直接 cancel 掉 ticker，WakeLock 就永远不释放了（熄屏播放后会一直占着 CPU）。
@@ -656,6 +661,7 @@ object PlayerEngine {
     private fun releasePlayer() {
         stopTicker()        // 走统一入口，顺带释放 WakeLock
         flushListen()
+        ListenLedger.flush()
         runCatching { mp?.reset() }
         runCatching { mp?.release() }
         mp = null
@@ -702,6 +708,7 @@ object PlayerEngine {
         listenKey = listenKeyProvider?.invoke()
         ticker = scope.launch {
             var lastSave = 0L
+            var lastDurable = 0L
             while (true) {
                 delay(500)
                 val p = mp ?: break
@@ -721,10 +728,16 @@ object PlayerEngine {
 
                 // 每 10 秒落一次盘。否则进程被杀时，进度还停在很久以前
                 // （savePosition 平时只在暂停/切曲时调），回来会白听一截。
-                if (nowE - lastSave > 10_000) {
+                if (nowE - lastSave > 5_000) {
                     lastSave = nowE
                     savePosition()
                     flushListen()
+                }
+                // Disk commit every 30s, not every tick: keeps battery/flash cost low while
+                // still limiting process-kill loss to ~30s; pause/stop/track-change force flush.
+                if (nowE - lastDurable > 30_000) {
+                    lastDurable = nowE
+                    ListenLedger.flush()
                 }
 
                 if (sleepAt != 0L && SystemClock.elapsedRealtime() >= sleepAt) {

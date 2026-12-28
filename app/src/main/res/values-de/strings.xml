@@ -824,6 +824,7 @@
     <string name="map_privacy_title">Karte online abrufen?</string>
     <string name="map_privacy_body">Auf diesem Telefon gibt es noch keine Offline-Karte für deinen aktuellen Standort. Wenn du fortfährst, werden folgende Standortdaten an die öffentlichen OpenStreetMap-Datendienste (Overpass) gesendet:\n\n• Standort: %1$s, %2$s\n• Umkreis: etwa %3$s km\n\nDeine IP-Adresse ist für sie sichtbar, wie beim Besuch einer normalen Webseite. Antwortet der erste Dienst nicht, werden die folgenden Dienste der Reihe nach versucht; derselbe Standort kann an mehrere Anbieter gesendet werden:\n%4$s\n\nMit „Offline bleiben“ werden keine Standortdaten gesendet; bereits geladene Karten bleiben offline nutzbar.</string>
     <string name="map_privacy_allow">Online-Abruf erlauben</string>
+    <string name="map_privacy_persistent_note">Nach „Netzwerk erlauben“ merkt sich dieses Gerät die Auswahl: Wenn für einen anderen Bereich keine Offline-Karte vorhanden ist, werden die aktuellen Koordinaten direkt gesendet, ohne erneut zu fragen. „Offline bleiben“ speichert keine Zustimmung.</string>
     <string name="map_privacy_deny">Nicht jetzt</string>
     <string name="map_privacy_declined">Online-Kartenabruf abgebrochen. Bereits gespeicherte Karten bleiben offline nutzbar; tippe erneut, um zu wählen.</string>
     <string name="au_off_title">Lässt sich nicht ablegen.</string>
@@ -843,6 +844,7 @@
     <string name="au_auto_failed">Anlegen fehlgeschlagen, bitte erneut versuchen.</string>
     <string name="au_auto_confirm_title">Halsband anlegen?</string>
     <string name="au_auto_confirm_body">%1$s\n\nFür das Anlegen ist WLAN nötig. Nach deiner Bestätigung richtet die App alles automatisch ein, aktiviert bei Bedarf vorübergehend die drahtlose Fehlerbehebung des Telefons und schaltet sie danach wieder aus. Wirst du gebeten, die Bedienungshilfe zu aktivieren, folge einfach der Anleitung. Bediene das Telefon nicht, bis der Vorgang fertig ist.</string>
+    <string name="au_batch_grant_security_note">Bambi versucht außerdem, „Sichere Einstellungen ändern“ zu erteilen: nur zur automatischen Wiederherstellung der Bedienungshilfe dieser App während getragenem Halsband, nicht zum Ändern anderer Systemsicherheitseinstellungen.\n\nBei getragenem Halsband, aktiver Sperrfrist oder automatischer Aktivierung kann die Bedienungshilfe nach einer Berechtigungsanfrage dieser App nur eigene Systemdialoge automatisch bestätigen, wenn die Schaltfläche exakt Zulassen entspricht. Ablehnen wird nie angeklickt; passt der Text nicht, entscheidest du selbst.</string>
     <string name="au_auto_confirm_do_warning">Der Standardmodus übernimmt einige Systemeinstellungen: Unter Android 15+ wird der private Bereich entfernt; App-Klonen bzw. Dual-Apps werden eingeschränkt (neue Klone können nicht angelegt werden, vorhandene funktionieren eventuell nicht mehr). Wenn du sie behalten willst, brich ab und stelle den Modus auf „Privat“ um.</string>
     <string name="au_batch_grant_disclosure">Während des Einrichtens versucht Bambi, diese Berechtigungen automatisch zu aktivieren: Benachrichtigungen, Kamera, genauer/ungefährer Standort, Bluetooth-Verbindung und -Suche, Audio-Medien lesen (falls zutreffend), Nicht stören-Zugriff, über anderen Apps anzeigen, Systemeinstellungen ändern, Nutzungszugriff, exakte Alarme, Vollbildbenachrichtigungen, Ausnahme von der Akku-Optimierung und ähnliche. Nicht jedes Telefon bzw. jede Version erlaubt alles; maßgeblich ist die Berechtigungsseite des Systems. Geräte in der Nähe und lokales Netzwerk werden weiterhin per Systemdialog separat abgefragt.\n\nDie automatischen Berechtigungen werden nach der Grundeinrichtung und vor der abschließenden Prüfung versucht. Scheitert der letzte Schritt, können einige Berechtigungen bereits aktiv sein. Du kannst sie unter System → Apps → Bambi → Berechtigungen abschalten; manche besonderen Berechtigungen haben eigene Systemseiten.</string>
     <string name="au_auto_confirm_ok">Anlegen</string>
@@ -954,4 +956,172 @@
     <string name="au_mode_switch_failed">Moduswechsel nicht abgeschlossen; das Halsband ist jetzt abgelegt (zählt nicht als Ablegen). Schalter erneut einschalten, um es wieder anzulegen.</string>
     <string name="au_mode_switch_failed_still">Moduswechsel fehlgeschlagen, das Halsband bleibt angelegt (zählt nicht als Ablegen). Bitte Drahtloses Debugging und Netzwerk prüfen und erneut versuchen.</string>
     <string name="org_owner_name">Bambis Halter</string>
+    <string name="map_layers_cd">Ebenen und Offlinedaten</string>
+
+    <string name="map_loading_env">Umgebung wird geladen…</string>
+
+    <string name="map_online_env_retry">Online-Umgebung nicht geladen · zum Wiederholen tippen</string>
+
+    <string name="map_no_candidates_500">Keine passenden Kandidaten im Umkreis von 500m (öffentliche Abdeckung kann begrenzt sein)</string>
+
+    <string name="map_candidates_500">%1$d Kandidaten im Umkreis von 500m</string>
+
+    <string name="map_sheet_layers">Ebenen und Legende</string>
+
+    <string name="map_show_names">Geschäftsnamen anzeigen (ShowNames)</string>
+
+    <string name="map_demo_range">500m-Beispielbereich anzeigen</string>
+
+    <string name="map_offline_entry">Offline-Regionspakete und Datenquellen ›</string>
+
+    <string name="map_jump_nearest_offline">Zum nächsten Offline-Ort springen</string>
+
+    <string name="map_legend_title">Kartenlegende</string>
+
+    <string name="map_legend_shop">Supermärkte / Supermärkte / Einkaufszentren</string>
+
+    <string name="map_legend_food">Restaurants / Cafés / Fast Food</string>
+
+    <string name="map_legend_public">Krankenhäuser / Apotheken / öffentliche Einrichtungen</string>
+
+    <string name="map_legend_park">Parks / Freizeit</string>
+
+    <string name="map_legend_hotel">Hotels / Unterkünfte</string>
+
+    <string name="map_legend_candidate">Kandidaten mit Leuchtring; Orte außerhalb werden abgeblendet</string>
+
+    <string name="map_count_nearby">Nahe Referenzorte: %1$d</string>
+
+    <string name="map_no_pack">Kein Offline-Regionspaket geladen; nur Online-Umgebung und dynamische OSM-Daten werden angezeigt.</string>
+
+    <string name="map_source_info">Quelle: öffentliche Snapshots von Foursquare OS Places / Overture Places. Nicht live verifiziert; die Abdeckung ist begrenzt, fehlende Einträge bedeuten nicht, dass ein Ort nicht existiert.</string>
+
+    <string name="map_import_pack">Offline-Paket manuell importieren…</string>
+
+    <string name="map_cancel_download">Download abbrechen</string>
+
+    <string name="map_retry_download">Download wiederholen</string>
+
+    <string name="map_close">Schließen</string>
+
+    <string name="map_offline_title">Offline-Regionspakete und Datenquellen</string>
+
+    <string name="map_detail_unknown_hours">Geschäftsstatus: unbekannt</string>
+
+    <string name="map_detail_unknown_note">Keine auswertbaren Öffnungszeiten; das bedeutet nicht, dass der Ort geschlossen ist.</string>
+    <string name="map_offline_fetching">Offline-Paket für diese Region wird geladen…</string>
+
+    <string name="map_offline_indexing">Index für nahe Orte wird erstellt…</string>
+
+    <string name="map_offline_failed">Offline-Regionspaket konnte nicht geladen werden</string>
+
+    <string name="map_offline_cancelled">Download abgebrochen</string>
+
+    <string name="map_offline_importing">Lokales Offline-Paket wird gelesen…</string>
+
+    <string name="map_offline_import_failed">Import des Offline-Pakets fehlgeschlagen (gültiges Regions-JSON-Paket wählen)</string>
+    <string name="map_detail_brand">Marke: %1$s</string>
+
+    <string name="map_detail_category">Kategorie: %1$s</string>
+
+    <string name="map_detail_distance">Luftlinie: %1$s</string>
+
+    <string name="map_detail_address">Adresse: %1$s</string>
+
+    <string name="map_detail_completeness">Datenvollständigkeit: %1$s</string>
+
+    <string name="map_detail_source_unverified">Quelle: %1$s · nicht vor Ort geprüft</string>
+
+    <string name="map_detail_snapshot_suffix"> · Datenstand %1$s</string>
+
+    <string name="map_detail_not_provided">Nicht angegeben</string>
+
+    <string name="map_snapshot_license">Snapshot-Zeit: %1$s\nLizenz: Foursquare Apache-2.0 · Overture quellenbezogen · OSM ODbL</string>
+
+    <string name="map_source_release_fallback">siehe Quellen-Release</string>
+    <string name="map_imported_ok">Importiert: %1$d Orte im Paket, %2$d in der Nähe</string>
+    <string name="map_legend_supermarket">Supermarkt</string>
+
+    <string name="map_legend_convenience">Convenience-Laden</string>
+
+    <string name="map_legend_restaurant">Restaurant / Fast Food</string>
+
+    <string name="map_legend_cafe">Café / Bar / Bäckerei</string>
+
+    <string name="map_legend_pharmacy">Apotheke</string>
+
+    <string name="map_legend_school">Schule</string>
+
+    <string name="map_legend_hospital">Krankenhaus</string>
+
+    <string name="map_legend_transit">Bus / U-Bahn / Fähre</string>
+
+    <string name="map_legend_parking">Parkplatz</string>
+
+    <string name="map_legend_toilets">Öffentliche Toilette</string>
+
+    <string name="map_legend_library">Bibliothek / Museum</string>
+
+    <string name="map_legend_mall">Einkaufszentrum / Shopping</string>
+
+    <string name="map_legend_other">Sonstige / nicht kategorisiert</string>
+    <string name="map_completeness_complete">Vollständig</string>
+
+    <string name="map_completeness_partial">Teilweise</string>
+
+    <string name="map_completeness_minimal">Minimal</string>
+
+    <string name="map_completeness_unknown">Unbekannt</string>
+
+    <string name="map_loading_base">Straßenkarte wird geladen…</string>
+
+    <string name="map_base_failed">Straßenkarte konnte nicht geladen werden</string>
+    <string name="map_cd_locate">Zu meinem Standort</string>
+
+    <string name="map_import_error_prefix">Fehler: %1$s</string>
+
+    <string name="map_task_today">Heutige Aufgabe</string>
+
+    <string name="map_task_here_done">Vor Ort erledigt</string>
+
+    <string name="map_task_no_perm">Standort nicht erlaubt</string>
+
+    <string name="map_task_locating">Standort wird ermittelt…</string>
+
+    <string name="map_task_fetching_map">Lokale Karte wird geladen…</string>
+
+    <string name="map_task_map_failed">Karte konnte nicht geladen werden</string>
+
+    <string name="map_task_arrived">Angekommen</string>
+
+    <string name="map_task_distance_away">%1$s entfernt</string>
+
+    <string name="map_task_turn">Richtung %1$s, etwa %2$s</string>
+
+    <string name="map_enable_location">Standort aktivieren</string>
+
+    <string name="map_retry_click">Zum Wiederholen tippen</string>
+
+    <string name="map_toggle_on">An</string>
+
+    <string name="map_toggle_off">Aus</string>
+
+    <string name="map_task_pin">Aufgabe</string>
+
+    <string name="map_task_pin_arrived">Aufgabe · angekommen</string>
+    <string name="map_dir_n">N</string>
+
+    <string name="map_dir_ne">NO</string>
+
+    <string name="map_dir_e">O</string>
+
+    <string name="map_dir_se">SO</string>
+
+    <string name="map_dir_s">S</string>
+
+    <string name="map_dir_sw">SW</string>
+
+    <string name="map_dir_w">W</string>
+
+    <string name="map_dir_nw">NW</string>
 </resources>

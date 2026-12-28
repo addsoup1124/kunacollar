@@ -1,6 +1,7 @@
 package com.local.bambi.net
 
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.io.InputStream
 import java.net.URI
 import java.security.SecureRandom
@@ -12,6 +13,8 @@ import java.util.Locale
  * 有界 UTF-8 读取、6 位密码学随机码、HTTPS 接口地址校验、文件名片段清洗。
  */
 internal object SecurityGuards {
+
+    data class ImageFormat(val extension: String, val mimeType: String)
 
     /** pack.json 清单读取上限：4 MiB（正常清单通常几 KB 至几百 KB）。 */
     const val MAX_MANIFEST_BYTES = 4 * 1024 * 1024
@@ -92,4 +95,31 @@ internal object SecurityGuards {
             .take(64)
         return cleaned.ifEmpty { fallback }
     }
+
+    /** 根据文件头判断照片真实格式（不信任扩展名）。 */
+    fun detectImageFormat(head: ByteArray): ImageFormat? {
+        fun at(i: Int) = if (i < head.size) head[i].toInt() and 0xff else -1
+        return when {
+            at(0) == 0xFF && at(1) == 0xD8 && at(2) == 0xFF ->
+                ImageFormat("jpg", "image/jpeg")
+            at(0) == 0x89 && at(1) == 0x50 && at(2) == 0x4E && at(3) == 0x47 &&
+                at(4) == 0x0D && at(5) == 0x0A && at(6) == 0x1A && at(7) == 0x0A ->
+                ImageFormat("png", "image/png")
+            at(0) == 'R'.code && at(1) == 'I'.code && at(2) == 'F'.code && at(3) == 'F'.code &&
+                at(8) == 'W'.code && at(9) == 'E'.code && at(10) == 'B'.code && at(11) == 'P'.code ->
+                ImageFormat("webp", "image/webp")
+            (at(0) == 'G'.code && at(1) == 'I'.code && at(2) == 'F'.code && at(3) == '8'.code &&
+                (at(4) == '7'.code || at(4) == '9'.code) && at(5) == 'a'.code) ->
+                ImageFormat("gif", "image/gif")
+            else -> null
+        }
+    }
+
+    fun detectImageFormat(file: File): ImageFormat? = runCatching {
+        file.inputStream().use { input ->
+            val buf = ByteArray(12)
+            val n = input.read(buf)
+            if (n <= 0) null else detectImageFormat(buf.copyOf(n))
+        }
+    }.getOrNull()
 }

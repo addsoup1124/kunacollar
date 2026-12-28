@@ -17,7 +17,16 @@ import kotlin.math.cos
 /** 平面坐标，单位米，+X 向东、+Y 向北，原点在地图中心 */
 data class Pt(val x: Float, val y: Float)
 
-data class MapRoad(val widthM: Float, val layer: Int, val pts: List<Pt>)
+data class MapRoad(
+    val widthM: Float,
+    val layer: Int,
+    val pts: List<Pt>,
+    val name: String? = null,
+    val ref: String? = null,
+    val bridge: Boolean = false,
+    val tunnel: Boolean = false,
+    val surface: String? = null,
+)
 
 /**
  * **真实**矢量地图。
@@ -76,6 +85,11 @@ data class RealMap(
                             widthM = o.optDouble("w", 6.0).toFloat(),
                             layer = o.optInt("l", 4),
                             pts = line(p),
+                            name = o.optString("n").takeIf { it.isNotBlank() },
+                            ref = o.optString("r").takeIf { it.isNotBlank() },
+                            bridge = o.optBoolean("b", false),
+                            tunnel = o.optBoolean("t", false),
+                            surface = o.optString("s").takeIf { it.isNotBlank() },
                         )
                     )
                 }
@@ -122,7 +136,7 @@ object MapStore {
     const val FETCH_RADIUS_M = 12_000
 
     /** 缓存能复用多大范围（占半径的比例） */
-    private const val REUSE_FACTOR = 0.6f
+    private const val REUSE_FACTOR = 0.8f
 
     private val _map = MutableStateFlow<RealMap?>(null)
     val map: StateFlow<RealMap?> = _map.asStateFlow()
@@ -144,6 +158,26 @@ object MapStore {
     /** 用户刚在本轮明确点了「暂不联网」：自动定位更新不得再次弹窗/发请求，只有显式重试才重新询问。 */
     private var consentDeclined = false
     private var loadedKey: String? = null
+    private var lastRequestLat: Double? = null
+    private var lastRequestLon: Double? = null
+    private val tiles = LinkedHashMap<String, RealMap>()
+    private val tileLock = Any()
+    private var requestGeneration = 0L
+    private var pendingLat: Double? = null
+    private var pendingLon: Double? = null
+    private var pendingRadius: Int? = null
+    private var offlineBase: RealMap? = null
+    private var offlineBaseFile: File? = null
+
+    fun registerOfflineBase(map: RealMap?) { offlineBase = map }
+    fun registerOfflineBaseFile(file: File?) { offlineBaseFile = file }
+
+    /** Slice the huge offline base pack to the current viewport before drawing. */
+    private fun sliceOfflineBase(lat: Double, lon: Double, radiusM: Int): RealMap? {
+        val file = offlineBaseFile ?: return null
+        val sliced = OfflinePackDb.readBaseSlice(file, lat, lon, radiusM) ?: return null
+        return sliced.takeIf { it.roads.isNotEmpty() }
+    }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -157,7 +191,7 @@ object MapStore {
     private fun privacyPrefs(ctx: Context) =
         ctx.applicationContext.getSharedPreferences("bambi_map_privacy", Context.MODE_PRIVATE)
 
-    private fun hasNetworkConsent(ctx: Context): Boolean =
+    fun hasNetworkConsent(ctx: Context): Boolean =
         privacyPrefs(ctx).getBoolean("network_consent_v1", false)
 
     /**
@@ -169,6 +203,7 @@ object MapStore {
 
     private fun findCovering(lat: Double, lon: Double): File? {
         val files = cacheDir().listFiles { f -> f.isFile && f.name.endsWith(".json") } ?: return null
+        val candidates = ArrayList<Pair<File, Float>>()
         for (f in files) {
             val body = f.name.removeSuffix(".json")
             val seg = body.split("_")
@@ -176,54 +211,200 @@ object MapStore {
             val clat = seg[0].replace('m', '-').toDoubleOrNull() ?: continue
             val clon = seg[1].replace('m', '-').toDoubleOrNull() ?: continue
             val r = seg[2].removePrefix("r").toIntOrNull() ?: continue
-            if (haversine(lat, lon, clat, clon) < r * REUSE_FACTOR) return f
+            if (haversine(lat, lon, clat, clon) < r * REUSE_FACTOR) candidates += f to r.toFloat()
         }
-        return null
+        // Prefer the largest cached area so panning around within it never triggers a refetch.
+        return candidates.maxByOrNull { it.second }?.first
     }
 
-    fun ensureFor(ctx: Context, lat: Double, lon: Double) {
+    private data class CachedMeta(val file: File, val lat: Double, val lon: Double, val radius: Int)
+
+    private fun scanCached(): List<CachedMeta> {
+        val files = cacheDir().listFiles { f -> f.isFile && f.name.endsWith(".json") } ?: return emptyList()
+        val out = ArrayList<CachedMeta>()
+        for (f in files) {
+            val seg = f.name.removeSuffix(".json").split("_")
+            if (seg.size < 3) continue
+            val clat = seg[0].replace('m', '-').toDoubleOrNull() ?: continue
+            val clon = seg[1].replace('m', '-').toDoubleOrNull() ?: continue
+            val r = seg[2].removePrefix("r").toIntOrNull() ?: continue
+            out += CachedMeta(f, clat, clon, r)
+        }
+        return out
+    }
+
+    private fun tileCovered(tile: RealMap, lat: Double, lon: Double): Boolean =
+        haversine(lat, lon, tile.centerLat, tile.centerLon) < tile.radiusM * REUSE_FACTOR
+
+    private fun loadTile(meta: CachedMeta): RealMap? {
+        tiles[meta.file.name]?.let { return it }
+        val parsed = runCatching { RealMap.parse(meta.file.readText()) }.getOrNull()
+        if (parsed == null || parsed.roads.isEmpty()) {
+            meta.file.delete()
+            return null
+        }
+        tiles[meta.file.name] = parsed
+        return parsed
+    }
+
+    /** Merge all cached tiles near the requested viewport into one RealMap centered at (lat, lon). */
+    private fun mergeCachedTiles(lat: Double, lon: Double, radiusM: Int): RealMap? =
+        synchronized(tileLock) { mergeCachedTilesLocked(lat, lon, radiusM) }
+
+    private fun mergeCachedTilesLocked(lat: Double, lon: Double, radiusM: Int): RealMap? {
+        val mLon = RealMap.M_PER_DEG_LAT * cos(Math.toRadians(lat))
+        val roads = ArrayList<MapRoad>()
+        val water = ArrayList<List<Pt>>()
+        val green = ArrayList<List<Pt>>()
+        var covering = 0
+        val metas = scanCached()
+        // Keep in-memory tiles for files that still exist; parse newly seen caches once.
+        val names = metas.map { it.file.name }.toHashSet()
+        tiles.keys.retainAll(names)
+        val selected = ArrayList<CachedMeta>()
+        val roadKeys = HashSet<String>()
+        val polyKeys = HashSet<String>()
+        val cullRadius = (radiusM + 2500).toFloat()
+        fun nearViewport(pts: List<Pt>): Boolean {
+            var minX = Float.MAX_VALUE; var maxX = -Float.MAX_VALUE
+            var minY = Float.MAX_VALUE; var maxY = -Float.MAX_VALUE
+            for (p in pts) { if (p.x < minX) minX = p.x; if (p.x > maxX) maxX = p.x; if (p.y < minY) minY = p.y; if (p.y > maxY) maxY = p.y }
+            return maxX >= -cullRadius && minX <= cullRadius && maxY >= -cullRadius && minY <= cullRadius
+        }
+        val nearby = metas.filter { haversine(lat, lon, it.lat, it.lon) <= it.radius + radiusM + 4000 }
+            .sortedByDescending { it.radius }
+        for (meta in nearby) {
+            // A smaller tile fully inside an already selected larger tile only duplicates geometry.
+            if (selected.any { haversine(meta.lat, meta.lon, it.lat, it.lon) < it.radius * 0.9 }) continue
+            val tile = loadTile(meta) ?: continue
+            selected += meta
+            if (tileCovered(tile, lat, lon)) covering++
+            val dx = ((tile.centerLon - lon) * mLon).toFloat()
+            val dy = ((tile.centerLat - lat) * RealMap.M_PER_DEG_LAT).toFloat()
+            val tileM = RealMap.M_PER_DEG_LAT * cos(Math.toRadians(tile.centerLat))
+            val xScale = (tileM / mLon).toFloat()
+            fun shift(p: Pt) = Pt(dx + p.x * xScale, p.y + dy)
+            for (r in tile.roads) {
+                val pts = r.pts.map(::shift)
+                if (pts.size < 2) continue
+                if (!nearViewport(pts)) continue
+                val a = pts.first(); val b = pts.last()
+                val key = "${r.name}|${r.widthM}|${r.layer}|${pts.size}|${a.x.toInt()},${a.y.toInt()}|${b.x.toInt()},${b.y.toInt()}"
+                if (roadKeys.add(key)) roads += r.copy(pts = pts)
+            }
+            fun addPolys(src: List<List<Pt>>, dst: ArrayList<List<Pt>>) {
+                for (poly in src) {
+                    if (poly.size < 3) continue
+                    val pts = poly.map(::shift)
+                    if (!nearViewport(pts)) continue
+                    val a = pts.first(); val b = pts.last()
+                    val key = "${pts.size}|${a.x.toInt()},${a.y.toInt()}|${b.x.toInt()},${b.y.toInt()}"
+                    if (polyKeys.add(key)) dst += pts
+                }
+            }
+            addPolys(tile.water, water)
+            addPolys(tile.green, green)
+        }
+        if (covering == 0) return null
+        fun distKey(r: MapRoad): Float = r.pts.firstOrNull()?.let { it.x * it.x + it.y * it.y } ?: Float.MAX_VALUE
+        val limitedRoads = if (roads.size > 2500) roads.sortedBy(::distKey).take(2500) else roads
+        return RealMap(
+            centerLat = lat, centerLon = lon,
+            radiusM = radiusM.coerceAtLeast(4000).toFloat(),
+            attribution = "© OpenStreetMap contributors (ODbL)",
+            roads = limitedRoads, water = water.take(800), green = green.take(800),
+        )
+    }
+
+    fun ensureFor(ctx: Context, lat: Double, lon: Double, radiusM: Int = FETCH_RADIUS_M) {
         init(ctx)
-        if (busy) return
+        lastRequestLat = lat; lastRequestLon = lon
         if (_pendingConsent.value != null) return
         if (consentDeclined) return
-        if (_status.value == MapStatus.READY && _map.value != null &&
-            haversine(lat, lon, _map.value!!.centerLat, _map.value!!.centerLon) <
-            _map.value!!.radiusM * REUSE_FACTOR
-        ) return
+        // Cheap main-thread check only: a ready merged map already covers this point.
+        if (_status.value == MapStatus.READY && _map.value?.let { tileCovered(it, lat, lon) } == true) return
+        if (busy) {
+            // Remember only the newest viewport while the current request is in flight.
+            pendingLat = lat; pendingLon = lon; pendingRadius = radiusM
+            return
+        }
 
         busy = true
+        pendingLat = null; pendingLon = null; pendingRadius = null
+        val generation = ++requestGeneration
+        // All disk parsing, tile merging and network work stays off the UI thread.
         scope.launch {
             try {
                 _status.value = MapStatus.LOADING
-                val cached = findCovering(lat, lon)
-                if (cached != null) {
-                    _map.value = RealMap.parse(cached.readText())
-                    loadedKey = cached.name
+                val merged = runCatching { mergeCachedTiles(lat, lon, radiusM) }.onFailure {
+                    android.util.Log.e("MapStore", "merge cached tiles failed", it)
+                }.getOrNull()
+                if (generation != requestGeneration) return@launch
+                if (merged != null) {
+                    _map.value = merged
                     _status.value = MapStatus.READY
                     _error.value = null
+                    android.util.Log.i("MapStore", "merged cache tiles=${tiles.size} roads=${merged.roads.size} for $lat,$lon")
                     return@launch
                 }
-
-                // 没有本地缓存且从未同意过联网：只停在待确认状态，绝不先向任何镜像发请求。
                 if (!hasNetworkConsent(ctx)) {
-                    _pendingConsent.value = NetworkConsentRequest(lat, lon, FETCH_RADIUS_M)
+                    val base = sliceOfflineBase(lat, lon, radiusM)
+                    if (base != null) {
+                        _map.value = base; _status.value = MapStatus.READY; _error.value = null
+                        android.util.Log.i("MapStore", "using offline base map (no consent)")
+                        return@launch
+                    }
+                    _pendingConsent.value = NetworkConsentRequest(lat, lon, radiusM)
                     _status.value = MapStatus.IDLE
                     _error.value = null
                     return@launch
                 }
-
                 _status.value = MapStatus.FETCHING
                 _error.value = null
-                val packed = MapFetcher.fetch(lat, lon, FETCH_RADIUS_M)
+                val packed = MapFetcher.fetch(lat, lon, radiusM)
                     ?: throw IllegalStateException("地图服务连不上，稍后再试")
-                File(cacheDir(), keyOf(lat, lon, FETCH_RADIUS_M)).writeText(packed)
-                _map.value = RealMap.parse(packed)
-                _status.value = MapStatus.READY
+                val cacheFile = File(cacheDir(), keyOf(lat, lon, radiusM))
+                cacheFile.writeText(packed)
+                val parsed = RealMap.parse(packed)
+                if (parsed.roads.isEmpty()) error("底图没有道路数据")
+                synchronized(tileLock) { tiles[cacheFile.name] = parsed }
+                val reqLat = lastRequestLat ?: lat
+                val reqLon = lastRequestLon ?: lon
+                val mergedNow = mergeCachedTiles(reqLat, reqLon, radiusM)
+                if (mergedNow != null) {
+                    _map.value = mergedNow
+                    _status.value = MapStatus.READY
+                    _error.value = null
+                    android.util.Log.i("MapStore", "tile fetched $lat,$lon; merged tiles=${tiles.size} roads=${mergedNow.roads.size} for $reqLat,$reqLon")
+                } else {
+                    val old = _map.value
+                    _status.value = if (old != null && tileCovered(old, reqLat, reqLon)) MapStatus.READY else MapStatus.IDLE
+                    android.util.Log.i("MapStore", "tile cached $lat,$lon; current view still needs another tile")
+                }
             } catch (e: Exception) {
-                _status.value = MapStatus.ERROR
-                _error.value = e.message ?: e.javaClass.simpleName
+                val base = sliceOfflineBase(lastRequestLat ?: lat, lastRequestLon ?: lon, radiusM)
+                if (base != null) {
+                    _map.value = base; _status.value = MapStatus.READY; _error.value = null
+                    android.util.Log.i("MapStore", "using offline base map after online failure: ${e.message}")
+                    return@launch
+                }
+                if (generation == requestGeneration) {
+                    android.util.Log.e("MapStore", "base map load failed: ${e.message}", e)
+                    _status.value = MapStatus.ERROR
+                    _error.value = e.message ?: e.javaClass.simpleName
+                } else {
+                    android.util.Log.i("MapStore", "ignore stale request error: ${e.message}")
+                }
             } finally {
                 busy = false
+                val pLat = pendingLat; val pLon = pendingLon; val pRadius = pendingRadius
+                pendingLat = null; pendingLon = null; pendingRadius = null
+                if (pLat != null && pLon != null && pRadius != null &&
+                    _map.value?.let { tileCovered(it, pLat, pLon) } != true
+                ) {
+                    android.util.Log.i("MapStore", "serve pending viewport $pLat,$pLon")
+                    ensureFor(ctx, pLat, pLon, pRadius)
+                }
             }
         }
     }
@@ -252,9 +433,11 @@ object MapStore {
     }
 
     fun clearCache() {
-        cacheDir().listFiles()?.forEach { runCatching { it.delete() } }
+        cacheDir().listFiles()?.forEach { runCatching { it.deleteRecursively() } }
+        MapEnvironmentStore.reset()
         _map.value = null
         loadedKey = null
+        synchronized(tileLock) { tiles.clear() }
         _status.value = MapStatus.IDLE
     }
 

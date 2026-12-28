@@ -274,28 +274,44 @@ class BambiAccessibilityService : AccessibilityService() {
     private val poller = object : Runnable {
         override fun run() {
             // 「防卸载」自动激活的节拍：设置页不会一直发事件，靠 600ms 轮询推进
-            if (com.local.bambi.admin.DeviceOwnerAutoPilot.running) {
+            val autoPilot = com.local.bambi.admin.DeviceOwnerAutoPilot.running
+            if (autoPilot) {
                 runCatching { com.local.bambi.admin.DeviceOwnerAutoPilot.tick(this@BambiAccessibilityService) }
                     .onFailure { android.util.Log.w("BambiA11y", "AutoPilot tick failed (poll)", it) }
             }
+            val uniformOn = Uniform.uniformShouldBeOn(this@BambiAccessibilityService)
             // 手机制服还穿着时，每 10 秒检查一次壁纸 ID 是否被手动改掉（系统壁纸广播不可靠时的兜底）。
             val nowGuard = SystemClock.elapsedRealtime()
             if (nowGuard - lastWallpaperGuardAt >= 10_000L) {
                 lastWallpaperGuardAt = nowGuard
-                if (Uniform.uniformShouldBeOn(this@BambiAccessibilityService)) {
+                if (uniformOn) {
                     val appCtx = applicationContext
                     Thread { runCatching { Uniform.enforceWallpaperIfChanged(appCtx) } }.start()
                 }
             }
             // 没扣着东西、也没锁定期的时候不用真干活（省电）；计时器照走，
             // 条件一变（开始播放 / 开锁定期）下一轮就接手。
-            if (Held.held || LockTerm.active) {
+            val enforcing = Held.held || LockTerm.active
+            if (enforcing) {
                 val p = lastPackage
                 if (p != null && p != packageName && Held.blocks(this@BambiAccessibilityService, p)) maybeBlock(p)
             // 前台已经不是被挡的 App 了就把悬浮层收掉
             runCatching { com.local.bambi.ui.BlockerOverlay.syncWithForeground(p) }
+            } else {
+                // 扣留结束/不在锁定期：把可能残留的悬浮拦截层收掉，避免继续盖着当前 App。
+                runCatching { com.local.bambi.ui.BlockerOverlay.hide() }
             }
-            handler.postDelayed(this, 600L)
+            // 按状态决定下一拍：
+            //   - 自动激活/拦截/锁定期中的事件补漏：600–800ms
+            //   - 手机制服壁纸兜底：10s
+            //   - 空闲：30s（原先固定 600ms 会让无障碍服务一直每 0.6 秒醒一次）
+            val nextMs = when {
+                autoPilot -> 600L
+                enforcing -> 800L
+                uniformOn -> 10_000L
+                else -> 30_000L
+            }
+            handler.postDelayed(this, nextMs)
         }
     }
 
@@ -321,6 +337,13 @@ class BambiAccessibilityService : AccessibilityService() {
     }
 
     companion object {
+        /** 扣留开始/结束、进入锁定期、每日放行到期等状态切换时，立刻跑一次轮询（不等空闲的 30s）。 */
+        fun kickPoller() {
+            val svc = instance ?: return
+            svc.handler.removeCallbacks(svc.poller)
+            svc.handler.post(svc.poller)
+        }
+
         /** 供「防卸载」自动激活抓当前窗口、派发点击手势用；服务没连上时为 null。 */
         @Volatile
         var instance: BambiAccessibilityService? = null

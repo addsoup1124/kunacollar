@@ -5,6 +5,8 @@ import com.local.bambi.R
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Matrix
+import android.media.ExifInterface
 import android.net.Uri
 import android.util.Base64
 import kotlinx.coroutines.Dispatchers
@@ -47,6 +49,8 @@ object ApiClient {
         system: String,
         userText: String,
         imageJpeg: ByteArray?,
+        temperature: Double = 0.2,
+        maxTokens: Int = 512,
     ): String = withContext(Dispatchers.IO) {
         val provider = ApiPrefs.active
         val base = ApiPrefs.base(ctx, provider)
@@ -80,8 +84,8 @@ object ApiClient {
         val body = JSONObject()
             .put("model", model)
             .put("messages", messages)
-            .put("temperature", 0.2)
-            .put("max_tokens", 512)
+            .put("temperature", temperature)
+            .put("max_tokens", maxTokens)
 
         val timeoutMs = ApiPrefs.timeoutSec(ctx) * 1000
         executeChat(url, key, body.toString(), timeoutMs)
@@ -167,7 +171,7 @@ object ApiClient {
     private fun parseContent(raw: String): String {
         val o = runCatching { JSONObject(raw) }.getOrNull()
             ?: throw ApiError(com.local.bambi.i18n.L.s(R.string.ac_not_json))
-        o.optJSONObject("error")?.optString("message")?.takeIf { it.isNotBlank() }?.let {
+        o.optJSONObject("error")?.optString("message")?.takeIf { it.isNotBlank() }?.take(300)?.let {
             throw ApiError(com.local.bambi.i18n.L.s(R.string.ac_server_error, it.toString()))
         }
         val choices = o.optJSONArray("choices")
@@ -212,9 +216,39 @@ object ApiClient {
             BitmapFactory.decodeStream(it, null, opts)
         } ?: throw ApiError(com.local.bambi.i18n.L.s(R.string.ac_bad_image))
 
+        // 相机拍的照片常常是"像素没转、方向写在 EXIF 里"。判图模型（和 API）看到的必须和用户
+        // 眼里的一样正，否则竖拍会横着送进去。这里统一把 EXIF 方向烧进像素后再压成 JPEG。
+        val orientation = runCatching {
+            resolver.openInputStream(uri)?.use {
+                ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
+            } ?: ExifInterface.ORIENTATION_NORMAL
+        }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
+        val matrix = Matrix()
+        when (orientation) {
+            ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.postScale(-1f, 1f)
+            ExifInterface.ORIENTATION_ROTATE_180 -> matrix.postRotate(180f)
+            ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.postScale(1f, -1f)
+            ExifInterface.ORIENTATION_TRANSPOSE -> {
+                matrix.postRotate(90f)
+                matrix.postScale(-1f, 1f)
+            }
+            ExifInterface.ORIENTATION_ROTATE_90 -> matrix.postRotate(90f)
+            ExifInterface.ORIENTATION_TRANSVERSE -> {
+                matrix.postRotate(90f)
+                matrix.postScale(1f, -1f)
+            }
+            ExifInterface.ORIENTATION_ROTATE_270 -> matrix.postRotate(270f)
+            else -> Unit
+        }
+        val upright = if (matrix.isIdentity) bitmap else {
+            Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true).also {
+                if (it !== bitmap) bitmap.recycle()
+            }
+        }
+
         val bytes = ByteArrayOutputStream()
-        bitmap.compress(Bitmap.CompressFormat.JPEG, 85, bytes)
-        bitmap.recycle()
+        upright.compress(Bitmap.CompressFormat.JPEG, 85, bytes)
+        upright.recycle()
         return bytes.toByteArray()
     }
 }

@@ -92,7 +92,15 @@ object ListenLedger {
         if (deltaMs <= 0L) return
         synchronized(lock) {
             val p = sp ?: return
+            // Memory-fast path; PlayerEngine periodically calls flush() for durable writes.
             p.edit().putLong(KEY_TOTAL, p.getLong(KEY_TOTAL, 0L) + deltaMs).apply()
+        }
+    }
+
+    /** Force queued listen-time writes to disk (pause/stop/track-change and every 30s while playing). */
+    fun flush() {
+        synchronized(lock) {
+            runCatching { sp?.edit()?.commit() }
         }
     }
 

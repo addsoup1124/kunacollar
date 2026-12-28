@@ -22,6 +22,7 @@ object MapFetcher {
     private val ENDPOINTS = listOf(
         "https://overpass-api.de/api/interpreter",
         "https://overpass.kumi.systems/api/interpreter",
+        "https://overpass.private.coffee/api/interpreter",
         "https://overpass.openstreetmap.ru/api/interpreter",
     )
 
@@ -68,12 +69,16 @@ out geom;
         for (ep in ENDPOINTS) {
             val raw = runCatching { post(ep, q) }.getOrElse {
                 lastErr = it.message
+                android.util.Log.w("MapFetcher", "endpoint $ep failed: ${it.message}")
                 null
             } ?: continue
-            val packed = runCatching { compact(raw, lat, lon, radiusM) }.getOrNull() ?: continue
+            val packed = runCatching { compact(raw, lat, lon, radiusM) }.onFailure {
+                android.util.Log.w("MapFetcher", "compact failed for $ep: ${it.message}")
+            }.getOrNull() ?: continue
+            android.util.Log.i("MapFetcher", "base map ok from $ep raw=${raw.length} packed=${packed.length}")
             return packed
         }
-        if (lastErr != null) throw IllegalStateException(lastErr)
+        if (lastErr != null) throw IllegalStateException("在线底图失败：$lastErr")
         return null
     }
 
@@ -135,6 +140,11 @@ out geom;
                     o.put("w", cls.first.toDouble())
                     o.put("l", cls.second)
                     o.put("p", pts)
+                    tags.optString("name").takeIf { it.isNotBlank() }?.let { o.put("n", it) }
+                    tags.optString("ref").takeIf { it.isNotBlank() }?.let { o.put("r", it) }
+                    if (tags.optString("bridge") in setOf("yes", "viaduct", "boardwalk")) o.put("b", true)
+                    if (tags.optString("tunnel") in setOf("yes", "building_passage", "avalanche_protector")) o.put("t", true)
+                    tags.optString("surface").takeIf { it.isNotBlank() }?.let { o.put("s", it) }
                     roads.put(o)
                 }
                 tags.optString("waterway").isNotEmpty() ||

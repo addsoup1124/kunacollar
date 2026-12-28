@@ -4,14 +4,30 @@ import android.content.Context
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -20,10 +36,17 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.local.bambi.R
 import androidx.core.content.FileProvider
 import com.local.bambi.BambiApp
@@ -57,7 +80,9 @@ fun LockVerifyCheckinCard(ctx: Context, enabled: Boolean, onChanged: () -> Unit 
     var cameraFile by remember { mutableStateOf<File?>(null) }
     var tick by remember { mutableStateOf(0) }
     val scope = rememberCoroutineScope()
+    val localReady = com.local.bambi.lock.LocalLockVerifier.isReady(ctx)
     val apiReady = ApiPrefs.ready(ctx)
+    val judgeReady = localReady || apiReady
 
     // 从系统相机/相册回来时可能状态变了，重新读一遍
     val lifecycle = LocalLifecycleOwner.current
@@ -213,61 +238,217 @@ fun LockVerifyCheckinCard(ctx: Context, enabled: Boolean, onChanged: () -> Unit 
         if (granted) launchCamera() else status = ctx.getString(R.string.v_no_camera)
     }
 
-    AppCard(highlighted = pending != null) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(stringResource(R.string.v_title), style = MaterialTheme.typography.titleSmall)
-            Text(
-                when {
-                    passed -> stringResource(R.string.v_today_pass)
-                    pending != null -> stringResource(R.string.v_pending)
-                    else -> stringResource(R.string.v_unverified)
-                },
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+    val cs = MaterialTheme.colorScheme
+    val pendingNow = pending
+    val activeStatus = passed || pendingNow != null
+    val statusLabel = when {
+        passed -> stringResource(R.string.v_today_pass)
+        pendingNow != null -> stringResource(R.string.v_pending)
+        else -> stringResource(R.string.v_unverified)
+    }
+    val statusBackground = if (activeStatus) cs.primaryContainer else cs.surfaceVariant
+    val statusColor = if (activeStatus) cs.onPrimaryContainer else cs.onSurfaceVariant
+    val description = when {
+        pendingNow != null -> stringResource(R.string.v_pending_note, pendingNow.day)
+        passed -> stringResource(R.string.v_done_today)
+        else -> stringResource(R.string.v_not_yet)
+    }
+    val actionsEnabled = !busy && judgeReady
+
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(cs.surface).padding(18.dp),
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            LockEmblemBadge(44.dp, 24.dp)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        stringResource(R.string.v_title),
+                        style = MaterialTheme.typography.titleSmall.copy(
+                            fontSize = 16.sp,
+                            lineHeight = 23.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        ),
+                        color = cs.onSurface,
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Row(
+                        Modifier.clip(RoundedCornerShape(999.dp)).background(statusBackground)
+                            .padding(horizontal = 9.dp, vertical = 3.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (passed) {
+                            Icon(
+                                painterResource(R.drawable.ic_lock_v2_verified),
+                                contentDescription = null,
+                                tint = statusColor,
+                                modifier = Modifier.size(13.dp),
+                            )
+                            Spacer(Modifier.width(4.dp))
+                        }
+                        Text(
+                            statusLabel,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = 12.sp,
+                                lineHeight = 16.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            ),
+                            color = statusColor,
+                        )
+                    }
+                }
+            }
         }
-        Spacer(Modifier.height(6.dp))
-        val pendingNow = pending
+        Spacer(Modifier.height(10.dp))
         Text(
-            when {
-                pendingNow != null ->
-                    stringResource(R.string.v_pending_note, pendingNow.day)
-                passed -> stringResource(R.string.v_done_today)
-                else -> stringResource(R.string.v_not_yet)
-            },
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            description,
+            style = MaterialTheme.typography.bodySmall.copy(fontSize = 14.sp, lineHeight = 21.sp),
+            color = cs.onSurfaceVariant,
         )
 
-        if (!apiReady) {
-            Spacer(Modifier.height(8.dp))
-            Text(
-                stringResource(R.string.v_no_api),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.error,
-            )
-        }
-
-        Spacer(Modifier.height(12.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Button(
-                onClick = { askCamera.launch(android.Manifest.permission.CAMERA) },
-                enabled = !busy && apiReady,
-            ) { Text(if (busy) stringResource(R.string.v_checking) else stringResource(R.string.v_take_photo)) }
-            OutlinedButton(
-                onClick = { pickImage.launch("image/*") },
-                enabled = !busy && apiReady,
-            ) { Text(stringResource(R.string.v_pick_gallery)) }
-        }
-
-        status?.let {
+        if (apiReady) {
             Spacer(Modifier.height(10.dp))
-            Text(
-                it,
-                style = MaterialTheme.typography.labelSmall,
-                color = if (okColor) MaterialTheme.colorScheme.primary
-                else MaterialTheme.colorScheme.error,
-            )
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                    .background(if (localReady) cs.surfaceVariant else cs.errorContainer)
+                    .padding(10.dp),
+                verticalAlignment = Alignment.Top,
+            ) {
+                Icon(
+                    Icons.Filled.Info,
+                    contentDescription = null,
+                    tint = if (localReady) cs.onSurfaceVariant else cs.onErrorContainer,
+                    modifier = Modifier.padding(top = 2.dp).size(16.dp),
+                )
+                Spacer(Modifier.width(7.dp))
+                Text(
+                    stringResource(if (localReady) R.string.v_api_second_check else R.string.v_api_fallback),
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp, lineHeight = 19.sp),
+                    color = if (localReady) cs.onSurfaceVariant else cs.onErrorContainer,
+                )
+            }
+        }
+
+        if (!judgeReady) {
+            Spacer(Modifier.height(10.dp))
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(cs.errorContainer)
+                    .padding(10.dp),
+                verticalAlignment = Alignment.Top,
+            ) {
+                Icon(
+                    Icons.Filled.Info,
+                    contentDescription = null,
+                    tint = cs.onErrorContainer,
+                    modifier = Modifier.padding(top = 2.dp).size(16.dp),
+                )
+                Spacer(Modifier.width(7.dp))
+                Text(
+                    stringResource(R.string.v_no_judge),
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp, lineHeight = 19.sp),
+                    color = cs.onErrorContainer,
+                )
+            }
+        }
+
+        Spacer(Modifier.height(16.dp))
+        Button(
+            onClick = { askCamera.launch(android.Manifest.permission.CAMERA) },
+            enabled = actionsEnabled,
+            modifier = Modifier.fillMaxWidth().height(50.dp),
+            shape = RoundedCornerShape(999.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = cs.primary,
+                contentColor = cs.onPrimary,
+                disabledContainerColor = cs.surfaceVariant,
+                disabledContentColor = cs.onSurfaceVariant.copy(alpha = 0.55f),
+            ),
+            contentPadding = PaddingValues(0.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (busy) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(18.dp),
+                        color = cs.onSurfaceVariant,
+                        strokeWidth = 2.dp,
+                    )
+                } else {
+                    Icon(
+                        painterResource(R.drawable.ic_lock_v2_camera),
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+                Text(
+                    stringResource(if (busy) R.string.v_checking else R.string.v_take_photo),
+                    style = MaterialTheme.typography.labelLarge.copy(
+                        fontSize = 14.sp,
+                        lineHeight = 18.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    ),
+                )
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Box(
+            Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(999.dp))
+                .border(1.dp, cs.outlineVariant, RoundedCornerShape(999.dp))
+                .clickable(enabled = actionsEnabled, role = Role.Button) { pickImage.launch("image/*") },
+            contentAlignment = Alignment.Center,
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(
+                    painterResource(R.drawable.ic_lock_v2_gallery),
+                    contentDescription = null,
+                    tint = if (actionsEnabled) cs.onSurface else cs.onSurfaceVariant.copy(alpha = 0.5f),
+                    modifier = Modifier.size(20.dp),
+                )
+                Text(
+                    stringResource(R.string.v_pick_gallery),
+                    style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp, lineHeight = 18.sp),
+                    color = if (actionsEnabled) cs.onSurface else cs.onSurfaceVariant.copy(alpha = 0.5f),
+                )
+            }
+        }
+
+        val message = status
+        if (message != null) {
+            Spacer(Modifier.height(12.dp))
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                    .background(if (okColor) cs.primaryContainer else cs.errorContainer)
+                    .padding(12.dp),
+                verticalAlignment = Alignment.Top,
+            ) {
+                if (okColor) {
+                    Icon(
+                        painterResource(R.drawable.ic_lock_v2_verified),
+                        contentDescription = null,
+                        tint = cs.onPrimaryContainer,
+                        modifier = Modifier.padding(top = 2.dp).size(18.dp),
+                    )
+                } else {
+                    Icon(
+                        Icons.Filled.Info,
+                        contentDescription = null,
+                        tint = cs.onErrorContainer,
+                        modifier = Modifier.padding(top = 2.dp).size(18.dp),
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    message,
+                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp, lineHeight = 21.sp),
+                    color = if (okColor) cs.onPrimaryContainer else cs.onErrorContainer,
+                )
+            }
         }
     }
 }

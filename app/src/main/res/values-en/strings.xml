@@ -874,6 +874,7 @@
     <string name="map_privacy_title">Fetch map online?</string>
     <string name="map_privacy_body">This phone does not have an offline map for your current location yet. Continuing sends the following location information to the public OpenStreetMap data services (Overpass):\n\n• Location: %1$s, %2$s\n• Area: about %3$s km around it\n\nYour IP address is visible to them just like when visiting a normal website. If the first service does not respond, the following services are tried in order and the same location may be sent to several providers:\n%4$s\n\nChoosing “Stay offline” sends no location information; downloaded maps remain available offline.</string>
     <string name="map_privacy_allow">Allow online fetch</string>
+    <string name="map_privacy_persistent_note">After you choose Allow network, this device remembers that choice: when a map for another area has no cached copy, it will send the current coordinates directly without asking again. Choosing Stay offline does not save consent.</string>
     <string name="map_privacy_deny">Not now</string>
     <string name="map_privacy_declined">Online map lookup cancelled. Cached maps remain available offline; tap to choose again.</string>
     <string name="au_off_title">It won\'t come off.</string>
@@ -895,6 +896,7 @@
     <string name="au_auto_failed">Failed. Try again.</string>
     <string name="au_auto_confirm_title">Put on the collar?</string>
     <string name="au_auto_confirm_body">%1$s\n\nWearing requires Wi-Fi. After you confirm, the app completes setup automatically, temporarily turning on wireless debugging if needed and turning it off afterwards. If asked to enable accessibility, follow the guide. Do not use the phone until setup finishes.</string>
+    <string name="au_batch_grant_security_note">Bambi also attempts to grant modify secure settings: used only to automatically restore this app accessibility service while the collar is worn, and not to change other system security settings.\n\nWhile the collar is worn, a lock period is active, or automatic activation is running, after Bambi starts a permission request, accessibility may automatically confirm only dialogs belonging to this app when the button text exactly matches Allow. It never clicks Deny; if the text does not match, you handle the dialog manually.</string>
     <string name="au_auto_confirm_do_warning">Standard mode takes control of some system settings: on Android 15+, Private Space will be removed; app cloning/dual apps will be restricted (new clones cannot be created, and existing ones may stop working). To keep them, cancel and change the mode to “Private”.</string>
     <string name="au_batch_grant_disclosure">During setup, Bambi tries to automatically turn on these permissions: notifications, camera, precise/approximate location, Bluetooth connect and scan, audio media access (where applicable), Do Not Disturb access, display over other apps, modify system settings, usage access, exact alarms, full-screen notifications, battery optimization exemption, and similar. Not every phone/version will allow all of them; the system permissions page is authoritative. Nearby devices and local network permissions are still requested separately by system dialogs.\n\nAutomatic permissions are attempted after basic setup and before the final binding check. If the last step fails, some permissions may already be enabled. You can turn them off under System → Apps → Bambi → Permissions; some special permissions have their own system settings pages.</string>
     <string name="au_auto_confirm_ok">Put it on</string>
@@ -1011,4 +1013,172 @@
     <string name="au_mode_switch_failed">Mode switch did not finish. The collar is currently off (this is not counted). Turn the switch back on to wear it again.</string>
     <string name="au_mode_switch_failed_still">Mode switch failed; the collar is still worn (this is not counted). Check wireless debugging and network, then try again.</string>
     <string name="org_owner_name">Bambi\'s Keeper</string>
+    <string name="map_layers_cd">Layers and offline data</string>
+
+    <string name="map_loading_env">Loading nearby environment…</string>
+
+    <string name="map_online_env_retry">Online environment not loaded · tap to retry</string>
+
+    <string name="map_no_candidates_500">No matching candidates within 500m (public data coverage may be limited)</string>
+
+    <string name="map_candidates_500">%1$d candidates within 500m</string>
+
+    <string name="map_sheet_layers">Layers and legend</string>
+
+    <string name="map_show_names">Show business names (ShowNames)</string>
+
+    <string name="map_demo_range">Show 500m sample range</string>
+
+    <string name="map_offline_entry">Offline region packs and data sources ›</string>
+
+    <string name="map_jump_nearest_offline">Jump to nearest offline public place</string>
+
+    <string name="map_legend_title">Map legend</string>
+
+    <string name="map_legend_shop">Supermarkets / convenience stores / malls</string>
+
+    <string name="map_legend_food">Restaurants / cafés / fast food</string>
+
+    <string name="map_legend_public">Hospitals / pharmacies / public facilities</string>
+
+    <string name="map_legend_park">Parks / leisure</string>
+
+    <string name="map_legend_hotel">Hotels / lodging</string>
+
+    <string name="map_legend_candidate">Candidates have a highlight ring; out-of-range places are dimmed</string>
+
+    <string name="map_count_nearby">Nearby reference places: %1$d</string>
+
+    <string name="map_no_pack">No offline region pack loaded; only online environment and dynamic OSM data are shown.</string>
+
+    <string name="map_source_info">Source: public snapshots of Foursquare OS Places / Overture Places. Not live-verified; public coverage is limited and missing records do not mean the place does not exist.</string>
+
+    <string name="map_import_pack">Import offline pack manually…</string>
+
+    <string name="map_cancel_download">Cancel download</string>
+
+    <string name="map_retry_download">Retry download</string>
+
+    <string name="map_close">Close</string>
+
+    <string name="map_offline_title">Offline region packs and data sources</string>
+
+    <string name="map_detail_unknown_hours">Business status: unknown</string>
+
+    <string name="map_detail_unknown_note">No parseable opening hours provided; this does not mean it is closed.</string>
+    <string name="map_offline_fetching">Fetching this region offline pack…</string>
+
+    <string name="map_offline_indexing">Building nearby place index…</string>
+
+    <string name="map_offline_failed">Offline region pack failed to load</string>
+
+    <string name="map_offline_cancelled">Download cancelled</string>
+
+    <string name="map_offline_importing">Reading local offline pack…</string>
+
+    <string name="map_offline_import_failed">Offline pack import failed (choose a valid region JSON pack)</string>
+    <string name="map_detail_brand">Brand: %1$s</string>
+
+    <string name="map_detail_category">Category: %1$s</string>
+
+    <string name="map_detail_distance">Straight-line distance: %1$s</string>
+
+    <string name="map_detail_address">Address: %1$s</string>
+
+    <string name="map_detail_completeness">Data completeness: %1$s</string>
+
+    <string name="map_detail_source_unverified">Source: %1$s · not field-verified</string>
+
+    <string name="map_detail_snapshot_suffix"> · data time %1$s</string>
+
+    <string name="map_detail_not_provided">Not provided</string>
+
+    <string name="map_snapshot_license">Snapshot time: %1$s\nLicense: Foursquare Apache-2.0 · Overture per-source · OSM ODbL</string>
+
+    <string name="map_source_release_fallback">see source release</string>
+    <string name="map_imported_ok">Imported: %1$d places in pack, %2$d nearby</string>
+    <string name="map_legend_supermarket">Supermarket</string>
+
+    <string name="map_legend_convenience">Convenience store</string>
+
+    <string name="map_legend_restaurant">Restaurant / fast food</string>
+
+    <string name="map_legend_cafe">Café / bar / bakery</string>
+
+    <string name="map_legend_pharmacy">Pharmacy</string>
+
+    <string name="map_legend_school">School</string>
+
+    <string name="map_legend_hospital">Hospital</string>
+
+    <string name="map_legend_transit">Bus / metro / ferry</string>
+
+    <string name="map_legend_parking">Parking</string>
+
+    <string name="map_legend_toilets">Public toilets</string>
+
+    <string name="map_legend_library">Library / museum</string>
+
+    <string name="map_legend_mall">Mall / shopping</string>
+
+    <string name="map_legend_other">Other / uncategorized</string>
+    <string name="map_completeness_complete">Complete</string>
+
+    <string name="map_completeness_partial">Partial</string>
+
+    <string name="map_completeness_minimal">Minimal</string>
+
+    <string name="map_completeness_unknown">Unknown</string>
+
+    <string name="map_loading_base">Loading street base map…</string>
+
+    <string name="map_base_failed">Street base map failed to load</string>
+    <string name="map_cd_locate">Locate me</string>
+
+    <string name="map_import_error_prefix">Error: %1$s</string>
+
+    <string name="map_task_today">Today\'s task</string>
+
+    <string name="map_task_here_done">Done in place</string>
+
+    <string name="map_task_no_perm">Location not authorized</string>
+
+    <string name="map_task_locating">Locating…</string>
+
+    <string name="map_task_fetching_map">Fetching local map…</string>
+
+    <string name="map_task_map_failed">Failed to get map</string>
+
+    <string name="map_task_arrived">Arrived</string>
+
+    <string name="map_task_distance_away">%1$s away</string>
+
+    <string name="map_task_turn">Head %1$s, about %2$s</string>
+
+    <string name="map_enable_location">Enable location</string>
+
+    <string name="map_retry_click">Tap to retry</string>
+
+    <string name="map_toggle_on">On</string>
+
+    <string name="map_toggle_off">Off</string>
+
+    <string name="map_task_pin">Task</string>
+
+    <string name="map_task_pin_arrived">Task · arrived</string>
+    <string name="map_dir_n">N</string>
+
+    <string name="map_dir_ne">NE</string>
+
+    <string name="map_dir_e">E</string>
+
+    <string name="map_dir_se">SE</string>
+
+    <string name="map_dir_s">S</string>
+
+    <string name="map_dir_sw">SW</string>
+
+    <string name="map_dir_w">W</string>
+
+    <string name="map_dir_nw">NW</string>
 </resources>

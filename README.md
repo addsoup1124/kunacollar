@@ -2,17 +2,17 @@
 
 > by kunasoup
 
-KunaCollar 是一个 Android 本地音频播放器 / 日程提醒 / 打卡与自我约束工具。Kotlin + Jetpack Compose，数据保存在本机（SharedPreferences + JSON），没有开发者后端服务或账号；只有「锁打卡」在用户主动配置后会调用其自行选择的视觉 API。
+KunaCollar 是一个 Android 本地音频播放器 / 日程提醒 / 打卡与自我约束工具。Kotlin + Jetpack Compose，数据保存在本机（SharedPreferences / SQLite + JSON），没有开发者后端服务或账号；「锁打卡」优先用本机离线模型判定，本机未通过（或本机模型不可用）且用户已配置视觉接口时，才会调用其自行选择的视觉 API。
 
-当前公开源码：**7.3.3（versionCode 9130）**。
+当前公开源码：**7.4.0（versionCode 9185）**。
 
-已签名的正式安装包、SHA-256 校验值与更新说明见 [GitHub Releases](https://github.com/addsoup1124/kunacollar/releases/latest)。资源包不随安装包提供。
+已发布的安装包、SHA-256 校验值与更新说明见 [GitHub Releases](https://github.com/addsoup1124/kunacollar/releases)；资源包不随安装包提供。
 
-> **18+**：界面文案与使用场景围绕成人向催眠音频（Bambi Sleep 系列）设计，仓库中含有成人向文字。本项目与 Bambi Sleep 的原作者、版权方或官方站点没有关联。
->
-> 本仓库只提供应用源码与构建所需的小体积文件：不包含任何音频、壁纸、触发提示音，也不包含签名密钥或测试入口。播放和手机制服所需的资源包需要使用者自行准备并拥有合法使用权。
+> 本项目是一个本地优先的个人工具。本仓库只提供应用源码与构建所需的小体积文件：不包含任何音频、壁纸、触发提示音、示例照片、签名密钥或测试入口。播放和手机制服所需的资源包需要使用者自行准备并拥有合法使用权。
 >
 > 本软件会使用无障碍服务、设备所有者 / Profile Owner（设备管理 API）实现「项圈（防卸载）」、限制应用、手机制服等系统级功能。这些功能有真实副作用（例如标准模式会触发系统的私密空间 / 应用分身限制；项圈开启后应用不能直接卸载）。请先理解界面说明和源码行为，再决定是否启用。
+>
+> 仓库内的论坛、任务等内容包只提供本地生成用的示例文本与逻辑，均为虚构设定，不代表开发者立场。请遵守你所在地区的法律法规及平台规则，勿用于违法或伤害他人的用途。
 
 ## 功能
 
@@ -22,10 +22,14 @@ KunaCollar 是一个 Android 本地音频播放器 / 日程提醒 / 打卡与自
 - 三档接管模式（沉浸 / 约束 / 支配，均为本地实现）：约束档播放期间锁定控制，支配档可叠加限制应用、静音通知、手机制服等
 - 手机制服：桌面 / 锁屏壁纸、系统铃声（通知 / 来电 / 闹钟）切换
 - 郊狼（DG-LAB）联动（需要对应蓝牙硬件）
-- 「锁打卡」：拍照 + 可配置的视觉 API 判定，通过后才打卡；API Key 只保存在本机
+- 「锁打卡」：拍照后先由本机离线模型判定，本机通过即计入；本机未通过（或本机模型不可用）且已配置视觉接口时，再用视觉 API 复核；API Key 只保存在本机
+- 「任务」：本地任务池，按地点类型（点 / 范围 / 无需地点）与时长生成；地图任务卡显示方向、是否需要外出与预计时长，到达范围自动计时，任务照片可由已配置的对话接口判定
+- 「论坛」：本地内容包生成帖子与回复；可选「API 增强生成」，回复使用短提示词，每次刷新最多 4 次调用、每天最多 30 次，超出或失败自动回退本地生成
+- 「地图」：可导入省 / 市级离线数据包（SQLite），叠加环境层（POI、建筑、范围），在线 OpenStreetMap / Overpass 作为兜底；首次联网前会展示坐标与半径并征求同意
+- 手势与省电：主页面左右滑动切换标签、论坛动态 / 任务翻页、二级页右滑返回、地图边缘手势；播放与前台检测按状态自适应轮询，无障碍兼容设置带限时豁免
 - 「项圈」：通过无线 ADB 配对激活设备所有者（标准模式 DO）或主用户 Profile Owner（私密模式 PO），开启后阻止卸载；关闭项圈有累计收听阶梯条件。**7.2.4 起默认使用 PO（私密模式）**，对系统私密空间 / 应用分身的影响最小；**7.2.9 起，已佩戴时也可直接切换标准 / 私密模式，不增加摘下次数，项圈保持已佩戴**
 - 诊断：导出 / 复制诊断报告，包含最近激活失败原文、导入失败记录、用户限制、网络 / 无线调试 / SIM 状态、权限体检和日志尾部
-- 界面语言：简体中文 / English / 日本語 / Deutsch / Português (Brasil)，可在设置里切换，支持 Android 13+ 系统应用语言（论坛 / 地图 / 任务模块只有中文内容）
+- 界面语言：简体中文 / English / 日本語 / Deutsch / Português (Brasil)，可在设置里切换，支持 Android 13+ 系统应用语言（论坛 / 地图 / 任务等新增模块目前只有中文内容）
 
 > **日程不内置在 APK 里**：`app/src/plans/` 下的 JSON 只是给 `tools/make-packs.ps1` 用的打包模板，不参与 Gradle 资源挂载。新装应用没有课程，需要导入资源包（见下方「资源包」）。
 >
@@ -51,7 +55,7 @@ KunaCollar 是一个 Android 本地音频播放器 / 日程提醒 / 打卡与自
 
 ## 安装包
 
-- 正式版 APK、更新说明和 SHA-256 校验值发布在 [GitHub Releases](https://github.com/addsoup1124/kunacollar/releases/latest)；Release 说明中同时列有 APK 签名证书 SHA-256。
+- 已发布的 APK、更新说明和 SHA-256 校验值发布在 [GitHub Releases](https://github.com/addsoup1124/kunacollar/releases)；Release 说明中同时列有 APK 签名证书 SHA-256。若最新源码版本尚未发布安装包，可按下方「构建」自行构建。
 - 仓库源码不包含签名密钥；自行构建的包与正式包签名不同，不能直接覆盖安装。
 - 音频 / 壁纸资源包体积大且可能涉及第三方版权，不随 APK 发布，请自行准备并确认有合法使用权。
 
@@ -59,6 +63,7 @@ KunaCollar 是一个 Android 本地音频播放器 / 日程提醒 / 打卡与自
 
 - 任何音频、壁纸资源包（`app/src/media/` 被忽略；资源包由 `tools/make-packs.ps1` 根据你自己的素材生成）
 - 触发提示音 `app/src/main/assets/triggers/*.mp3`
+- 任何示例照片、用户打卡照片或用户数据
 - 签名密钥（`keystore/`、`*.jks` 等）
 - 内部交接文档、调研资料与用户反馈
 - 任何测试后门、隐藏解锁入口或 `files/unlock` 文件钩子
@@ -72,7 +77,7 @@ KunaCollar 是一个 Android 本地音频播放器 / 日程提醒 / 打卡与自
 # 无签名发布包（输出 app/build/outputs/apk/release/app-release-unsigned.apk）
 ./gradlew :app:assembleRelease
 
-# JVM 单元测试（当前基线 171 条，离线可加 --offline）
+# JVM 单元测试（当前基线 324 条，离线可加 --offline）
 ./gradlew :app:testDebugUnitTest
 ```
 
@@ -94,11 +99,12 @@ export BAMBI_RELEASE_KEY_PASSWORD=...
 
 | 变量 | 作用 |
 |---|---|
-| `BAMBI_VERSION_CODE` / `BAMBI_VERSION_NAME` | 覆盖 versionCode / versionName；未设置时默认 **9130 / 7.3.3**（当前公开版本，见 `app/build.gradle` 与 README 顶部） |
+| `BAMBI_VERSION_CODE` / `BAMBI_VERSION_NAME` | 覆盖 versionCode / versionName；未设置时默认 **9185 / 7.4.0**（当前公开版本，见 `app/build.gradle` 与 README 顶部） |
 | `BAMBI_APP_ID` | 覆盖 applicationId（默认 `com.local.bambi`） |
 | `BAMBI_EN=1` | 英文构建：默认界面为英文，并使用 `src/enSys` 的英文系统级文案（桌面名 / 无障碍名 / 小组件）。界面仍可在设置里切换语言 |
 | `BAMBI_IMPORT=0` | 关闭资源导入与课程编辑器入口 |
 | `BAMBI_BUILD_DIR` | 指定构建输出目录（默认 `app/build`） |
+| `BAMBI_MAP_PACK_URL` | 覆盖地图离线包的默认 manifest 地址 |
 
 离线构建可加 `--offline`；若 AGP 找不到 aapt2，可用 `-Pandroid.aapt2FromMavenOverride=/path/to/android-sdk/build-tools/36.1.0/aapt2.exe` 指向 SDK 自带版本。
 
@@ -131,8 +137,9 @@ export BAMBI_RELEASE_KEY_PASSWORD=...
 
 ## 数据与隐私
 
-- 课程、进度、设置、诊断数据保存在本机；没有开发者服务器、账号或遥测上传。
-- **锁打卡会把照片发送到用户配置的视觉 API 服务商**用于判定，照片会离开设备；API Key 保存在本机。请自行确认所选服务商的数据保留与隐私政策。错误提示只显示受控的服务端错误信息/通用格式提示，不回显原始响应体或请求头。
+- 课程、进度、设置、诊断以及论坛 / 任务数据保存在本机；没有开发者服务器、账号或遥测上传。
+- **锁打卡**：照片先在本机离线模型判断，不上传；仅在本机未通过（或本机模型不可用）且你已在「设置 → API 设置」配置视觉接口时，才会把照片发送给该服务商复核。API Key 保存在本机。请自行确认所选服务商的数据保留与隐私政策。错误提示只显示受控的服务端错误信息/通用格式提示，不回显原始响应体或请求头。
+- **任务照片判定与论坛 API 增强**：任务照片判定会把照片与任务要求发送到你配置的对话接口；论坛 API 增强会把方向设定及帖子 / 回复请求内容发送到你配置的接口（可在论坛偏好中关闭，关闭后全部本地生成）。是否启用、接口地址与模型均由用户自行配置。
 - **地图联网**：首次需要下载当前地区地图且无本地缓存时，会显示确认框，列出实际查询坐标、半径、可能看到请求 IP 的公开 OpenStreetMap Overpass 数据服务及故障转移服务地址（`overpass-api.de`、`overpass.kumi.systems`、`overpass.openstreetmap.ru`）；只有点「允许联网」才发送，点「暂不联网」不发送坐标且取消后不会因定位抖动重复弹窗，已有缓存继续离线可用。
 - **归档照片导出/分享**：导出只生成临时副本，归档原图不修改；可选择「保留原始信息」或「移除敏感信息」（按拍摄方向转正后重新编码，不含设备、地点、拍摄时间等元数据）。
 - 诊断报告在设备本地生成，只有用户主动导出 / 分享时才离开设备；分享前请检查其中是否含有不愿公开的信息（例如最近激活失败原文、网络状态、日志尾部）。
@@ -142,11 +149,13 @@ export BAMBI_RELEASE_KEY_PASSWORD=...
 
 ```
 app/src/main/           主要源码与资源
+app/src/debug/          调试构建的清单覆盖（允许本机回环 http，用于静态地图包测试）
 app/src/nohook/         项圈页附加钩子的空实现（无隐藏入口）
 app/src/plans/          资源包用的日程模板 JSON（不挂载进 APK）
 app/src/enSys/          英文系统级资源覆盖（BAMBI_EN=1 时挂载）
+app/src/main/assets/    内置的小体积资源（论坛内容包、锁打卡本机模型约 3.3 MB）
 libs-repo/              本地 Maven 依赖（libadb / spake2 / BouncyCastle）
-tools/                  ADB 修复脚本、资源包生成脚本、libadb 补丁、owner_shell 源码
+tools/                  ADB 修复脚本、资源包生成脚本、离线地图数据包构建脚本、libadb 补丁、owner_shell 源码
 gradle/cached-forces.gradle  依赖版本对齐
 ```
 

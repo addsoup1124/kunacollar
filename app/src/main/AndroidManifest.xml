@@ -98,6 +98,7 @@
     <application
         android:name=".BambiApp"
         android:allowBackup="false"
+        android:largeHeap="true"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:localeConfig="@xml/locales_config"
@@ -370,6 +371,11 @@
         <!-- 锁定期每日放行 24h 到点：主动唤醒进程，重新接管受限制 App -->
         <receiver
             android:name=".immersive.LockTermReturnReceiver"
+            android:exported="false" />
+
+        <!-- 敏感应用兼容豁免到期：闹钟叫醒进程复查是否要恢复无障碍（进程被冻结/回收也按时） -->
+        <receiver
+            android:name=".startup.AccessibilityExemptionReceiver"
             android:exported="false" />
 
         <!-- 原来的 UniformCommandReceiver（调试用、带硬编码 token、exported=true）已删除：

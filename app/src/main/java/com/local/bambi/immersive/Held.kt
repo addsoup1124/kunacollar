@@ -51,6 +51,7 @@ object Held {
         held = true
         day = -1L
         save(ctx)
+        wakeEnforcers()
     }
 
     /** 播放开始：扣住。已经扣着（同一天）就不重复。约束档也生效。 */
@@ -60,12 +61,21 @@ object Held {
         held = true
         day = LocalDay.today()
         save(ctx)
+        wakeEnforcers()
     }
 
     fun release(ctx: Context) {
         held = false
         day = -1L
         save(ctx)
+        wakeEnforcers()
+        runCatching { com.local.bambi.ui.BlockerOverlay.hide() }
+    }
+
+    /** 扣留开始/结束都要立刻唤醒两条执行通道，别等空闲轮询（15s/30s）。 */
+    private fun wakeEnforcers() {
+        runCatching { LimitWatchdog.kick() }
+        runCatching { BambiAccessibilityService.kickPoller() }
     }
 
     /** 诊断用：哪一天扣的（-1 = 没扣或锁定期 holdForTerm）。 */

@@ -65,12 +65,16 @@ class RoundCompletionController(
                 )
                 // 单日导入课程：不开通关页，直接进下一轮（这样每天听完都能再打一次卡）
                 if (plan.imported && plan.singleDay && done) {
+                    // 旧的一轮照片不能因为开了新一轮就“消失”：整轮归档，展览柜「往期存档」里还能看。
+                    runCatching { com.local.bambi.lock.LockGallery.archiveRound(ctx, plan.id, repo.round) }
                     repo.markRoundCompleted()
                     repo.startNewRound()
                     runCatching { ListenLedger.addCompletedRound() }
                     continue
                 }
                 if (repo.pendingRoundComplete == 0 && done) {
+                    // 先把这一轮的照片整轮归档（轮回还没 +1 之前取当前轮次）。
+                    runCatching { com.local.bambi.lock.LockGallery.archiveRound(ctx, plan.id, repo.round) }
                     repo.pendingRoundComplete = repo.round
                     repo.markRoundCompleted()
                     repo.startNewRound()

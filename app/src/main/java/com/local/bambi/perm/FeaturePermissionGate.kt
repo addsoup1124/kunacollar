@@ -42,8 +42,10 @@ object FeaturePermissionGate {
     fun ensureOrRequest(ctx: Context, need: PermNeed, onNeedPermission: (PermNeed) -> Unit): Boolean {
         if (need == PermNeed.BLOCK_APPS || need == PermNeed.LOCK_TERM) {
             // 佩戴/高权限身份：无障碍已被授予写 Secure 设置时先尝试自动写回，减少用户操作。
+            // 但敏感应用兼容页给出的豁免期内不能自动写回——用户正要去用银行/支付 App。
             if (!BambiAccessibilityService.usable() && !BambiAccessibilityService.enabled() &&
-                BambiAccessibilityService.hasWriteSecurePermission(ctx)
+                BambiAccessibilityService.hasWriteSecurePermission(ctx) &&
+                !com.local.bambi.startup.AccessibilityCompatExemption.isActive(ctx)
             ) {
                 runCatching { BambiAccessibilityService.reenableWithGrantedPermission(ctx) }
             }

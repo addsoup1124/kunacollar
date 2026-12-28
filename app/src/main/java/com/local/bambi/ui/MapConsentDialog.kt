@@ -41,6 +41,13 @@ internal fun MapConsentDialog(request: MapStore.NetworkConsentRequest) {
                 lineHeight = 21.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            Spacer(Modifier.height(10.dp))
+            Text(
+                stringResource(R.string.map_privacy_persistent_note),
+                fontSize = 13.sp,
+                lineHeight = 21.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         },
         actions = { canProceed ->
             BambiDialogPrimaryButton(

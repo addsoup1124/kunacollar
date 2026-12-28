@@ -21,7 +21,8 @@ import org.json.JSONObject
  *   2. 「锁」打开后，三个档位下都出现「锁打卡」开关（开关跟模块走，不跟档位走）；
  *   3. 开关打开后，当天音频听完不会直接打卡，先要验证通过。
  *
- * 判定走 [ApiClient]（OpenAI 兼容接口，见 ApiPrefs）。
+ * 判定优先走本机离线模型（[LocalLockVerifier]，随包 assets 提供，不上传照片）；
+ * 只有本机模型缺失时才回退到 [ApiClient]（OpenAI 兼容接口，配置见 ApiPrefs）。
  */
 object LockVerify {
 
@@ -54,13 +55,15 @@ object LockVerify {
     }
 
     /**
-     * 打卡前是否必须通过验证（「锁」模块开着、开关打开，并且接口真的配好了）。
+     * 打卡前是否必须通过验证（「锁」模块开着、开关打开，并且至少有一种判定方式可用：
+     * 随包的本机离线模型，或已配置的 API）。
      *
-     * 接口没配齐时不拦打卡 —— 否则会变成"配不了接口就永远打不了卡"的死局。
-     * 那种情况下「锁」页的卡片会用红字提示去 API 设置里填。
+     * 两种方式都没有时才不拦打卡 —— 否则会变成"配不了接口就永远打不了卡"的死局。
+     * 那种情况下「锁」页的卡片会用红字提示原因。
      */
     fun requiredForCheckin(ctx: Context): Boolean =
-        switchVisible() && checkinEnabled(ctx) && ApiPrefs.ready(ctx)
+        switchVisible() && checkinEnabled(ctx) &&
+            (LocalLockVerifier.isReady(ctx) || ApiPrefs.ready(ctx))
 
     // ---------------- 通过记录（按 计划+轮次+天） ----------------
 
@@ -124,17 +127,48 @@ object LockVerify {
     private val USER_PROMPT: String
         get() = com.local.bambi.i18n.L.s(com.local.bambi.R.string.lock_user_prompt)
 
-    /** 上传图片做一次判定。API 报错以 failure 返回（不算"没戴"）。 */
+    /**
+     * 做一次判定：**先走本机离线模型；本机通过就直接算过（不花 API 钱）。**
+     * 本机没通过（拿不准 / 没识别到）或本机模型不可用时，再用已配置的 API 判一次；
+     * API 给出的结论为准。API 调用失败时退回本机已有的结论（如有），没有本机结论才把异常抛出。
+     * 报错以 failure 返回（不算"没戴"）。
+     */
     suspend fun verify(ctx: Context, jpeg: ByteArray): Result<Verdict> = withContext(Dispatchers.IO) {
         runCatching {
-            val content = ApiClient.chat(
-                ctx = ctx,
-                system = ApiPrefs.DEFAULT_SYSTEM_PROMPT,
-                userText = USER_PROMPT,
-                imageJpeg = jpeg,
-            )
-            parseVerdict(content)
+            val local: Verdict? = if (LocalLockVerifier.isReady(ctx)) {
+                val r = LocalLockVerifier.predict(ctx, jpeg)
+                LockModelDiag.record(ctx, r.probability, r.quality)
+                verdictFromLocalProbability(r.probability)
+            } else null
+            if (local?.ok == true) return@runCatching local
+
+            if (ApiPrefs.ready(ctx)) {
+                val apiResult = runCatching {
+                    val content = ApiClient.chat(
+                        ctx = ctx,
+                        system = ApiPrefs.DEFAULT_SYSTEM_PROMPT,
+                        userText = USER_PROMPT,
+                        imageJpeg = jpeg,
+                    )
+                    parseVerdict(content)
+                }
+                apiResult.getOrNull()?.let { return@runCatching it }
+                // API 调用失败：本机有结论就退回本机结论，没有才把异常抛给界面提示重试。
+                if (local != null) return@runCatching local
+                throw apiResult.exceptionOrNull() ?: RuntimeException("API 判定失败")
+            }
+            // 没配 API：有本机结论就用本机结论；两样都没有才是错误。
+            local ?: throw IllegalStateException("没有可用的判定方式")
         }
+    }
+
+    /** 本机模型概率 → 三档结论（通过 / 拿不准重拍 / 没看到佩戴）。 */
+    fun verdictFromLocalProbability(probability: Float): Verdict = when (LocalLockPolicy.decide(probability)) {
+        LocalLockDecision.WORN -> Verdict(true, false, com.local.bambi.i18n.L.s(R.string.lv_local_worn))
+        LocalLockDecision.UNCERTAIN ->
+            Verdict(false, true, com.local.bambi.i18n.L.s(R.string.lv_local_unclear))
+        LocalLockDecision.NOT_WORN ->
+            Verdict(false, false, com.local.bambi.i18n.L.s(R.string.lv_local_not_worn))
     }
 
     fun parseVerdict(content: String): Verdict {
@@ -164,7 +198,7 @@ object LockVerify {
 
     // ---------------- 流程收尾 ----------------
 
-    /** 从系统相册/相机拿到的 Uri 读成上传用的 JPEG。 */
+    /** 从系统相册/相机拿到的 Uri 读成方向已校正的 JPEG（本机模型与 API 共用）。 */
     fun loadJpeg(ctx: Context, uri: Uri): ByteArray = ApiClient.loadJpeg(ctx, uri)
 
     /**

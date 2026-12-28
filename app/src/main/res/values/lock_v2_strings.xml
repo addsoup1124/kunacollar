@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lock_v2_off_intro">按下面几步开启，开启后可在这里完成每日打卡。</string>
+    <string name="lock_v2_step_1">在「设置 → 接管」中打开「锁打卡」</string>
+    <string name="lock_v2_step_2">听完当天音频后，用相机或相册完成一次验证</string>
+    <string name="lock_v2_step_3">验证通过才计入今天的打卡，照片会自动进入展览柜</string>
+    <string name="lock_v2_off_tip">接口异常只提示重试，不会算作未通过。</string>
+    <string name="lock_v2_module_tip">打开锁模块后，还需要在「设置 → 接管」中开启「锁打卡」。</string>
+</resources>

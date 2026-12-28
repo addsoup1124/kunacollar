@@ -159,6 +159,11 @@ object DiagnosticsReport {
         }.onFailure {
             appendLine("immersive section failed: ${it.javaClass.simpleName}: ${it.message}")
         }
+        appendLine("== 锁打卡本机判定（不含照片）==")
+        appendLine(
+            runCatching { com.local.bambi.lock.LockModelDiag.summary(app) }
+                .getOrElse { "lock model diag failed: ${it.javaClass.simpleName}: ${it.message}" }
+        )
         appendLine()
 
         appendLine("== 课程 / 打卡 ==")
@@ -262,6 +267,7 @@ object DiagnosticsReport {
         runCatching { BambiAccessibilityService.refreshEnabled(app) }
         appendLine("enabledInSettings=${runCatching { BambiAccessibilityService.enabled() }.getOrDefault(false)}  connected=${runCatching { BambiAccessibilityService.connected }.getOrDefault(false)}  usable=${runCatching { BambiAccessibilityService.usable() }.getOrDefault(false)}  overlayDenied=${runCatching { BambiAccessibilityService.overlayDenied }.getOrDefault(false)}")
         appendLine("writeSecureSettings=${runCatching { BambiAccessibilityService.hasWriteSecurePermission(app) }.getOrDefault(false)}")
+        appendLine("compatExemptRemainingSec=${com.local.bambi.startup.AccessibilityCompatExemption.remainingMs(app) / 1000L}")
         appendLine("restrictedSettingsAppOp=${restrictedSettingsMode(app)}")
         appendLine("accessibilityEnabledSecure=${runCatching { android.provider.Settings.Secure.getInt(app.contentResolver, android.provider.Settings.Secure.ACCESSIBILITY_ENABLED, -1) }.getOrDefault(-1)}")
         appendLine("bambiServiceInEnabledList=${bambiServiceListed(app)}")

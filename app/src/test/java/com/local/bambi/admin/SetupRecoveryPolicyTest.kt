@@ -115,4 +115,13 @@ class SetupRecoveryPolicyTest {
         assertEquals(null, SetupRecoveryPolicy.originalForRetry("garbage", null))
         assertEquals(null, SetupRecoveryPolicy.originalForRetry("1", "garbage"))
     }
+
+    @Test
+    fun manualRestoreVerifiedAfterRead_distinguishesReadFailureFromNullValue() {
+        assertTrue(SetupRecoveryPolicy.manualRestoreVerifiedAfterRead("null", Result.success(null)))
+        assertTrue(SetupRecoveryPolicy.manualRestoreVerifiedAfterRead("1", Result.success("1")))
+        assertFalse(SetupRecoveryPolicy.manualRestoreVerifiedAfterRead("null", Result.success("1")))
+        assertFalse(SetupRecoveryPolicy.manualRestoreVerifiedAfterRead("null", Result.failure(RuntimeException("read failed"))))
+        assertFalse(SetupRecoveryPolicy.manualRestoreVerifiedAfterRead("1", Result.failure(RuntimeException("read failed"))))
+    }
 }

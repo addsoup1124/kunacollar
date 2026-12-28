@@ -23,6 +23,8 @@ import kotlinx.coroutines.launch
 object LimitWatchdog {
 
     private var job: Job? = null
+    @Volatile
+    private var appCtx: Context? = null
     private var lastKickAt = 0L
     private var lastPkg: String? = null
     private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
@@ -31,15 +33,46 @@ object LimitWatchdog {
     }
 
     fun start(ctx: Context) {
-        if (job?.isActive == true) return
         val app = ctx.applicationContext
-        job = CoroutineScope(SupervisorJob() + Dispatchers.Default).launch {
+        appCtx = app
+        if (job?.isActive == true) return
+        job = launchLoop(app)
+    }
+
+    /**
+     * 状态刚变成“需要拦人”时（开始播放扣留 / 进入锁定期 / 每日放行到期）立刻唤醒轮询，
+     * 不用等空闲休眠的 15 秒；否则关掉无障碍走用量访问兜底时会最多晚 15 秒才拦截。
+     */
+    fun kick() {
+        val app = appCtx ?: return
+        job?.cancel()
+        job = launchLoop(app)
+    }
+
+    private fun launchLoop(app: Context): Job =
+        CoroutineScope(SupervisorJob() + Dispatchers.Default).launch {
             while (true) {
-                delay(800)
+                // 电耗优化：空闲/无障碍正常时不每 800ms 空转。
+                //   - 没有任何扣留也没有锁定期：15s 才看一眼是否开始；
+                //   - 有扣留但无障碍服务正常：由无障碍事件处理，5s 才检查一次是否掉线；
+                //   - 无障碍不可用（这条通道真正顶班）：才按 1s 检查前台。
+                val active = Held.held || LockTerm.active
+                if (!active) {
+                    // 扣留结束/没扣留时把可能残留的悬浮拦截层收掉（空闲期每 15s 也顺手清一次）。
+                    // 悬浮层操作必须在主线程：这里只投递，不直接 removeView。
+                    mainHandler.post { runCatching { com.local.bambi.ui.BlockerOverlay.hide() } }
+                    lastPkg = null
+                    delay(15_000L)
+                    continue
+                }
+                if (BambiAccessibilityService.usable() || !UsageAccess.granted(app)) {
+                    delay(5_000L)
+                    continue
+                }
                 runCatching { tick(app) }
+                delay(1_000L)
             }
         }
-    }
 
     private suspend fun tick(ctx: Context) {
         // 没扣着东西、也不在锁定期：什么都不做，顺手把悬浮层收掉

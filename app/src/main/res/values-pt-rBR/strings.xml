@@ -824,6 +824,7 @@
     <string name="map_privacy_title">Buscar mapa online?</string>
     <string name="map_privacy_body">Este celular ainda não tem um mapa offline da sua localização atual. Ao continuar, as seguintes informações de localização serão enviadas aos serviços públicos de dados do OpenStreetMap (Overpass):\n\n• Localização: %1$s, %2$s\n• Área: cerca de %3$s km ao redor\n\nSeu endereço IP fica visível para eles como ao visitar um site comum. Se o primeiro serviço não responder, os seguintes serão tentados em ordem; a mesma localização pode ser enviada a vários provedores:\n%4$s\n\nEscolher “Ficar sem internet” não envia nenhuma localização; os mapas já baixados continuam disponíveis offline.</string>
     <string name="map_privacy_allow">Permitir busca online</string>
+    <string name="map_privacy_persistent_note">Ao escolher Permitir rede, o aparelho lembra dessa escolha: quando precisar baixar um mapa sem cache para outra área, enviará as coordenadas atuais diretamente, sem perguntar novamente. Ficar sem internet não salva o consentimento.</string>
     <string name="map_privacy_deny">Agora não</string>
     <string name="map_privacy_declined">Consulta de mapa online cancelada. Mapas armazenados em cache continuam disponíveis offline; toque para escolher novamente.</string>
     <string name="au_off_title">Não sai.</string>
@@ -843,6 +844,7 @@
     <string name="au_auto_failed">Falha ao colocar; tente novamente.</string>
     <string name="au_auto_confirm_title">Colocar a coleira?</string>
     <string name="au_auto_confirm_body">%1$s\n\nPara colocar é necessário Wi‑Fi. Após confirmar, o app conclui a configuração automaticamente, ativando temporariamente a depuração sem fio do celular se preciso e desligando-a depois. Se pedir para ativar a acessibilidade, siga as orientações. Não use o celular até a configuração terminar.</string>
+    <string name="au_batch_grant_security_note">O Bambi também tenta conceder alterar configurações seguras: usado apenas para restaurar automaticamente o serviço de acessibilidade deste app enquanto a coleira estiver sendo usada, e não para alterar outras configurações de segurança do sistema.\n\nCom a coleira em uso, período de bloqueio ativo ou ativação automática em andamento, após o Bambi iniciar uma solicitação de permissão, a acessibilidade pode confirmar automaticamente apenas diálogos do próprio app quando o texto do botão for exatamente Permitir. Nunca clica em Negar; se o texto não corresponder, você mesmo trata o diálogo.</string>
     <string name="au_auto_confirm_do_warning">O modo padrão assume algumas configurações do sistema: no Android 15+, o espaço privado será removido; apps clonados/duais serão restritos (novos clones não podem ser criados e os existentes podem deixar de funcionar). Para mantê-los, cancele e mude o modo para “Privado”.</string>
     <string name="au_batch_grant_disclosure">Durante a configuração, o Bambi tenta ativar automaticamente estas permissões: notificações, câmera, localização precisa/aproximada, conexão e busca Bluetooth, leitura de mídia de áudio (quando aplicável), acesso a Não perturbe, exibir sobre outros apps, alterar configurações do sistema, acesso ao uso, alarmes exatos, notificações em tela cheia, isenção da otimização de bateria e semelhantes. Nem todo celular/versão permite todas; vale o que a página de permissões do sistema mostrar. Permissões de dispositivos próximos e rede local continuam sendo pedidas separadamente em diálogos do sistema.\n\nAs permissões automáticas são tentadas depois da configuração básica e antes da verificação final. Se a última etapa falhar, algumas permissões já podem estar ativas. Você pode desativá-las em Sistema → Apps → Bambi → Permissões; algumas permissões especiais têm páginas próprias nas configurações do sistema.</string>
     <string name="au_auto_confirm_ok">Colocar</string>
@@ -954,4 +956,172 @@
     <string name="au_mode_switch_failed">A troca de modo não foi concluída e a coleira foi removida (não conta como retirada). Ligue a chave novamente para colocar.</string>
     <string name="au_mode_switch_failed_still">Falha ao trocar o modo; a coleira continua colocada (não conta como retirada). Verifique a depuração sem fio e a rede e tente novamente.</string>
     <string name="org_owner_name">Dono do Bambi</string>
+    <string name="map_layers_cd">Camadas e dados offline</string>
+
+    <string name="map_loading_env">Carregando ambiente próximo…</string>
+
+    <string name="map_online_env_retry">Ambiente online não carregado · toque para tentar novamente</string>
+
+    <string name="map_no_candidates_500">Nenhum candidato compatível em 500m (cobertura pública limitada)</string>
+
+    <string name="map_candidates_500">%1$d candidatos em 500m</string>
+
+    <string name="map_sheet_layers">Camadas e legenda</string>
+
+    <string name="map_show_names">Mostrar nomes (ShowNames)</string>
+
+    <string name="map_demo_range">Mostrar raio de exemplo de 500m</string>
+
+    <string name="map_offline_entry">Pacotes offline e fontes de dados ›</string>
+
+    <string name="map_jump_nearest_offline">Ir para o local público offline mais próximo</string>
+
+    <string name="map_legend_title">Legenda do mapa</string>
+
+    <string name="map_legend_shop">Supermercados / conveniências / shoppings</string>
+
+    <string name="map_legend_food">Restaurantes / cafés / fast food</string>
+
+    <string name="map_legend_public">Hospitais / farmácias / serviços públicos</string>
+
+    <string name="map_legend_park">Parques / lazer</string>
+
+    <string name="map_legend_hotel">Hotéis / hospedagem</string>
+
+    <string name="map_legend_candidate">Candidatos com anel de destaque; locais fora do raio ficam esmaecidos</string>
+
+    <string name="map_count_nearby">Locais de referência próximos: %1$d</string>
+
+    <string name="map_no_pack">Nenhum pacote offline carregado; apenas ambiente online e dados OSM dinâmicos.</string>
+
+    <string name="map_source_info">Fonte: snapshots públicos do Foursquare OS Places / Overture Places. Não verificado em tempo real; a cobertura é limitada e ausência não significa inexistência.</string>
+
+    <string name="map_import_pack">Importar pacote offline manualmente…</string>
+
+    <string name="map_cancel_download">Cancelar download</string>
+
+    <string name="map_retry_download">Tentar download novamente</string>
+
+    <string name="map_close">Fechar</string>
+
+    <string name="map_offline_title">Pacotes offline e fontes de dados</string>
+
+    <string name="map_detail_unknown_hours">Situação comercial: desconhecida</string>
+
+    <string name="map_detail_unknown_note">Não há horário legível; isso não significa que esteja fechado.</string>
+    <string name="map_offline_fetching">Obtendo pacote offline desta região…</string>
+
+    <string name="map_offline_indexing">Criando índice de locais próximos…</string>
+
+    <string name="map_offline_failed">Falha ao carregar pacote offline</string>
+
+    <string name="map_offline_cancelled">Download cancelado</string>
+
+    <string name="map_offline_importing">Lendo pacote offline local…</string>
+
+    <string name="map_offline_import_failed">Falha ao importar pacote offline (escolha um JSON de região válido)</string>
+    <string name="map_detail_brand">Marca: %1$s</string>
+
+    <string name="map_detail_category">Categoria: %1$s</string>
+
+    <string name="map_detail_distance">Distância em linha reta: %1$s</string>
+
+    <string name="map_detail_address">Endereço: %1$s</string>
+
+    <string name="map_detail_completeness">Completude dos dados: %1$s</string>
+
+    <string name="map_detail_source_unverified">Fonte: %1$s · não verificado em campo</string>
+
+    <string name="map_detail_snapshot_suffix"> · data dos dados %1$s</string>
+
+    <string name="map_detail_not_provided">Não fornecido</string>
+
+    <string name="map_snapshot_license">Horário do snapshot: %1$s\nLicença: Foursquare Apache-2.0 · Overture por fonte · OSM ODbL</string>
+
+    <string name="map_source_release_fallback">veja a versão da fonte</string>
+    <string name="map_imported_ok">Importado: %1$d locais no pacote, %2$d por perto</string>
+    <string name="map_legend_supermarket">Supermercado</string>
+
+    <string name="map_legend_convenience">Loja de conveniência</string>
+
+    <string name="map_legend_restaurant">Restaurante / fast food</string>
+
+    <string name="map_legend_cafe">Café / bar / padaria</string>
+
+    <string name="map_legend_pharmacy">Farmácia</string>
+
+    <string name="map_legend_school">Escola</string>
+
+    <string name="map_legend_hospital">Hospital</string>
+
+    <string name="map_legend_transit">Ônibus / metrô / balsa</string>
+
+    <string name="map_legend_parking">Estacionamento</string>
+
+    <string name="map_legend_toilets">Banheiro público</string>
+
+    <string name="map_legend_library">Biblioteca / museu</string>
+
+    <string name="map_legend_mall">Shopping / compras</string>
+
+    <string name="map_legend_other">Outros / não categorizado</string>
+    <string name="map_completeness_complete">Completo</string>
+
+    <string name="map_completeness_partial">Parcial</string>
+
+    <string name="map_completeness_minimal">Mínimo</string>
+
+    <string name="map_completeness_unknown">Desconhecido</string>
+
+    <string name="map_loading_base">Carregando mapa de ruas…</string>
+
+    <string name="map_base_failed">Falha ao carregar mapa de ruas</string>
+    <string name="map_cd_locate">Minha localização</string>
+
+    <string name="map_import_error_prefix">Erro: %1$s</string>
+
+    <string name="map_task_today">Tarefa de hoje</string>
+
+    <string name="map_task_here_done">Concluído no local</string>
+
+    <string name="map_task_no_perm">Localização não autorizada</string>
+
+    <string name="map_task_locating">Localizando…</string>
+
+    <string name="map_task_fetching_map">Obtendo mapa local…</string>
+
+    <string name="map_task_map_failed">Falha ao obter mapa</string>
+
+    <string name="map_task_arrived">Chegou</string>
+
+    <string name="map_task_distance_away">%1$s de distância</string>
+
+    <string name="map_task_turn">Siga %1$s, cerca de %2$s</string>
+
+    <string name="map_enable_location">Ativar localização</string>
+
+    <string name="map_retry_click">Toque para tentar novamente</string>
+
+    <string name="map_toggle_on">Ligado</string>
+
+    <string name="map_toggle_off">Desligado</string>
+
+    <string name="map_task_pin">Tarefa</string>
+
+    <string name="map_task_pin_arrived">Tarefa · chegou</string>
+    <string name="map_dir_n">N</string>
+
+    <string name="map_dir_ne">NE</string>
+
+    <string name="map_dir_e">L</string>
+
+    <string name="map_dir_se">SE</string>
+
+    <string name="map_dir_s">S</string>
+
+    <string name="map_dir_sw">SO</string>
+
+    <string name="map_dir_w">O</string>
+
+    <string name="map_dir_nw">NO</string>
 </resources>

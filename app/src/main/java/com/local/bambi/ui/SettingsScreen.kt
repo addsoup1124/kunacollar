@@ -8,6 +8,14 @@ import android.content.Intent
 import android.app.TimePickerDialog
 import androidx.core.content.FileProvider
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -104,6 +112,17 @@ private fun parentOf(p: SettingsPage): SettingsPage = when (p) {
    SettingsPage.SYSTEM_COMPAT -> SettingsPage.SYSTEM
 }
 
+/** 设置页层级：主列表 0，二级页 1，三级页 2。用来决定前进/返回的滑动方向。 */
+private fun settingsDepth(p: SettingsPage): Int {
+    var depth = 0
+    var cur = p
+    while (cur != SettingsPage.MAIN && depth < 5) {
+        cur = parentOf(cur)
+        depth++
+    }
+    return depth
+}
+
 /**
  * 设置 = 一级列表 + 子页。
  *
@@ -124,6 +143,8 @@ fun SettingsScreen(
     /** 从计划页的空音频卡直接进导入流程（拉起系统选择器）。 */
     openImport: Boolean = false,
     onImportOpened: () -> Unit = {},
+    /** 设置子页自己处理右滑返回，主页面才允许外层左右滑切 Tab。 */
+    onSubpageChange: (Boolean) -> Unit = {},
 ) {
     val ctx = LocalContext.current
     val store = remember { ScheduleStore(ctx) }
@@ -177,8 +198,13 @@ fun SettingsScreen(
     @Suppress("UNUSED_EXPRESSION")
     version
 
-    // 返回键：三级 → 二级 → 一级
-    BackHandler(enabled = page != SettingsPage.MAIN || editingPlanId != null) {
+    val isSubpage = page != SettingsPage.MAIN || editingPlanId != null
+    LaunchedEffect(isSubpage) { onSubpageChange(isSubpage) }
+    DisposableEffect(Unit) {
+        onDispose { onSubpageChange(false) }
+    }
+
+    fun goBackPage() {
         if (page == SettingsPage.EDITOR) {
             editingPlanId = null
             page = SettingsPage.RESOURCE
@@ -187,7 +213,38 @@ fun SettingsScreen(
         }
     }
 
-    when (page) {
+    // 返回键：三级 → 二级 → 一级
+    BackHandler(enabled = isSubpage) { goBackPage() }
+
+    // 课程编辑器自己有未保存确认（返回键走编辑器的 requestBack）；编辑页不接管右滑返回，
+    // 免得一滑就把未保存的修改/正在导入的曲目丢掉。
+    val swipeBackEnabled = isSubpage && page != SettingsPage.EDITOR && editingPlanId == null
+    Box(Modifier.fillMaxSize().horizontalPageSwipe(enabled = swipeBackEnabled) { dir ->
+        // 设置子页只响应右滑返回；左滑不跨页，避免从三级页误跳到主级 Tab。
+        if (dir < 0) goBackPage()
+    }) {
+    AnimatedContent(
+        targetState = page,
+        transitionSpec = {
+            val fromDepth = settingsDepth(initialState)
+            val toDepth = settingsDepth(targetState)
+            if (fromDepth == toDepth) {
+                fadeIn(tween(180)) togetherWith fadeOut(tween(140))
+            } else {
+                // 进入更深的页面：新页从右滑入；返回：新页从左滑入。
+                val dir = if (toDepth > fromDepth) 1 else -1
+                (slideInHorizontally(tween(260, easing = FastOutSlowInEasing)) { full ->
+                    full * dir / 5
+                } + fadeIn(tween(200))) togetherWith
+                    (slideOutHorizontally(tween(260, easing = FastOutSlowInEasing)) { full ->
+                        -full * dir / 5
+                    } + fadeOut(tween(160)))
+            }
+        },
+        label = "settingsPages",
+        modifier = Modifier.fillMaxSize(),
+    ) { currentPage ->
+    when (currentPage) {
         SettingsPage.MAIN -> SettingsMain(
             ctx = ctx,
             course = course,
@@ -311,6 +368,8 @@ fun SettingsScreen(
 
         // ---- 帮助 ----
         SettingsPage.HELP -> SettingsHelp(onBack = { page = SettingsPage.MAIN })
+    }
+    }
     }
 }
 

@@ -86,4 +86,21 @@ class SecurityGuardsTest {
         assertNull(SecurityGuards.validateHttpsChatEndpoint("https://api.example.com/v1#frag"))
         assertNull(SecurityGuards.validateHttpsChatEndpoint(""))
     }
+
+    @Test
+    fun detectImageFormat_usesMagicBytesNotFileName() {
+        assertEquals(
+            SecurityGuards.ImageFormat("jpg", "image/jpeg"),
+            SecurityGuards.detectImageFormat(byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte())),
+        )
+        assertEquals(
+            SecurityGuards.ImageFormat("png", "image/png"),
+            SecurityGuards.detectImageFormat(byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)),
+        )
+        val webp = "RIFF1234WEBP".toByteArray()
+        assertEquals(SecurityGuards.ImageFormat("webp", "image/webp"), SecurityGuards.detectImageFormat(webp))
+        assertEquals(SecurityGuards.ImageFormat("gif", "image/gif"), SecurityGuards.detectImageFormat("GIF89a".toByteArray()))
+        assertNull(SecurityGuards.detectImageFormat("not an image".toByteArray()))
+        assertNull(SecurityGuards.detectImageFormat(ByteArray(0)))
+    }
 }

@@ -17,7 +17,15 @@ class LockTermReturnReceiver : BroadcastReceiver() {
                         // 锁定期内整期扣住；补起执行通道，不能等用户先打开 Bambi。
                         Held.holdForTerm(app)
                         LimitWatchdog.start(app)
-                        BambiAccessibilityService.reenableWithGrantedPermission(app)
+                        if (!com.local.bambi.startup.AccessibilityCompatExemption.isActive(app)) {
+                            BambiAccessibilityService.reenableWithGrantedPermission(app)
+                        } else {
+                            // 豁免期还没过：到期闹钟可能被清掉，这里补排一次。
+                            com.local.bambi.startup.AccessibilityCompatExemption.scheduleWake(
+                                app,
+                                com.local.bambi.startup.AccessibilityCompatExemption.until(app),
+                            )
+                        }
                         android.util.Log.i("LockTerm", "daily release window expired; enforcement re-engaged")
                     }
                 }

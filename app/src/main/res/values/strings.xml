@@ -234,7 +234,7 @@
     <string name="lock_blocked_body">锁定期内，接管设置、锁打卡、锁定期内的设置与课程模式均不可修改。\n\n结束本期只有两项操作：完成本期全部每日音频并输入解除码，或使用「重置进度」（结束本期、清空本轮进度，并记录一次放弃）。</string>
     <string name="lock_blocked_ok">知道了</string>
     <string name="m_lock_checkin">锁打卡</string>
-    <string name="m_lock_checkin_desc">听完当天音频后拍照，AI 判定通过才计入打卡</string>
+    <string name="m_lock_checkin_desc">听完当天音频后拍照：本机模型先判，通过即计入；本机没通过时会再用已配置的接口判一次</string>
     <string name="m_lock_checkin_off">关：听完当天音频直接打卡，不验证</string>
     <string name="m_lock_checkin_api">需在「设置 → API 设置」中配置接口。</string>
     <string name="m_sec_playback">播放期间</string>
@@ -340,15 +340,15 @@
     <string name="r_span">用时</string>
     <string name="r_zero_min">0 分</string>
     <string name="l_title">锁</string>
-    <string name="l_off">锁打卡未开启</string>
+    <string name="l_off">锁打卡还没开启</string>
 <string name="l_off_module">先在「设置 → 界面」里打开「锁」模块。</string>
     <string name="l_off_how1">在「设置 → 接管 → 锁打卡」开启。开启后当天音频听完</string>
     <string name="l_off_how2">需要拍照验证戴锁，通过了才算今天的打卡。</string>
-<string name="l_lv_immersive">沉浸档：打开「锁打卡」后，验证通过才算当天打卡</string>
-    <string name="l_lv_restrained">约束档：打开「锁打卡」后，验证通过才算当天打卡</string>
-    <string name="l_lv_dom">支配档：打开「锁打卡」后，验证通过才算当天打卡</string>
+    <string name="l_lv_immersive">当前为沉浸档 · 开启锁打卡后，验证通过才计入今日打卡</string>
+    <string name="l_lv_restrained">当前为约束档 · 开启锁打卡后，验证通过才计入今日打卡</string>
+    <string name="l_lv_dom">当前为支配档 · 开启锁打卡后，验证通过才计入今日打卡</string>
     <string name="l_history">验证记录</string>
-    <string name="l_history_empty">暂无记录。</string>
+    <string name="l_history_empty">还没有验证记录。</string>
     <string name="l_pass">验证通过</string>
     <!-- 播放链路带插值的文案 -->
     <string name="p_sleep_left">定时停止 剩余 %1$s</string>
@@ -392,23 +392,26 @@
     <string name="c_link">播放前建立连接</string>
     <string name="c_link_desc">播放前先连接设备；连接失败则不播放</string>
     <string name="c_no_timeline">暂不可用</string>
-    <string name="v_pass_done">验证通过，已经补上今天的打卡。</string>
-    <string name="v_pass_daily_code">锁定期进行中：今日放行码 %1$s，输入后放行 24 小时（设置 → 接管 → 锁定期）。</string>
-    <string name="v_pass_term_code">锁定期已走满：期末解除码 %1$s（设置 → 接管 → 锁定期）。</string>
-    <string name="v_unclear">看不清，重拍一张试试：</string>
-    <string name="v_fail">没通过：</string>
-    <string name="v_cancelled">取消了拍照。</string>
-    <string name="v_no_camera">没有相机权限。可以改用「从相册选」。</string>
+    <string name="v_pass_done">验证通过，今天的打卡已记上。</string>
+    <string name="v_pass_daily_code">锁定期进行中：今日放行码 %1$s，输入后可放行 24 小时（设置 → 接管 → 锁定期）。</string>
+    <string name="v_pass_term_code">锁定期已完成：期末解除码 %1$s（设置 → 接管 → 锁定期）。</string>
+    <string name="v_unclear">照片不够清楚，请重拍一张：</string>
+    <string name="v_fail">这次没通过：</string>
+    <string name="v_cancelled">已取消拍照。</string>
+    <string name="v_no_camera">没有相机权限，可以改用「从相册选择」。</string>
     <string name="v_title">锁打卡</string>
     <string name="v_today_pass">今天已通过</string>
     <string name="v_pending">待验证</string>
     <string name="v_unverified">未验证</string>
-    <string name="v_done_today">今天已经验证通过了。</string>
-    <string name="v_not_yet">今天未验证。照片由 AI 判定是否佩戴；听完当天音频后验证通过才计入打卡</string>
-    <string name="v_no_api">接口未配置：在「设置 → API 设置」填好 Key、地址与支持图片的模型</string>
-    <string name="v_checking">判定中…</string>
+    <string name="v_done_today">今天已经通过验证了；仍可再次拍照或选图验证，通过的照片会追加到展览柜的今天。</string>
+    <string name="v_not_yet">今天还没验证。照片先在本机离线判断是否佩戴；本机没通过且配置了 AI 接口时，会再用接口判一次。听完今天的音频并验证通过后，才计入今日打卡。</string>
+    <string name="v_no_api">还没配置 AI 接口。请到「设置 → API 设置」填写 Key、地址，并选择支持图片的模型。</string>
+    <string name="v_no_judge">判定模型不可用，也没有配置 AI 接口。请重新安装 App，或到「设置 → API 设置」配置接口。</string>
+    <string name="v_api_fallback">本机模型不可用：这次会用已配置的 API 判定，照片会发送到接口。</string>
+    <string name="v_api_second_check">本机模型先判，通过就直接计入；本机没通过时会再用已配置的接口判一次，照片会发送到接口。</string>
+    <string name="v_checking">验证中…</string>
     <string name="v_take_photo">拍照验证</string>
-    <string name="v_pick_gallery">从相册选</string>
+    <string name="v_pick_gallery">从相册选择</string>
     <string name="k_pick_provider">选择 AI 服务商</string>
     <string name="k_provider_desc">每家独立保存 Key / 地址 / 模型，切换不会互相覆盖</string>
     <string name="k_hide_key">隐藏 Key</string>
@@ -430,9 +433,9 @@
     <string name="b_hint_released">母狗还在放行里，还剩 %1$d 小时 %2$d 分。</string>
     <string name="b_tag_held">%1$s · 被 BAMBI 扣着</string>
     <string name="v_pass_reason">验证通过：%1$s</string>
-    <string name="v_service_down">服务不可用，稍后重试：%1$s</string>
+    <string name="v_service_down">判定暂时不可用，请稍后再试：%1$s</string>
     <string name="v_unknown_error">未知错误</string>
-    <string name="v_pending_note">DAY %1$d 已听完，还差一次戴锁验证</string>
+    <string name="v_pending_note">DAY %1$d 已听完，还差一次戴锁验证。</string>
     <string name="k_provider_cfg">%1$s 配置</string>
     <string name="k_ok_reply">连接成功，模型回复：%1$s</string>
     <string name="k_fail">失败：%1$s</string>
@@ -550,6 +553,9 @@
 <string name="uf_need_level">切到约束或支配档后才生效</string>
     <string name="lv_unclear_wear">画面看不清是否佩戴</string>
     <string name="lv_not_worn">判定为没有佩戴</string>
+    <string name="lv_local_worn">本机模型：已识别到正确佩戴</string>
+    <string name="lv_local_unclear">本机模型拿不准，请靠近一点、在更清楚的光线下重拍一张</string>
+    <string name="lv_local_not_worn">本机模型：没有识别到佩戴的锁</string>
     <string name="lv_yes">是</string>
     <string name="lv_uncertain">不确定</string>
     <string name="lv_cant_see">看不清</string>
@@ -647,7 +653,7 @@
     <string name="help_term_body">设置 → 接管 → 锁定期（仅「支配」档）：选择 1、3、7 天或「完成本轮计划」；开始后自动开启「限制应用」与「手机制服」。\n只有当天音频完整播放才推进一天；漏一天不推进，补上后继续。\n期内档位固定在「支配」；接管设置、锁打卡、锁定期内设置与课程模式不可修改。\n放行：当天完整播放后，若开启「完成校验」在锁定期卡片输入当日放行码，自播放完成起 24 小时内不拦截；未开启则自动放行 24 小时。走满整期后输入解除码结束。\n中止：唯一方式是「重置进度」——结束本期、清空本轮进度并记录一次放弃。</string>
 
     <string name="help_checkin_title">锁打卡</string>
-<string name="help_checkin_body">设置 → 接管 → 锁打卡：需先在 设置 → API 设置 配好接口，三个档位都可开关。\n流程：当天音频完整播放后不直接打卡；到「锁」页拍照上传戴锁照片，判定通过后补记打卡。\n锁定期内该开关不可修改。</string>
+    <string name="help_checkin_body">设置 → 接管 → 锁打卡：三个档位都可开关。\n流程：当天音频完整播放后不直接打卡；到「锁」页拍照（或从相册选一张今天的照片），照片先在本机离线判断是否佩戴锁——本机通过就直接计入打卡，不花接口钱；本机没通过（拿不准/没识别到）或本机模型不可用时，如果「设置 → API 设置」已配好接口，会再用接口判一次，照片会发送到接口，以接口结论为准；接口调用失败时退回本机结论。判定通过后补记打卡。\n锁定期内该开关不可修改。</string>
 
     <string name="help_coyote_title">郊狼</string>
     <string name="help_coyote_body">设置 → 郊狼。\n连接测试：连接设备后输出 2 秒，随后归零并断开。\n强度上限：整体最大强度 0–200。\n播放联动：开始播放前先连接设备，连接成功才进入播放；连接失败不进入。</string>
@@ -709,24 +715,29 @@
     <string name="ed_clear_progress_badge">已修改层级，本轮打卡将清空</string>
     <string name="help_import_title">导入课程、壁纸与添加曲目</string>
     <string name="help_import_body">音频包：设置 → 资源管理 → 导入音频包，选音频 zip 或单个 / 多个音频文件，程序会自动识别课程结构。\n壁纸包：设置 → 资源管理 → 导入壁纸包，选壁纸包 zip。\n编辑：设置 → 资源管理 → 课程行「编辑」。长按曲目拖动排序；拖到别天即换天；拖到垃圾桶删除。每天下方「＋ 添加曲目」可从手机选 mp3 / m4a / aac / ogg / flac / wav 加入该天，点右上「保存」生效。\n改课程名 / 天名 / 曲名不影响打卡；增删曲目或改动层级会清空本轮打卡。\n想换官方课程里的某首音频：在编辑里删除旧曲目，再点「＋ 添加曲目」选自己的音频，保存即可。</string>
-    <string name="v_time_wrong_day">照片拍摄时间不是今天（读到 %1$s）</string>
-    <string name="v_time_too_old">照片超过 1 小时（%1$s），请重拍</string>
-    <string name="v_time_unknown">读不到拍摄时间，请用相机现拍</string>
+    <string name="v_time_wrong_day">照片不是今天拍的（读到 %1$s）。</string>
+    <string name="v_time_too_old">照片拍摄已超过 1 小时（%1$s），请重拍。</string>
+    <string name="v_time_unknown">读不到照片的拍摄时间，请用相机现拍。</string>
     <string name="gl_title">展览柜</string>
     <string name="gl_count">%1$d / %2$d</string>
-    <string name="gl_used">已用 %1$s</string>
-    <string name="gl_empty">暂无照片。每次通过验证都会自动留档。</string>
+    <string name="gl_used">占用 %1$s</string>
+    <string name="gl_empty">还没有照片。每次验证通过后，照片会自动留在这里。</string>
     <string name="gl_archived">往期存档</string>
     <string name="gl_archive_batch">%1$s · %2$d 张</string>
+    <string name="gl_archive_batch_round">第 %1$d 轮 · %2$s · %3$d 张</string>
     <string name="gl_view_title">DAY %1$d · %2$s</string>
+    <string name="gl_photos_count">%1$d 张</string>
+    <string name="gl_photo_index">%1$d / %2$d</string>
+    <string name="gl_prev">上一张</string>
+    <string name="gl_next">下一张</string>
     <string name="gl_share">分享 / 导出</string>
-    <string name="gl_share_title">导出照片</string>
-    <string name="gl_share_body">选择导出方式（只生成临时副本，不会修改归档原图）：\n\n• 保留原始信息：保留拍摄设备、时间、地点等照片信息。\n• 移除敏感信息：自动校正拍摄方向后重新保存，不携带设备、地点、拍摄时间等信息。</string>
+    <string name="gl_share_title">导出这张照片</string>
+    <string name="gl_share_body">导出只会生成临时副本，不会修改归档原图。\n\n• 移除敏感信息：自动校正拍摄方向后重新保存，不携带设备、地点、拍摄时间等信息。\n• 保留原始信息：保留拍摄设备、时间、地点等照片信息。</string>
     <string name="gl_share_keep">保留原始信息</string>
     <string name="gl_share_strip">移除敏感信息</string>
     <string name="gl_export_failed">导出失败，请重试</string>
     <string name="gl_del_title">删除这张照片？</string>
-    <string name="gl_del_body">只删 App 里的这一份，相册里的原图不受影响。</string>
+    <string name="gl_del_body">只删除 App 里保存的这一份，相册里的原图不受影响。</string>
     <string name="res_title">资源管理</string>
     <string name="res_subtitle">音频包 · 壁纸包</string>
     <string name="res_audio_section">音频包</string>
@@ -873,6 +884,7 @@
     <string name="map_privacy_title">联网获取地图？</string>
     <string name="map_privacy_body">这台手机还没有当前位置的离线地图。继续需要把下面的位置信息发送给公开的 OpenStreetMap 地图数据服务（Overpass）：\n\n• 位置坐标：%1$s, %2$s\n• 周边范围：约 %3$s km\n\n你的网络 IP 地址也会像访问普通网站一样被对方看到。如果第一个服务没有响应，会依次尝试下列服务，同一位置信息可能发送给多家服务商：\n%4$s\n\n选择「暂不联网」不会发送任何位置信息，已下载的地图仍可离线使用。</string>
     <string name="map_privacy_allow">允许联网</string>
+    <string name="map_privacy_persistent_note">点「允许联网」后，本机会记住这项选择：以后在其他位置需要下载无缓存的地图时，会直接联网发送当时的位置坐标，不再逐次询问。选择「暂不联网」不会保存同意。</string>
     <string name="map_privacy_deny">暂不联网</string>
     <string name="map_privacy_declined">已取消地图联网查询；已缓存的地图仍可离线使用，点击可再次选择是否联网。</string>
     <string name="au_off_title">摘不下来。</string>
@@ -894,6 +906,7 @@
     <string name="au_auto_failed">佩戴失败，请重试。</string>
     <string name="au_auto_confirm_title">佩戴项圈？</string>
     <string name="au_auto_confirm_body">%1$s\n\n佩戴需要连接 Wi-Fi。确认后会自动完成绑定，过程中可能临时打开手机的无线调试，完成后自动关闭；如提示需要开启无障碍，按指引操作即可。完成前请不要操作手机。</string>
+    <string name="au_batch_grant_security_note">另会尝试授予「安全设置修改权限」：仅用于项圈佩戴期间自动恢复本应用的无障碍服务，不用于修改其它系统安全设置。\n\n在项圈佩戴/锁定期或自动激活时，本应用刚发起权限请求后，辅助功能可能仅在系统权限弹窗按钮明确为「允许」且属于本应用时自动确认；不会点击拒绝，文案不匹配时仍由你手动处理。</string>
     <string name="au_auto_confirm_do_warning">标准模式会接管部分系统设置：Android 15 以上的私密空间会被移除；应用分身 / 双开会被限制（无法新建，已有分身也可能不可用）。要保留它们，请取消并把模式改为「私密」。</string>
     <string name="au_batch_grant_disclosure">绑定过程中，Bambi 会尝试自动开启以下权限：通知、相机、精确/大致位置、蓝牙连接与扫描、读取音频媒体（适用时）、勿扰访问、悬浮窗、修改系统设置、使用情况访问、精确闹钟、全屏通知意图、电池优化白名单等。不是所有手机/系统都能成功，以系统权限页实际显示为准。附近设备、本地网络权限仍由系统弹窗单独向你询问。\n\n自动授权是在绑定基本完成后进行的；如果最后一步绑定没有成功，部分权限可能已经打开。你可以在系统「应用信息 → 权限」中逐项关闭；部分特殊权限需在对应的系统设置页关闭。</string>
     <string name="au_auto_confirm_ok">佩戴</string>
@@ -923,6 +936,8 @@
     <string name="s_compat_title">银行或支付 App 打不开？</string>
     <string name="s_compat_body">部分银行、支付 App 发现已启用的第三方无障碍服务后会拒绝运行或提示风险。这是对方的安全策略，与本应用是否联网无关，应用也无法绕过。\n\n临时处理：在系统无障碍设置里关闭「Bambi」。关闭后，壁纸、图标、铃声、提醒与锁定照常；拦截应用改用「使用情况访问」继续工作（可能稍慢）；自动激活流程与基于无障碍的即时拦截需要重新开启无障碍。\n\n如果关闭后银行 App 仍拒绝运行，再检查开发者选项、USB 调试或其它已启用的无障碍服务。</string>
     <string name="s_compat_open">打开系统无障碍设置</string>
+    <string name="s_compat_exempt_long">当前佩戴项圈或处于锁定期：从本页跳去关闭「Bambi」无障碍后，15 分钟内不会被自动重新开启。</string>
+    <string name="s_compat_exempt_short">从本页跳去关闭「Bambi」无障碍后，3 分钟内不会被自动重新开启。</string>
     <string name="help_compat_title">银行 / 支付 App 与无障碍</string>
     <string name="help_compat_body">银行或支付 App 提示无障碍风险时：\n设置 → 系统 → 敏感应用兼容 → 打开系统无障碍设置 → 找到并关闭「Bambi」（HyperOS / MIUI 在 通用 → 已下载的应用）。关闭后银行 App 应能打开；壁纸、图标、铃声、提醒与锁定照常，拦截应用改用「使用情况访问」（可能稍慢）；自动激活流程需要重新开启无障碍。\n这是对方的安全策略，与本应用是否联网无关，无法绕过；仍被拦再检查开发者选项、USB 调试和其它无障碍服务。</string>
     <string name="help_start_body">⓪ 先连接 Wi-Fi：自动佩戴使用无线调试，只支持 Wi-Fi / 以太网（移动数据不行）。\n① 权限：设置 → 系统 → 权限可点「补齐权限」或单项「去开启」；戴着项圈时该页只读，佩戴项圈时会自动补全全部权限。\n② 无障碍（自动佩戴项圈前需手动开一次）：点项圈开关后若未开启，会先弹出开启指引。在系统设置搜「无障碍」或「辅助功能」（HyperOS / MIUI 通常在 设置 → 更多设置 → 无障碍，页面标题为「辅助功能」）→ 通用 → 滑到最底「已下载的应用」→ 打开「Bambi」→ 确认；原生 Android：设置 → 无障碍 → 已下载的服务（或已安装的服务）→ 打开「Bambi」；三星 One UI：设置 → 辅助功能 → 已安装的应用（或已下载的服务）→ 打开「Bambi」。开启后返回，会自动继续。\n③ 佩戴项圈：设置 → 系统 → 项圈 → 打开开关 → 确认「佩戴项圈？」。确认后请勿操作手机；佩戴后 App 内不能解除。\n④ 导入音频：设置 → 资源管理 → 导入音频包，再回 计划 页选择课程。\n⑤ 银行 / 支付 App 打不开时，见最后一条「银行 / 支付 App 与无障碍」。</string>
@@ -995,7 +1010,7 @@
     <string name="au_mode_got_it">知道了</string>
     <string name="s_diag_export">导出诊断报告</string>
     <string name="s_diag_copy">复制诊断报告</string>
-    <string name="s_diag_export_desc">报告包含版本/设备、项圈与管理员状态、用户限制（私密空间 / 应用分身）、网络与无线调试状态、SIM 状态、最近激活失败原文、最近导入失败原文与导入流水、无障碍状态、权限体检和最近日志。可保存为文本文件发给我们排查。</string>
+    <string name="s_diag_export_desc">报告包含版本/设备、项圈与管理员状态、用户限制（私密空间 / 应用分身）、网络与无线调试状态、SIM 状态、最近激活失败原文、最近导入失败原文与导入流水、锁打卡本机判定统计（不含照片）、无障碍状态、权限体检和最近日志。可保存为文本文件发给我们排查。</string>
     <string name="s_diag_export_failed">导出失败，请重试。</string>
     <string name="s_diag_export_failed_reason">导出失败：%1$s</string>
     <string name="s_diag_copied">诊断报告已复制</string>
@@ -1010,4 +1025,219 @@
     <string name="au_mode_switch_failed">模式切换未完成，项圈当前已解除（本次不计次数）。可重新打开开关佩戴。</string>
     <string name="au_mode_switch_failed_still">模式切换失败，项圈仍在佩戴（本次不计次数）。请检查无线调试和网络后重试。</string>
     <string name="org_owner_name">Bambi 的饲主</string>
+    <string name="map_layers_cd">图层与离线数据</string>
+
+    <string name="map_loading_env">正在加载附近环境…</string>
+
+    <string name="map_online_env_retry">在线环境未加载 · 点按重试</string>
+
+    <string name="map_no_candidates_500">当前 500m 范围暂无匹配候选（公开数据覆盖有限）</string>
+
+    <string name="map_candidates_500">当前 500m 范围内有 %1$d 个候选地点</string>
+
+    <string name="map_sheet_layers">图层与图例</string>
+
+    <string name="map_show_names">显示商家名称（ShowNames）</string>
+
+    <string name="map_demo_range">显示 500m 范围示例</string>
+
+    <string name="map_offline_entry">离线区域包与数据来源 ›</string>
+
+    <string name="map_jump_nearest_offline">跳转到最近离线公开点</string>
+
+    <string name="map_legend_title">地图图例</string>
+
+    <string name="map_legend_shop">超市 / 便利店 / 商场</string>
+
+    <string name="map_legend_food">餐厅 / 咖啡 / 快餐</string>
+
+    <string name="map_legend_public">医院 / 药店 / 公共设施</string>
+
+    <string name="map_legend_park">公园 / 休闲</string>
+
+    <string name="map_legend_hotel">酒店 / 住宿</string>
+
+    <string name="map_legend_candidate">候选高亮外圈；范围外地点淡化</string>
+
+    <string name="map_count_nearby">当前附近参考地点：%1$d 个</string>
+
+    <string name="map_no_pack">尚未加载离线区域包，当前仅显示在线环境层与动态 OSM 数据。</string>
+
+    <string name="map_source_info">来源：Foursquare OS Places / Overture Places 公开快照。未实时核验；公开数据覆盖有限，缺少记录不代表现实中没有地点。</string>
+
+    <string name="map_import_pack">手动导入离线包…</string>
+
+    <string name="map_cancel_download">取消下载</string>
+
+    <string name="map_retry_download">重试下载</string>
+
+    <string name="map_close">关闭</string>
+
+    <string name="map_offline_title">离线区域包与数据来源</string>
+
+    <string name="map_detail_unknown_hours">营业信息：未知</string>
+
+    <string name="map_detail_unknown_note">未提供可解析营业时间，不代表当前未营业。</string>
+    <string name="map_offline_fetching">正在获取当前区域离线包…</string>
+
+    <string name="map_offline_indexing">正在建立附近地点索引…</string>
+
+    <string name="map_offline_failed">离线区域包加载失败</string>
+
+    <string name="map_offline_cancelled">已取消下载</string>
+
+    <string name="map_offline_importing">正在读取本地离线包…</string>
+
+    <string name="map_offline_import_failed">导入离线包失败（请选择有效的区域 JSON 包）</string>
+    <string name="map_detail_brand">品牌：%1$s</string>
+
+    <string name="map_detail_category">类别：%1$s</string>
+
+    <string name="map_detail_distance">直线距离：%1$s</string>
+
+    <string name="map_detail_address">地址：%1$s</string>
+
+    <string name="map_detail_completeness">数据完整度：%1$s</string>
+
+    <string name="map_detail_source_unverified">来源：%1$s · 未实地核验</string>
+
+    <string name="map_detail_snapshot_suffix"> · 数据时间 %1$s</string>
+
+    <string name="map_detail_not_provided">未提供</string>
+
+    <string name="map_snapshot_license">快照时间：%1$s\n许可：Foursquare Apache-2.0 · Overture 逐来源许可 · OSM ODbL</string>
+
+    <string name="map_source_release_fallback">见数据源发布版本</string>
+    <string name="map_imported_ok">导入成功：离线包共 %1$d 条，当前附近 %2$d 条</string>
+    <string name="map_legend_supermarket">超市</string>
+
+    <string name="map_legend_convenience">便利店</string>
+
+    <string name="map_legend_restaurant">餐厅 / 快餐</string>
+
+    <string name="map_legend_cafe">咖啡 / 酒吧 / 烘焙</string>
+
+    <string name="map_legend_pharmacy">药店</string>
+
+    <string name="map_legend_school">学校</string>
+
+    <string name="map_legend_hospital">医院</string>
+
+    <string name="map_legend_transit">公交 / 地铁 / 轮渡</string>
+
+    <string name="map_legend_parking">停车场</string>
+
+    <string name="map_legend_toilets">公共厕所</string>
+
+    <string name="map_legend_library">图书馆 / 博物馆</string>
+
+    <string name="map_legend_mall">商场 / 购物</string>
+
+    <string name="map_legend_other">其他 / 未分类</string>
+    <string name="map_completeness_complete">完整</string>
+
+    <string name="map_completeness_partial">部分</string>
+
+    <string name="map_completeness_minimal">最少</string>
+
+    <string name="map_completeness_unknown">未知</string>
+
+    <string name="map_loading_base">正在加载街道底图…</string>
+
+    <string name="map_base_failed">街道底图加载失败</string>
+    <string name="map_cd_locate">回到我的位置</string>
+
+    <string name="map_import_error_prefix">错误：%1$s</string>
+
+    <string name="map_task_today">今日任务</string>
+
+    <string name="map_task_here_done">原地完成</string>
+
+    <string name="map_task_no_perm">未授权定位</string>
+
+    <string name="map_task_locating">定位中…</string>
+
+    <string name="map_task_fetching_map">正在获取本地地图…</string>
+
+    <string name="map_task_map_failed">地图获取失败</string>
+
+    <string name="map_task_arrived">已到达</string>
+
+    <string name="map_task_distance_away">%1$s 外</string>
+
+    <string name="map_task_turn">朝%1$s走，约 %2$s</string>
+
+    <string name="map_enable_location">开启定位</string>
+
+    <string name="map_retry_click">点击重试</string>
+
+    <string name="map_toggle_on">开</string>
+
+    <string name="map_toggle_off">关</string>
+
+    <string name="map_task_pin">任务</string>
+
+    <string name="map_task_pin_arrived">任务·到了</string>
+    <string name="map_task_accepted">已接取任务</string>
+    <string name="map_task_no_place">无需地点</string>
+    <string name="map_task_need_travel">需要外出</string>
+    <string name="map_task_empty_title">还没有接取任务</string>
+    <string name="map_task_empty_body">到论坛的任务帖里接取后，这里会同步显示。</string>
+    <string name="map_task_open_detail">查看详情</string>
+    <string name="map_task_detail_title">任务详情</string>
+    <string name="map_task_detail_place">地点要求</string>
+    <string name="map_task_detail_duration">预计时长</string>
+    <string name="map_task_detail_status">状态</string>
+    <string name="map_task_detail_accepted">已接取</string>
+    <string name="map_task_detail_source">来自论坛任务</string>
+    <string name="map_task_detail_close">关闭</string>
+    <string name="map_task_duration">约 %1$d 分钟</string>
+    <string name="map_task_kicker">任务</string>
+    <string name="map_task_mark_complete">标记完成</string>
+    <string name="map_task_completed_toast">已完成</string>
+    <string name="map_task_detail_intensity">强度</string>
+    <string name="map_task_take_photo">拍照交任务</string>
+    <string name="map_task_arrive_to_photo">到达任务地点后可拍照</string>
+    <string name="map_task_photo_saved">照片已保存，任务完成</string>
+    <string name="map_task_capture_cancelled">已取消拍摄</string>
+    <string name="map_task_proof_failed">保存失败，任务未完成</string>
+    <string name="map_task_no_camera_perm">没有相机权限，无法拍照</string>
+    <string name="map_task_proof_hint_photo">完成后回到地图任务卡拍一张照片交上来，AI 判定通过才算完成（到达范围后按钮可用）。</string>
+    <string name="map_task_verifying">AI 判定中…</string>
+    <string name="map_task_need_ai">未配置判定接口（设置 → API 设置）</string>
+    <string name="map_task_verify_pass">判定通过，任务完成</string>
+    <string name="map_task_verify_pass_reason">判定通过：%1$s，任务完成</string>
+    <string name="map_task_verify_reject">未通过：%1$s，可以重拍再交</string>
+    <string name="map_task_verify_uncertain">无法确认：%1$s，可以重拍再交</string>
+    <string name="map_task_verify_failed">判定请求失败：%1$s</string>
+    <string name="map_task_verify_unknown">没有给出理由</string>
+    <string name="map_task_range">到达范围 %1$d 米内</string>
+    <string name="map_task_detail_range">到达范围</string>
+    <string name="map_task_range_value">半径 %1$d 米内</string>
+    <string name="map_task_timer_wait_range">到达范围内自动开始计时</string>
+    <string name="map_task_timer_running">计时中：还剩 %1$s</string>
+    <string name="map_task_timer_done">时间到，可以交任务了</string>
+    <string name="map_task_timer_ing">计时中…</string>
+    <string name="map_task_place_point">点位</string>
+    <string name="map_task_place_area">范围</string>
+    <string name="map_task_detail_place_type">地点类型</string>
+    <string name="map_task_place_type_point">点位（到达后待在原地）</string>
+    <string name="map_task_place_type_area">范围（圈内可以走动）</string>
+    <string name="map_task_detail_grace">离开宽限</string>
+    <string name="map_task_grace_value">%1$d 秒内回到范围不暂停计时</string>
+    <string name="map_dir_n">北</string>
+
+    <string name="map_dir_ne">东北</string>
+
+    <string name="map_dir_e">东</string>
+
+    <string name="map_dir_se">东南</string>
+
+    <string name="map_dir_s">南</string>
+
+    <string name="map_dir_sw">西南</string>
+
+    <string name="map_dir_w">西</string>
+
+    <string name="map_dir_nw">西北</string>
 </resources>

@@ -33,8 +33,16 @@ class BootReceiver : BroadcastReceiver() {
                     if (com.local.bambi.admin.DeviceOwner.isOwner(ctx) ||
                         com.local.bambi.immersive.LockTerm.active
                     ) {
-                        com.local.bambi.immersive.BambiAccessibilityService
-                            .reenableWithGrantedPermission(ctx)
+                        if (com.local.bambi.startup.AccessibilityCompatExemption.isActive(ctx)) {
+                            // 还在兼容豁免期：不恢复无障碍，但要补排到期闹钟（开机后旧闹钟失效）。
+                            com.local.bambi.startup.AccessibilityCompatExemption.scheduleWake(
+                                ctx,
+                                com.local.bambi.startup.AccessibilityCompatExemption.until(ctx),
+                            )
+                        } else {
+                            com.local.bambi.immersive.BambiAccessibilityService
+                                .reenableWithGrantedPermission(ctx)
+                        }
                     }
                 }
             }

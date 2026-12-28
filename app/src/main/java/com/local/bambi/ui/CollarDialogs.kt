@@ -233,6 +233,13 @@ internal fun CollarConfirmDialog(
                         lineHeight = 19.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        stringResource(R.string.au_batch_grant_security_note),
+                        fontSize = 12.sp,
+                        lineHeight = 19.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
                 // 初始灰色不可点；滑到正文最底部视为已知情，主按钮才激活。取消始终可用。
                 CollarDialogPrimaryButton(

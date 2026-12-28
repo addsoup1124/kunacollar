@@ -1,0 +1,354 @@
+{
+    "version":  0.6,
+    "generator":  "Overpass API 0.7.62.11 87bfad18",
+    "osm3s":  {
+                  "timestamp_osm_base":  "2026-12-20T05:07:21Z",
+                  "copyright":  "The data included in this document is from www.openstreetmap.org. The data is made available under ODbL.",
+                  "note":  "Served by backend: Overpass1"
+              },
+    "elements":  [
+                     {
+                         "type":  "node",
+                         "id":  3117888992,
+                         "lat":  31.2288438,
+                         "lon":  121.4753802,
+                         "timestamp":  "2023-05-18T12:37:08Z",
+                         "version":  4,
+                         "tags":  {
+                                      "amenity":  "cafe",
+                                      "brand":  "星巴克",
+                                      "brand:en":  "Starbucks",
+                                      "brand:wikidata":  "Q37158",
+                                      "brand:wikipedia":  "en:Starbucks",
+                                      "brand:zh":  "星巴克",
+                                      "cuisine":  "coffee_shop",
+                                      "name":  "星巴克",
+                                      "name:de":  "Starbucks coffee",
+                                      "name:en":  "Starbucks",
+                                      "name:zh":  "星巴克",
+                                      "official_name":  "Starbucks Coffee",
+                                      "takeaway":  "yes"
+                                  }
+                     },
+                     {
+                         "type":  "node",
+                         "id":  4161737291,
+                         "lat":  31.2319275,
+                         "lon":  121.4733895,
+                         "timestamp":  "2023-05-18T12:37:08Z",
+                         "version":  3,
+                         "tags":  {
+                                      "name":  "CTS China Travel Service",
+                                      "name:en":  "CTS China Travel Service",
+                                      "shop":  "travel_agency"
+                                  }
+                     },
+                     {
+                         "type":  "node",
+                         "id":  4161760189,
+                         "lat":  31.2315125,
+                         "lon":  121.4735203,
+                         "timestamp":  "2023-05-18T12:37:08Z",
+                         "version":  2,
+                         "tags":  {
+                                      "name":  "Alldays",
+                                      "name:en":  "Alldays",
+                                      "shop":  "convenience"
+                                  }
+                     },
+                     {
+                         "type":  "node",
+                         "id":  5056455123,
+                         "lat":  31.2298574,
+                         "lon":  121.4756743,
+                         "timestamp":  "2020-07-19T22:06:37Z",
+                         "version":  2,
+                         "tags":  {
+                                      "addr:city":  "上海市",
+                                      "addr:housenumber":  "100",
+                                      "addr:street":  "云南南路",
+                                      "amenity":  "restaurant",
+                                      "name":  "燕云楼",
+                                      "name:en":  "Yàn Yún Lóu",
+                                      "name:zh":  "燕云楼"
+                                  }
+                     },
+                     {
+                         "type":  "node",
+                         "id":  5074713721,
+                         "lat":  31.2302108,
+                         "lon":  121.4756995,
+                         "timestamp":  "2017-09-02T02:47:18Z",
+                         "version":  1,
+                         "tags":  {
+                                      "amenity":  "restaurant"
+                                  }
+                     },
+                     {
+                         "type":  "node",
+                         "id":  5074713722,
+                         "lat":  31.2302209,
+                         "lon":  121.4759126,
+                         "timestamp":  "2023-08-11T13:21:21Z",
+                         "version":  2,
+                         "tags":  {
+                                      "amenity":  "restaurant"
+                                  }
+                     },
+                     {
+                         "type":  "node",
+                         "id":  5786203160,
+                         "lat":  31.2298559,
+                         "lon":  121.4760943,
+                         "timestamp":  "2023-08-16T03:01:59Z",
+                         "version":  2,
+                         "tags":  {
+                                      "amenity":  "restaurant",
+                                      "name:en":  "dumpling"
+                                  }
+                     },
+                     {
+                         "type":  "node",
+                         "id":  5845199087,
+                         "lat":  31.2312782,
+                         "lon":  121.4745298,
+                         "timestamp":  "2022-12-18T08:05:05Z",
+                         "version":  3,
+                         "tags":  {
+                                      "amenity":  "cafe",
+                                      "brand":  "Costa咖啡",
+                                      "brand:en":  "Costa",
+                                      "brand:wikidata":  "Q608845",
+                                      "brand:wikipedia":  "en:Costa Coffee",
+                                      "brand:zh":  "Costa咖啡",
+                                      "cuisine":  "coffee_shop",
+                                      "drive_through":  "yes",
+                                      "name":  "Costa咖啡",
+                                      "name:en":  "Costa",
+                                      "name:zh":  "Costa咖啡",
+                                      "official_name":  "Costa Coffee",
+                                      "takeaway":  "yes"
+                                  }
+                     },
+                     {
+                         "type":  "node",
+                         "id":  5862499786,
+                         "lat":  31.2310189,
+                         "lon":  121.4752249,
+                         "timestamp":  "2023-05-18T12:37:08Z",
+                         "version":  3,
+                         "tags":  {
+                                      "amenity":  "restaurant",
+                                      "diet:halal":  "yes",
+                                      "name":  "清真傳統特色點心",
+                                      "name:zh":  "清真傳統特色點心",
+                                      "name:zh-Hans":  "清真傳統特色點心",
+                                      "name:zh-Hant":  "清真傳統特色點心"
+                                  }
+                     },
+                     {
+                         "type":  "node",
+                         "id":  5989879386,
+                         "lat":  31.2319930,
+                         "lon":  121.4741058,
+                         "timestamp":  "2026-06-22T04:13:00Z",
+                         "version":  3,
+                         "tags":  {
+                                      "amenity":  "restaurant",
+                                      "name:en":  "Shenzhonglou Restaurant"
+                                  }
+                     },
+                     {
+                         "type":  "node",
+                         "id":  6505463285,
+                         "lat":  31.2300834,
+                         "lon":  121.4759333,
+                         "timestamp":  "2023-08-16T03:01:59Z",
+                         "version":  2,
+                         "tags":  {
+                                      "amenity":  "restaurant",
+                                      "name":  "云南路 1 or 2"
+                                  }
+                     },
+                     {
+                         "type":  "node",
+                         "id":  9269941717,
+                         "lat":  31.2304778,
+                         "lon":  121.4744178,
+                         "timestamp":  "2021-11-20T15:43:04Z",
+                         "version":  1,
+                         "tags":  {
+                                      "shop":  "deli"
+                                  }
+                     },
+                     {
+                         "type":  "node",
+                         "id":  11099704906,
+                         "lat":  31.2318766,
+                         "lon":  121.4734686,
+                         "timestamp":  "2023-08-08T16:36:30Z",
+                         "version":  1,
+                         "tags":  {
+                                      "name:en":  "Crave coffee",
+                                      "name:ru":  "Кофейня",
+                                      "shop":  "bakery"
+                                  }
+                     },
+                     {
+                         "type":  "node",
+                         "id":  11160097060,
+                         "lat":  31.2288986,
+                         "lon":  121.4754691,
+                         "timestamp":  "2023-09-01T03:27:00Z",
+                         "version":  1,
+                         "tags":  {
+                                      "amenity":  "fast_food",
+                                      "brand":  "麦当劳",
+                                      "brand:en":  "McDonald\u0027s",
+                                      "brand:wikidata":  "Q38076",
+                                      "brand:zh":  "麦当劳",
+                                      "brand:zh-Hans":  "麦当劳",
+                                      "cuisine":  "burger",
+                                      "name":  "麦当劳",
+                                      "name:en":  "McDonald\u0027s",
+                                      "name:zh":  "麦当劳",
+                                      "name:zh-Hans":  "麦当劳",
+                                      "takeaway":  "yes"
+                                  }
+                     },
+                     {
+                         "type":  "node",
+                         "id":  11160097061,
+                         "lat":  31.2290289,
+                         "lon":  121.4754183,
+                         "timestamp":  "2023-09-01T03:27:00Z",
+                         "version":  1,
+                         "tags":  {
+                                      "amenity":  "restaurant",
+                                      "name":  "赖胖子"
+                                  }
+                     },
+                     {
+                         "type":  "node",
+                         "id":  11209357661,
+                         "lat":  31.2306351,
+                         "lon":  121.4751676,
+                         "timestamp":  "2026-01-07T07:11:42Z",
+                         "version":  2,
+                         "tags":  {
+                                      "amenity":  "restaurant",
+                                      "cuisine":  "chinese",
+                                      "name":  "鲜得来"
+                                  }
+                     },
+                     {
+                         "type":  "node",
+                         "id":  12999897361,
+                         "lat":  31.2316382,
+                         "lon":  121.4747704,
+                         "timestamp":  "2025-07-14T20:58:51Z",
+                         "version":  1,
+                         "tags":  {
+                                      "amenity":  "cafe",
+                                      "brand":  "瑞幸咖啡",
+                                      "brand:en":  "Luckin Coffee",
+                                      "brand:wikidata":  "Q56811344",
+                                      "brand:zh":  "瑞幸咖啡",
+                                      "cuisine":  "coffee_shop",
+                                      "name":  "瑞幸咖啡",
+                                      "name:en":  "Luckin Coffee",
+                                      "name:zh":  "瑞幸咖啡",
+                                      "takeaway":  "yes"
+                                  }
+                     },
+                     {
+                         "type":  "node",
+                         "id":  13337971702,
+                         "lat":  31.2322765,
+                         "lon":  121.4732413,
+                         "timestamp":  "2026-05-02T02:26:45Z",
+                         "version":  2,
+                         "tags":  {
+                                      "addr:city":  "上海市",
+                                      "addr:district":  "松江区",
+                                      "addr:full":  "北海路279号",
+                                      "addr:street":  "北海路279",
+                                      "amenity":  "restaurant",
+                                      "cuisine":  "chinese",
+                                      "name":  "VIVANT   法餐厅",
+                                      "name:en":  "French rest. Vivant",
+                                      "name:zh":  "VIVANT   法餐厅",
+                                      "note":  "数据已实地核实",
+                                      "phone":  "021-64399179",
+                                      "source":  "survey"
+                                  }
+                     },
+                     {
+                         "type":  "node",
+                         "id":  13337971801,
+                         "lat":  31.2303000,
+                         "lon":  121.4716703,
+                         "timestamp":  "2026-11-09T09:26:45Z",
+                         "version":  2,
+                         "tags":  {
+                                      "addr:city":  "上海市",
+                                      "addr:district":  "松江区",
+                                      "addr:full":  "人民大道201号上海博物馆(人民广场馆)",
+                                      "addr:street":  "人民大道201",
+                                      "amenity":  "restaurant",
+                                      "cuisine":  "chinese",
+                                      "name":  "上海博物馆餐厅",
+                                      "name:en":  "Staff\u0027s Canteen",
+                                      "name:zh":  "上海博物馆餐厅",
+                                      "note":  "数据已实地核实",
+                                      "phone":  "13243007602",
+                                      "source":  "survey"
+                                  }
+                     },
+                     {
+                         "type":  "node",
+                         "id":  13739985302,
+                         "lat":  31.2302075,
+                         "lon":  121.4757998,
+                         "timestamp":  "2026-04-18T13:26:34Z",
+                         "version":  1,
+                         "tags":  {
+                                      "addr:housenumber":  "55",
+                                      "addr:street":  "云南南路",
+                                      "amenity":  "restaurant",
+                                      "name":  "小金陵",
+                                      "name:en":  "Xiao Jin Ling"
+                                  }
+                     },
+                     {
+                         "type":  "node",
+                         "id":  14116262793,
+                         "lat":  31.2319457,
+                         "lon":  121.4741839,
+                         "timestamp":  "2026-08-23T19:18:27Z",
+                         "version":  1,
+                         "tags":  {
+                                      "amenity":  "restaurant",
+                                      "name":  "舒蔡记"
+                                  }
+                     },
+                     {
+                         "type":  "node",
+                         "id":  14116262794,
+                         "lat":  31.2318820,
+                         "lon":  121.4742328,
+                         "timestamp":  "2026-08-23T19:18:27Z",
+                         "version":  1,
+                         "tags":  {
+                                      "brand":  "全家",
+                                      "brand:en":  "FamilyMart",
+                                      "brand:wikidata":  "Q11247682",
+                                      "brand:zh":  "全家",
+                                      "name":  "全家",
+                                      "name:en":  "FamilyMart",
+                                      "name:zh":  "全家",
+                                      "shop":  "convenience"
+                                  }
+                     }
+                 ]
+}

@@ -24,4 +24,11 @@ class LockFileNamingTest {
         assertEquals("item_1_1_9.jpg", LockFileNaming.shotFileName("", 1, 1, 9L))
         assertEquals("photo_1_1_9.jpg", LockFileNaming.shotFileName("课程", 1, 1, 9L, fallback = "photo"))
     }
+
+    @Test
+    fun shotFileName_usesDetectedFormatExtensionAndRejectsUnsafeExtension() {
+        assertEquals("imp_1_2_3.png", LockFileNaming.shotFileName("imp", 1, 2, 3L, extension = "png"))
+        assertEquals("imp_1_2_3.jpg", LockFileNaming.shotFileName("imp", 1, 2, 3L, extension = "../png"))
+        assertEquals("imp_1_2_3.webp", LockFileNaming.shotFileName("imp", 1, 2, 3L, extension = "WEBP"))
+    }
 }
