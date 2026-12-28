@@ -1,4 +1,4 @@
-﻿package com.local.bambi.ui
+package com.local.bambi.ui
 
 import android.app.TimePickerDialog
 import androidx.compose.foundation.clickable
@@ -424,7 +424,6 @@ internal fun SettingsCoyote(
 
 @Composable
 internal fun SettingsUi(ctx: android.content.Context, onBack: () -> Unit) {
-    val forumMap = com.local.bambi.i18n.LocalePrefs.isChinese(ctx)
     SettingsSubPage(stringResource(R.string.settings_ui), onBack) {
         Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
             Column(Modifier.padding(18.dp)) {
@@ -436,21 +435,19 @@ internal fun SettingsUi(ctx: android.content.Context, onBack: () -> Unit) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(bottom = 6.dp),
                 )
-                if (forumMap) {
-                    // 三行分别是 论坛 / 地图 / 锁，各自只给名字，说明统一在上面一行
-                    SettingSwitch(
-                        stringResource(R.string.settings_page_forum),
-                        null,
-                        UiPrefs.showForum,
-                    ) { UiPrefs.setForum(ctx, it) }
-                    HorizontalDivider()
-                    SettingSwitch(
-                        stringResource(R.string.settings_page_map),
-                        null,
-                        UiPrefs.showMap,
-                    ) { UiPrefs.setMap(ctx, it) }
-                    HorizontalDivider()
-                }
+                // 三行分别是 论坛 / 地图 / 锁，各自只给名字，说明统一在上面一行；所有语言都可见。
+                SettingSwitch(
+                    stringResource(R.string.settings_page_forum),
+                    null,
+                    UiPrefs.showForum,
+                ) { UiPrefs.setForum(ctx, it) }
+                HorizontalDivider()
+                SettingSwitch(
+                    stringResource(R.string.settings_page_map),
+                    null,
+                    UiPrefs.showMap,
+                ) { UiPrefs.setMap(ctx, it) }
+                HorizontalDivider()
                 SettingSwitch(
                     stringResource(R.string.settings_page_lock),
                     null,

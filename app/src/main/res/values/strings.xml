@@ -1207,7 +1207,7 @@
     <string name="map_task_no_camera_perm">没有相机权限，无法拍照</string>
     <string name="map_task_proof_hint_photo">完成后回到地图任务卡拍一张照片交上来，AI 判定通过才算完成（到达范围后按钮可用）。</string>
     <string name="map_task_verifying">AI 判定中…</string>
-    <string name="map_task_need_ai">未配置判定接口（设置 → API 设置）</string>
+    <string name="map_task_need_ai">未配置判定接口</string>
     <string name="map_task_verify_pass">判定通过，任务完成</string>
     <string name="map_task_verify_pass_reason">判定通过：%1$s，任务完成</string>
     <string name="map_task_verify_reject">未通过：%1$s，可以重拍再交</string>

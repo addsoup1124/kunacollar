@@ -110,11 +110,11 @@ internal data class NavTab(val index: Int, val icon: Int, val labelRes: Int)
  * 而且这三个都是可选玩法。用户想要就去设置里打开。
  */
 /**
- * 论坛 / 地图这两个模块有大量原创中文语料，英文版还没做，先不给入口。
- * 用构建期常量判，不做成运行期开关 —— 英文包里这两页就是不存在。
+ * 论坛 / 地图模块入口在所有语言下都开放（界面文案已覆盖五种语言）。
+ * 两者仍默认关闭，用户在「设置 → 界面」里按需打开。
  */
 internal val forumMapAvailable: Boolean
-    get() = com.local.bambi.i18n.LocalePrefs.isChinese(com.local.bambi.BambiApp.instance)
+    get() = true
 
 internal fun visibleTabs(): List<NavTab> = buildList {
     add(NavTab(0, R.drawable.ic_tab_plan, R.string.nav_plan))

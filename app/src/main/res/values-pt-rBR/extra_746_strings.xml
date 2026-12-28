@@ -46,7 +46,7 @@
     <string name="gl_photo_index">%1$d / %2$d</string>
     <string name="map_task_verify_unknown">Nenhum motivo informado</string>
     <string name="map_task_duration">Cerca de %1$d min</string>
-    <string name="map_task_need_ai">API de verificação não configurada (Configurações → Configurações de API)</string>
+    <string name="map_task_need_ai">API de verificação não configurada</string>
     <string name="lv_local_unclear">Modelo no aparelho incerto; aproxime-se e tire outra foto com melhor luz</string>
     <string name="lv_local_worn">Modelo no aparelho: trava em uso detectada corretamente</string>
     <string name="gl_archive_batch_round">Rodada %1$d · %2$s · %3$d fotos</string>

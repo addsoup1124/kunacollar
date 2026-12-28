@@ -400,11 +400,8 @@ private fun SettingsMain(
     val coyoteSummary = (if (com.local.bambi.immersive.Coyote.connected) stringResource(R.string.s_connected) else stringResource(R.string.s_not_connected)) +
         stringResource(R.string.s_cap_suffix, com.local.bambi.immersive.Coyote.capLevel)
     val uiSummary = buildList {
-        // 英文版没有论坛和地图，摘要里也别列
-        if (com.local.bambi.i18n.LocalePrefs.isChinese(ctx)) {
-            if (UiPrefs.showForum) add(stringResource(R.string.settings_page_forum))
-            if (UiPrefs.showMap) add(stringResource(R.string.settings_page_map))
-        }
+        if (UiPrefs.showForum) add(stringResource(R.string.settings_page_forum))
+        if (UiPrefs.showMap) add(stringResource(R.string.settings_page_map))
         if (UiPrefs.showLock) add(stringResource(R.string.settings_page_lock))
     }.joinToString(" / ").ifBlank { stringResource(R.string.settings_ui_default) }
     val permBad = perms.count { !it.ok }

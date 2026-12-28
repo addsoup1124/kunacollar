@@ -46,7 +46,7 @@
     <string name="gl_photo_index">%1$d / %2$d</string>
     <string name="map_task_verify_unknown">Kein Grund angegeben</string>
     <string name="map_task_duration">Etwa %1$d Min.</string>
-    <string name="map_task_need_ai">Prüf-API nicht konfiguriert (Einstellungen → API-Einstellungen)</string>
+    <string name="map_task_need_ai">Prüf-API nicht konfiguriert</string>
     <string name="lv_local_unclear">Gerätemodell unsicher; näher herangehen und bei besserem Licht neu aufnehmen</string>
     <string name="lv_local_worn">Gerätemodell: korrekt getragenes Schloss erkannt</string>
     <string name="gl_archive_batch_round">Runde %1$d · %2$s · %3$d Fotos</string>

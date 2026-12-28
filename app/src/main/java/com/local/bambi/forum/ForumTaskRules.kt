@@ -24,6 +24,10 @@ object ForumTaskRules {
     /** 明确的外出地点词：不能被 “椅子/里面/外面” 这类泛词误伤。 */
     private val OUTDOOR_VENUE = listOf(
         "公园", "长椅", "便利店", "超市", "商场", "试衣间", "地铁", "公交", "货架", "门口",
+        "park", "supermarket", "convenience", "mall", "subway", "station", "cafe", "restaurant", "store",
+        "Supermarkt", "Bahnhof", "Straße", "Kaufhaus", "Restaurant", "Café",
+        "parque", "supermercado", "mercado", "metrô", "estação", "café", "restaurante", "loja",
+        "公園", "コンビニ", "スーパー", "駅", "カフェ", "レストラン", "店",
     )
 
     private val OUTDOOR = listOf(
@@ -33,10 +37,22 @@ object ForumTaskRules {
     private val INDOOR = listOf(
         "在家", "家里", "房间", "卧室", "客厅", "浴室", "床上", "床边", "椅子上", "镜子前",
         "地毯", "硬地", "餐桌", "厨房", "沙发", "出门前", "回家后", "屋里",
+        "at home", "in my room", "in the bedroom", "in the bathroom", "in bed",
+        "zu Hause", "im Zimmer", "im Badezimmer", "im Schlafzimmer",
+        "em casa", "no quarto", "no banheiro", "na cama",
+        "家で", "部屋で", "ベッドの上", "お風呂",
     )
 
-    fun isConcrete(text: String): Boolean =
-        text.isNotBlank() && CONCRETE.any { text.contains(it) }
+    fun isConcrete(text: String): Boolean {
+        if (text.isBlank()) return false
+        if (CONCRETE.any { text.contains(it) }) return true
+        // API 生成跟随界面语言时（English / Deutsch / Português / 日本語）没有中文关键词可匹配：
+        // 日文按假名识别，其他按拉丁文本长度做最低限度判断；中文仍严格走上面的关键词表。
+        val kana = text.any { it.code in 0x3040..0x30FF }
+        if (kana) return text.trim().length >= 10
+        val hasCjk = text.any { it.code in 0x4E00..0x9FFF }
+        return !hasCjk && text.trim().length >= 12
+    }
 
     fun inferOutdoor(text: String, directionId: String): Boolean {
         if (INDOOR.any { text.contains(it) }) return false
@@ -118,6 +134,13 @@ object ForumTaskRules {
             val raw = m.groupValues[1]
             val h = raw.toIntOrNull() ?: cnNumber(raw)
             if (h != null && h > 0) candidates.add(m.range.first to h * 60)
+        }
+        // 非中文任务文本（API 生成跟随界面语言）：分钟/分
+        Regex("(\\d{1,3})\\s*(?:min|mins|minute|minutes|Minuten|minuto|minutos)\\b", RegexOption.IGNORE_CASE).findAll(text).forEach { m ->
+            m.groupValues[1].toIntOrNull()?.takeIf { it > 0 }?.let { candidates.add(m.range.first to it) }
+        }
+        Regex("(\\d{1,3})\\s*分(?:鐘|钟)?").findAll(text).forEach { m ->
+            m.groupValues[1].toIntOrNull()?.takeIf { it > 0 }?.let { candidates.add(m.range.first to it) }
         }
         return candidates.minByOrNull { it.first }?.second
     }

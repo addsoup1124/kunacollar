@@ -46,7 +46,7 @@
     <string name="gl_photo_index">%1$d / %2$d</string>
     <string name="map_task_verify_unknown">理由がありません</string>
     <string name="map_task_duration">約 %1$d 分</string>
-    <string name="map_task_need_ai">判定APIが未設定（設定 → API設定）</string>
+    <string name="map_task_need_ai">判定APIが未設定</string>
     <string name="lv_local_unclear">端末モデルは判定に迷っています。近づいて明るい場所で撮り直してください</string>
     <string name="lv_local_worn">端末モデル：正しい装着を認識しました</string>
     <string name="gl_archive_batch_round">第 %1$d 回 · %2$s · %3$d 枚</string>

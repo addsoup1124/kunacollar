@@ -11,6 +11,26 @@ import java.util.Random
  * 这里只负责生成单条文本，不碰数据库、不决定时间表。
  */
 object ForumApiGenerator {
+
+    /**
+     * 非中文界面下的 API 生成语言规则：让帖子、回复、任务文本跟随当前界面语言。
+     * 本地生成仍用中文内容包（原有数据），这里只影响 API 增强档的提示词。
+     */
+    fun outputLanguageRule(ctx: Context): String {
+        if (com.local.bambi.i18n.LocalePrefs.isChinese(ctx)) return ""
+        val lang = when (com.local.bambi.i18n.LocalePrefs.lang(ctx)) {
+            com.local.bambi.i18n.LocalePrefs.Lang.EN -> "English"
+            com.local.bambi.i18n.LocalePrefs.Lang.JA -> "日本語"
+            com.local.bambi.i18n.LocalePrefs.Lang.DE -> "Deutsch"
+            com.local.bambi.i18n.LocalePrefs.Lang.PT -> "Português (Brasil)"
+            else -> "简体中文"
+        }
+        return buildString {
+            appendLine()
+            appendLine("【输出语言】当前界面语言是${lang}。请用${lang}写 title、body、bountyTitle、tags、回复内容和 JSON 中所有文字字段，不要输出中文（方向名等专有名词除外）。")
+            appendLine("字符数要求按目标语言换算：body 约 90–200 词或等量文字；回复 1–3 句；任务 bountyTitle 短任务 1 句，长任务可写成 1) 2) 3) 步骤。")
+        }
+    }
     private val VOICE_HINTS = mapOf(
         "soft" to "语气偏软，句子短，会示弱",
         "plain" to "平实直白，像普通论坛成员",
@@ -113,7 +133,7 @@ object ForumApiGenerator {
     ): GeneratedForumPost? = runCatching {
         val raw = ApiClient.chat(
             ctx = ctx,
-            system = systemPrompt(styleText(ctx)),
+            system = systemPrompt(styleText(ctx)) + outputLanguageRule(ctx),
             userText = postPrompt(dir, kind, author, recentTitles, formatHint),
             imageJpeg = null,
             // 帖子正文要求 150–300 字再加 JSON；512 tokens 容易截断成半个 JSON，
@@ -134,7 +154,7 @@ object ForumApiGenerator {
     ): String? = runCatching {
         val raw = ApiClient.chat(
             ctx = ctx,
-            system = replySystemPrompt(),
+            system = replySystemPrompt() + outputLanguageRule(ctx),
             userText = replyPrompt(dir, postTitle, postBody, author, userComment),
             imageJpeg = null,
             temperature = 0.85,

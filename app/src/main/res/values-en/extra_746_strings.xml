@@ -46,7 +46,7 @@
     <string name="gl_photo_index">%1$d / %2$d</string>
     <string name="map_task_verify_unknown">No reason given</string>
     <string name="map_task_duration">About %1$d min</string>
-    <string name="map_task_need_ai">Verification API not configured (Settings → API Settings)</string>
+    <string name="map_task_need_ai">Verification API not configured</string>
     <string name="lv_local_unclear">On-device model uncertain; move closer and retake in better light</string>
     <string name="lv_local_worn">On-device model: worn lock detected</string>
     <string name="gl_archive_batch_round">Round %1$d · %2$s · %3$d photos</string>
