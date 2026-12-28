@@ -4,7 +4,7 @@
 
 KunaCollar 是一个 Android 本地音频播放器 / 日程提醒 / 打卡与自我约束工具。Kotlin + Jetpack Compose，数据保存在本机（SharedPreferences / SQLite + JSON），没有开发者后端服务或账号；「锁打卡」优先用本机离线模型判定，本机未通过（或本机模型不可用）且用户已配置视觉接口时，才会调用其自行选择的视觉 API。
 
-当前公开源码：**7.4.2（versionCode 9187）**。
+当前公开源码：**7.4.3（versionCode 9188）**。
 
 已发布的安装包、SHA-256 校验值与更新说明见 [GitHub Releases](https://github.com/addsoup1124/kunacollar/releases)；资源包不随安装包提供。
 
@@ -25,7 +25,7 @@ KunaCollar 是一个 Android 本地音频播放器 / 日程提醒 / 打卡与自
 - 「锁打卡」：拍照后先由本机离线模型判定，本机通过即计入；本机未通过（或本机模型不可用）且已配置视觉接口时，再用视觉 API 复核；API Key 只保存在本机
 - 「任务」：本地任务池，按地点类型（点 / 范围 / 无需地点）与时长生成；地图任务卡显示方向、是否需要外出与预计时长，到达范围自动计时，任务照片可由已配置的对话接口判定
 - 「论坛」：本地内容包生成帖子与回复；可选「API 增强生成」，回复使用短提示词，每次刷新最多 4 次调用、每天最多 30 次，超出或失败自动回退本地生成
-- 「地图」：可导入省 / 市级离线数据包（SQLite），叠加环境层（POI、建筑、范围），在线 OpenStreetMap / Overpass 作为兜底；首次联网前会展示坐标与半径并征求同意
+- 「地图」：可导入省 / 市级离线数据包（SQLite），叠加环境层（POI、建筑、范围），在线 OpenStreetMap / Overpass 作为兜底；首次联网前会展示坐标与半径并征求同意；已下载的省份包会保留，切换省份不会删除旧包（可在离线面板查看占用并手动清除全部）
 - 手势与省电：主页面左右滑动切换标签、论坛动态 / 任务翻页、二级页右滑返回、地图边缘手势；播放与前台检测按状态自适应轮询，无障碍兼容设置带限时豁免
 - 「项圈」：通过无线 ADB 配对激活设备所有者（标准模式 DO）或主用户 Profile Owner（私密模式 PO），开启后阻止卸载；关闭项圈有累计收听阶梯条件。**7.2.4 起默认使用 PO（私密模式）**，对系统私密空间 / 应用分身的影响最小；**7.2.9 起，已佩戴时也可直接切换标准 / 私密模式，不增加摘下次数，项圈保持已佩戴**
 - 诊断：导出 / 复制诊断报告，包含最近激活失败原文、导入失败记录、用户限制、网络 / 无线调试 / SIM 状态、权限体检和日志尾部
@@ -99,7 +99,7 @@ export BAMBI_RELEASE_KEY_PASSWORD=...
 
 | 变量 | 作用 |
 |---|---|
-| `BAMBI_VERSION_CODE` / `BAMBI_VERSION_NAME` | 覆盖 versionCode / versionName；未设置时默认 **9187 / 7.4.2**（当前公开版本，见 `app/build.gradle` 与 README 顶部） |
+| `BAMBI_VERSION_CODE` / `BAMBI_VERSION_NAME` | 覆盖 versionCode / versionName；未设置时默认 **9188 / 7.4.3**（当前公开版本，见 `app/build.gradle` 与 README 顶部） |
 | `BAMBI_APP_ID` | 覆盖 applicationId（默认 `com.local.bambi`） |
 | `BAMBI_EN=1` | 英文构建：默认界面为英文，并使用 `src/enSys` 的英文系统级文案（桌面名 / 无障碍名 / 小组件）。界面仍可在设置里切换语言 |
 | `BAMBI_IMPORT=0` | 关闭资源导入与课程编辑器入口 |

@@ -165,10 +165,11 @@ object OfflinePackStore {
                 _baseFile.value = dest
                 _offlinePlaceLabels.value = emptyList()
                 _status.value = "imported_ok"
-                // Remove old imported packs and their SQLite/RTree/bbox indexes; keep manifest/download cache.
-                val keep = setOf("manifest.json", "manifest.json.tmp", "manifest.url", dest.name, dest.name + ".sqlite")
+                // 只清理旧的「手动导入」包；自动下载的省份包及其索引全部保留（出差回来可直接复用，不重新下）。
                 dir.listFiles()?.forEach { f ->
-                    if (f.name !in keep) f.deleteRecursively()
+                    val isOldImported = f.name.startsWith("imported_") &&
+                        f.name != dest.name && f.name != dest.name + ".sqlite"
+                    if (isOldImported) f.deleteRecursively()
                 }
             } catch (t: Throwable) {
                 Log.e("OfflinePackStore", "importPack failed", t)
@@ -203,6 +204,20 @@ object OfflinePackStore {
         _progress.value = null
         _status.value = "cancelled"
         loading = false
+    }
+
+    /** 已缓存离线包数量与占用（JSON + SQLite 索引），供离线面板显示；所有省份包都会保留。 */
+    fun cachedPackSummary(ctx: Context): Pair<Int, Long> {
+        val dir = File(ctx.applicationContext.filesDir, "map/offline_packs")
+        val packs = dir.listFiles { f -> f.isFile && f.name.endsWith(".json") && f.name != "manifest.json" }
+            ?: return 0 to 0L
+        var bytes = 0L
+        for (p in packs) {
+            bytes += p.length()
+            val idx = File(dir, p.name + ".sqlite")
+            if (idx.isFile) bytes += idx.length()
+        }
+        return packs.size to bytes
     }
 
     /** Remove the current offline pack so the next load fetches fresh data. */

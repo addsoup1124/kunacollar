@@ -115,6 +115,8 @@ import com.local.bambi.map.PoiPlace
 import com.local.bambi.map.PoiDisplayMode
 import com.local.bambi.map.MapPresentation
 import com.local.bambi.map.MapTaskPlacement
+import com.local.bambi.map.SavedTaskTarget
+import com.local.bambi.map.TaskTargetStore
 import com.local.bambi.map.GeoArea
 import com.local.bambi.map.LocationSample
 import com.local.bambi.map.PoiMatcher
@@ -155,6 +157,9 @@ private fun mapTaskOffset(postId: String): Pair<Float, Float> {
     val y = 90f + (((h ushr 10) and 0x3FF) % 380).toFloat()
     return (if ((h and 0x400) != 0) x else -x) to (if ((h and 0x800) != 0) y else -y)
 }
+
+/** 用户离开保存的任务落点超过 100km，视为换了区域，下一次有定位时重新匹配候选。 */
+private const val TASK_TARGET_REMATCH_M = 100_000.0
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -433,6 +438,13 @@ fun MapScreen(
         val f = fix ?: return@LaunchedEffect
         if (hasPerm) OfflinePackStore.load(ctx, f.lat, f.lon)
     }
+    // 离线面板里显示已缓存的省份包数量与占用（JSON + SQLite 索引）；切换省份不会删旧包。
+    var offlineCacheInfo by remember { mutableStateOf(0 to 0L) }
+    LaunchedEffect(sheet, offlineStatus, offlineBaseFile) {
+        if (sheet == "offline") {
+            offlineCacheInfo = withContext(Dispatchers.IO) { OfflinePackStore.cachedPackSummary(ctx) }
+        }
+    }
 
     // 精度圈平滑过渡。
     // GPS 回调每秒一次，精度值在几米到几十米之间乱跳；直接用原始值画，
@@ -470,24 +482,46 @@ fun MapScreen(
             matched.candidates.mapNotNull { demoRegistry.resolve(it.placeRef)?.osmRef }.toSet()
         }
     }
-    // 论坛户外任务优先落到真实 POI：任务文字里提到的地点（便利店/超市/公园/地铁…）映射成类别，
-    // 从环境层 + 离线包里的完整 POI 中挑离用户最近的一个；同一任务/同一区域保持稳定，
-    // 只有数据为空或附近没有匹配类别时才回退到旧的模拟落点。
+    // 论坛户外任务优先落到真实 POI：任务文字里的地点词映射成类别，从环境层 + 离线包里挑候选。
+    // 首次匹配成功后按任务持久化（POI 标识 + 坐标 + 类别）；之后移动、切后台、进程重启都优先
+    // 恢复同一落点，不随 GPS 抖动重选；只有没有保存记录、任务类别变化、或用户离开该区域
+    // （>100km）时才重新匹配。没有可用 POI 时才回退旧的模拟落点。
     val taskPoiCategories: Set<PoiCategory> = remember(activeTask?.postId, activeTask?.task?.poiCategories) {
         activeTask?.task?.poiCategories.orEmpty().mapNotNull { PoiCategory.fromId(it) }.toSet()
     }
-    val taskOriginKey = fix?.let { "${it.lat.toInt()}_${it.lon.toInt()}" }
-        ?: anchor?.let { "${it.lat.toInt()}_${it.lon.toInt()}" } ?: "none"
-    val taskPoiTarget: PoiPlace? = remember(activeTask?.postId, taskNeedsTravel, allPois, taskOriginKey, taskPoiCategories) {
-        if (activeTask == null || !taskNeedsTravel || allPois.isEmpty()) null
-        else {
-            val origin = fix?.let { GeoPoint(it.lat, it.lon) } ?: anchor?.let { GeoPoint(it.lat, it.lon) }
-            origin?.let { MapTaskPlacement.pick(allPois, taskPoiCategories, it) }
-        }
-    }
-    val taskPoiPoint: GeoPoint? = taskPoiTarget?.let { place ->
+    var taskPoiPoint by remember(activeTask?.postId) { mutableStateOf<GeoPoint?>(null) }
+    LaunchedEffect(activeTask?.postId, taskNeedsTravel, allPois, fix?.lat != null, anchor?.lat != null) {
+        val task = activeTask
+        if (task == null || !taskNeedsTravel) { taskPoiPoint = null; return@LaunchedEffect }
         val origin = fix?.let { GeoPoint(it.lat, it.lon) } ?: anchor?.let { GeoPoint(it.lat, it.lon) }
-        if (origin != null) MapTaskPlacement.anchorPoint(place, origin) else place.geometry.matchPoints.firstOrNull()
+        val saved = TaskTargetStore.load(ctx, task.postId)
+        if (saved != null && saved.categories.toSet() == taskPoiCategories.map { it.id }.toSet()) {
+            // 优先按保存的 POI 标识找回同一地点（数据刷新后仍指向它）；找不到就用保存的坐标。
+            val fresh = allPois.firstOrNull { it.ref.osmRef == saved.placeRef }
+            val point = fresh?.let { p -> origin?.let { MapTaskPlacement.anchorPoint(p, it) } ?: p.geometry.matchPoints.firstOrNull() }
+                ?: GeoPoint(saved.lat, saved.lon)
+            // 仍在同一区域（100km 内）或暂时没有定位：恢复保存的落点，不重选。
+            if (origin == null || SpatialMath.distanceM(origin, point) <= TASK_TARGET_REMATCH_M) {
+                taskPoiPoint = point
+                return@LaunchedEffect
+            }
+        }
+        if (origin == null || allPois.isEmpty()) {
+            taskPoiPoint = saved?.let { GeoPoint(it.lat, it.lon) }
+            return@LaunchedEffect
+        }
+        val pick = MapTaskPlacement.pick(allPois, taskPoiCategories, origin)
+        val point = pick?.let { p -> MapTaskPlacement.anchorPoint(p, origin) ?: p.geometry.matchPoints.firstOrNull() }
+        if (pick != null && point != null) {
+            TaskTargetStore.save(
+                ctx, task.postId,
+                SavedTaskTarget(pick.ref.osmRef, point.lat, point.lon, pick.displayName, taskPoiCategories.map { it.id }),
+            )
+            taskPoiPoint = point
+        } else {
+            // 附近暂时没有可用 POI：保留已有保存落点，没有就回退模拟落点。
+            taskPoiPoint = saved?.let { GeoPoint(it.lat, it.lon) }
+        }
     }
     val me: Pt? = if (m != null && fix != null) m.project(fix!!.lat, fix!!.lon) else null
     val anchorWorld: Pt? = if (m != null && anchor != null) {
@@ -959,7 +993,19 @@ fun MapScreen(
                                 fontWeight = FontWeight.SemiBold,
                             )
                             Text(
-                                "清除离线包并重新下载",
+                                stringResource(R.string.map_cached_packs, offlineCacheInfo.first, String.format(java.util.Locale.US, "%.1f", offlineCacheInfo.second / 1048576.0)),
+                                modifier = Modifier.padding(top = 10.dp),
+                                fontWeight = FontWeight.Medium,
+                                color = c.onSurfaceVariant,
+                            )
+                            Text(
+                                stringResource(R.string.map_cached_packs_note),
+                                modifier = Modifier.padding(top = 4.dp),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = c.onSurfaceVariant,
+                            )
+                            Text(
+                                stringResource(R.string.map_clear_offline_all),
                                 modifier = Modifier.padding(top = 8.dp).clickable {
                                     OfflinePackStore.clearOfflinePack(ctx)
                                     val f = fix

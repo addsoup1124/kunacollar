@@ -19,7 +19,9 @@ import kotlinx.coroutines.ensureActive
  * - 已缓存的 manifest（同一 manifest URL）选出的省份包若大小/SHA-256 校验通过，直接复用，不联网；
  * - 任何网络请求（manifest / pack）之前都要求 MapStore.hasNetworkConsent（与 Overpass 共用同一授权，
  *   授权说明里写明 GitHub 静态仓库下载）；
- * - 下载到临时文件并校验通过后才替换旧包；失败保留可用的旧包；切换地区时连旧 SQLite 索引一起清掉。
+ * - 下载到临时文件并校验通过后才替换旧包；失败保留可用的旧包；
+ * - 已下载的省份包及其 SQLite 索引会保留（切换地区不删旧包），回到旧省份可直接复用；
+ *   需要释放空间时由用户在离线面板手动「清除全部离线包」。
  * Production URL is a build-time env (BAMBI_MAP_PACK_URL); debug loopback http is allowed only for tests.
  */
 object StaticPackProvider {
@@ -136,17 +138,6 @@ object StaticPackProvider {
         return true
     }
 
-    /** 只保留当前省份包及其 SQLite 索引；其它省份的 .json 和 .json.sqlite 一起删掉，避免旧索引残留占空间。 */
-    private fun pruneOtherPacks(dir: File, keepName: String) {
-        val keepDb = "$keepName.sqlite"
-        dir.listFiles()?.forEach { f ->
-            val n = f.name
-            if (n != keepName && n != keepDb && n != "manifest.json" && n != "manifest.json.tmp" &&
-                n != MANIFEST_URL_FILE && n.contains("cn_") && (n.endsWith(".json") || n.endsWith(".sqlite"))
-            ) f.delete()
-        }
-    }
-
     suspend fun fetchIfConfigured(ctx: Context, lat: Double?, lon: Double?, onProgress: ((Float?) -> Unit)? = null): File? {
         val manifestUrl = BuildConfig.MAP_PACK_MANIFEST_URL
         if (manifestUrl.isBlank()) return null
@@ -161,7 +152,6 @@ object StaticPackProvider {
             if (cachedManifest != null && cachedUrl == manifestUrl) {
                 val cachedTarget = targetFor(cachedManifest, manifestUrlObj, dir, lat, lon)
                 if (cachedTarget != null && validPack(cachedTarget.dest, cachedTarget.expectSize, cachedTarget.expectSha)) {
-                    pruneOtherPacks(dir, cachedTarget.dest.name)
                     android.util.Log.i("StaticPackProvider", "reuse cached pack ${cachedTarget.dest.name}")
                     return@runCatching cachedTarget.dest
                 }
@@ -193,7 +183,6 @@ object StaticPackProvider {
             )
             // 缓存清单被刷新后目标可能已经校验通过（例如刚刚校验失败但本次成功返回）。
             if (validPack(dest, expectSize, expectSha)) {
-                pruneOtherPacks(dir, dest.name)
                 return@runCatching dest
             }
             try {
@@ -220,7 +209,6 @@ object StaticPackProvider {
                 if (dest.exists()) dest.delete()
                 if (!tmp.renameTo(dest)) { tmp.delete(); error("save failed") }
                 android.util.Log.i("StaticPackProvider", "pack downloaded ok ${dest.name} bytes=$bytesLen")
-                pruneOtherPacks(dir, dest.name)
                 dest
             } catch (t: Throwable) {
                 if (t is kotlinx.coroutines.CancellationException) throw t

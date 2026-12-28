@@ -1074,6 +1074,9 @@
     <string name="map_close">关闭</string>
 
     <string name="map_offline_title">离线区域包与数据来源</string>
+    <string name="map_cached_packs">已缓存离线包：%1$d 个 · 约 %2$s MB（含索引）</string>
+    <string name="map_cached_packs_note">已下载的省份包会保留，切换到其他省份时不会删除；回到旧省份可直接复用。下面的清除按钮会删除全部离线包和索引。</string>
+    <string name="map_clear_offline_all">清除全部离线包并重新下载</string>
 
     <string name="map_detail_unknown_hours">营业信息：未知</string>
 

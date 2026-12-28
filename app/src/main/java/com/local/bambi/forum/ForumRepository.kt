@@ -6,7 +6,8 @@ import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import com.local.bambi.data.LocalDay
 import com.local.bambi.net.ApiPrefs
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
 import java.io.File
 import java.util.Random
@@ -74,23 +75,23 @@ private val API_FORMATS = listOf(
     }
 
     /** 打开/进入论坛：先补算再读快照（缓存内容在补算失败时仍可被 UI 读取）。 */
-    fun open(ctx: Context, now: Long = System.currentTimeMillis()): ForumSnapshot {
+    suspend fun open(ctx: Context, now: Long = System.currentTimeMillis()): ForumSnapshot {
         advanceWorldTo(ctx, now)
         return snapshot(ctx)
     }
 
-    private val advanceLock = Any()
+    private val advanceLock = Mutex()
 
     /**
      * 推进论坛世界。远程 API 调用绝不能发生在 SQLite 写事务里：
      * 只把「初始化世界 / 刷新旧悬赏」放进一个短事务，后续每条写操作各自自动提交，
      * 这样 API 慢请求不会长时间占着数据库写锁；用独立锁串行化多次 advance，
-     * 不阻塞 snapshot / 点赞 / 接取任务等其它仓库调用。
+     * 不阻塞 snapshot / 点赞 / 接取任务等其它仓库调用。API 生成直接 suspend 调用（不再 runBlocking）。
      */
-    fun advanceWorldTo(ctx: Context, now: Long = System.currentTimeMillis()): ForumAdvanceResult =
-        synchronized(advanceLock) { advanceWorldToLocked(ctx, now) }
+    suspend fun advanceWorldTo(ctx: Context, now: Long = System.currentTimeMillis()): ForumAdvanceResult =
+        advanceLock.withLock { advanceWorldToLocked(ctx, now) }
 
-    private fun advanceWorldToLocked(ctx: Context, now: Long): ForumAdvanceResult {
+    private suspend fun advanceWorldToLocked(ctx: Context, now: Long): ForumAdvanceResult {
         val db = helper(ctx).writableDatabase
         val pack = ForumContentPackLoader.load(ctx)
         val rng = Random(System.nanoTime() xor now)
@@ -151,12 +152,10 @@ private val API_FORMATS = listOf(
                 val apiGen = if (apiForPost()) {
                     apiAttempted = true
                     val g = runCatching {
-                        runBlocking {
-                            ForumApiGenerator.generatePost(
-                                ctx, dir, kind, author, recentTitlesSnapshot,
-                                formatHint = API_FORMATS[rng.nextInt(API_FORMATS.size)],
-                            )
-                        }
+                        ForumApiGenerator.generatePost(
+                            ctx, dir, kind, author, recentTitlesSnapshot,
+                            formatHint = API_FORMATS[rng.nextInt(API_FORMATS.size)],
+                        )
                     }.getOrNull()
                     if (g != null) {
                         spendPost()
@@ -205,7 +204,7 @@ private val API_FORMATS = listOf(
                     val apiText = if (apiForReply()) {
                         apiAttempted = true
                         val t = runCatching {
-                            runBlocking { ForumApiGenerator.generateReply(ctx, dir, p.title, p.body, author, null) }
+                            ForumApiGenerator.generateReply(ctx, dir, p.title, p.body, author, null)
                         }.getOrNull()
                         if (!t.isNullOrBlank()) {
                             spendReply()
@@ -280,7 +279,7 @@ private val API_FORMATS = listOf(
                     val apiText = if (apiForReply()) {
                         apiAttempted = true
                         val t = runCatching {
-                            runBlocking { ForumApiGenerator.generateReply(ctx, dir, post.title, post.body, author, userText) }
+                            ForumApiGenerator.generateReply(ctx, dir, post.title, post.body, author, userText)
                         }.getOrNull()
                         if (!t.isNullOrBlank()) {
                             spendReply()
