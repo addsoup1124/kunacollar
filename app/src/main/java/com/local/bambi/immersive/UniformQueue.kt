@@ -21,6 +21,8 @@ import kotlinx.coroutines.sync.withLock
  *  * 持久意图与执行分离：听完收尾（[finishDay]）与锁定期结束（LockTerm.end）都在调用线程**同步**落盘
  *    「待还原 / 已释放日键」，再交给代号受检的 [restoreLatest] 执行；即使执行任务被更新意图丢弃，
  *    只要用户没有撤销该意图，后续对账看到 pending 就会按最新状态完成还原。
+ *  * 决策与状态转换在 [UniformQueueActions]（纯 Kotlin，由 [UniformQueuePort] 提供平台操作），
+ *    本对象只负责调度、加锁、代号校验与 Android 端口实现；顺序/竞态由 JVM 测试 UniformQueueCoreTest 覆盖。
  */
 internal object UniformQueue {
 
@@ -42,9 +44,15 @@ internal object UniformQueue {
         val gen = gate.submit()
         scope.launch {
             mutex.withLock {
-                if (!gate.isLatest(gen)) return@withLock
-                runCatching { prepare?.invoke(appCtx) }
-                runCatching { executeLocked(appCtx, reapplyAfterRestore) }
+                gate.runIfLatest(gen) {
+                    runCatching {
+                        UniformQueueActions.runSync(
+                            AndroidUniformPort(appCtx),
+                            prepare = { prepare?.invoke(appCtx) },
+                            reapplyAfterRestore = reapplyAfterRestore,
+                        )
+                    }
+                }
             }
         }
     }
@@ -62,8 +70,9 @@ internal object UniformQueue {
         val gen = gate.submit()
         scope.launch {
             mutex.withLock {
-                if (!gate.isLatest(gen)) return@withLock
-                runCatching { Uniform.restore(appCtx) }
+                gate.runIfLatest(gen) {
+                    runCatching { UniformQueueActions.runRestore(AndroidUniformPort(appCtx)) }
+                }
             }
         }
     }
@@ -80,40 +89,42 @@ internal object UniformQueue {
         val appCtx = ctx.applicationContext
         val dayKey = com.local.bambi.player.PlayerEngine.currentDayKey()
         runCatching {
-            val needRestore = Uniform.isApplied(appCtx) || Uniform.isRestorePending(appCtx)
-            if (dayFinished && ImmersivePrefs.active(ImmersivePrefs.holdUniform)) {
-                Uniform.markDayFinished(appCtx, dayKey, pendingRestore = needRestore)
-            } else if (needRestore) {
-                Uniform.markRestorePending(appCtx)
-            }
+            UniformQueueActions.persistFinish(AndroidUniformPort(appCtx), dayFinished, dayKey)
         }
         restoreLatest(appCtx)
     }
 
     /**
      * 阻塞式串行执行（界面已在 IO 线程时使用），返回 apply 失败文案（空串 = 正常）。
-     * 递增代号：本次用户意图之后，之前排队的旧任务全部作废。
+     * 递增代号：本次用户意图之后，之前排队的旧任务全部作废；本任务本身不自弃。
      */
     fun syncBlocking(ctx: Context, prepare: ((Context) -> Unit)? = null): String {
         val appCtx = ctx.applicationContext
         return runBlocking {
             gate.submit()
             mutex.withLock {
-                runCatching { prepare?.invoke(appCtx) }
-                executeLocked(appCtx)
+                runCatching {
+                    UniformQueueActions.runSync(
+                        AndroidUniformPort(appCtx),
+                        prepare = { prepare?.invoke(appCtx) },
+                        reapplyAfterRestore = false,
+                    )
+                }.getOrElse { "" }
             }
         }
     }
 
     /**
      * 阻塞式还原（资源页等需要“先还原再继续后续操作”的场景使用）；
-     * 与其它制服任务串行，新的代号会丢弃更早排队的对账任务。
+     * 与其它制服任务串行，新的代号会丢弃更早排队的对账任务；本任务本身不自弃。
      */
     fun restoreBlocking(ctx: Context) {
         val appCtx = ctx.applicationContext
         runBlocking {
             gate.submit()
-            mutex.withLock { runCatching { Uniform.restore(appCtx) } }
+            mutex.withLock {
+                runCatching { UniformQueueActions.runRestore(AndroidUniformPort(appCtx)) }
+            }
         }
     }
 
@@ -126,70 +137,32 @@ internal object UniformQueue {
         val gen = gate.submit()
         scope.launch {
             mutex.withLock {
-                if (!gate.isLatest(gen)) return@withLock
-                runCatching {
-                    if (LockTerm.active) {
-                        Uniform.clearRestorePending(appCtx)
-                        Uniform.clearDayReleased(appCtx)
-                    } else if (Uniform.isRestorePending(appCtx)) {
-                        Uniform.log(appCtx, "发现待还原制服，前台重试还原")
-                    }
-                    // 旧版把铃声片段留在公共 Ringtones；穿着制服升级后迁移到 Android/media/<包名>/
-                    UniformExtras.migrateLegacySoundIfNeeded(appCtx)
-                    executeLocked(appCtx)
-                    // 仍处于正式穿着时按天维护：跨天重贴当天壁纸，被改离则拉回。
-                    if (Uniform.uniformShouldBeOn(appCtx)) {
-                        if (Uniform.isStaleForToday(appCtx)) Uniform.refreshWallpaperForToday(appCtx)
-                        else Uniform.enforceWallpaperIfChanged(appCtx)
-                    }
+                gate.runIfLatest(gen) {
+                    runCatching { UniformQueueActions.runForeground(AndroidUniformPort(appCtx)) }
                 }
             }
         }
     }
+}
 
-    /** 调用方须已持有 [mutex]。 */
-    private fun executeLocked(appCtx: Context, reapplyAfterRestore: Boolean = false): String {
-        val lockedTerm = LockTerm.active
-        val hold = ImmersivePrefs.active(ImmersivePrefs.holdUniform)
-        val applied = Uniform.isApplied(appCtx)
-        val pending = Uniform.isRestorePending(appCtx)
-        val released = Uniform.isDayReleased(appCtx)
-        val stale = applied && Uniform.isStaleForToday(appCtx)
-        if (lockedTerm) {
-            // 锁定期内整期穿着：残留的待还原 / 已释放留给旧状态作废，否则 uniformShouldBeOn 会变 false。
-            Uniform.clearRestorePending(appCtx)
-            Uniform.clearDayReleased(appCtx)
-        }
-        val action = UniformPolicy.target(
-            lockedTerm = lockedTerm,
-            holdUniform = hold,
-            applied = applied,
-            restorePending = pending,
-            dayReleased = released,
-            stale = stale,
-        )
-        return when (action) {
-            UniformAction.IDLE -> ""
-            UniformAction.APPLY -> Uniform.apply(appCtx)
-            UniformAction.REFRESH -> {
-                Uniform.refreshWallpaperForToday(appCtx)
-                ""
-            }
-            UniformAction.RESTORE -> {
-                val restored = Uniform.restore(appCtx)
-                if (restored && reapplyAfterRestore &&
-                    UniformPolicy.shouldReapplyAfterRestore(
-                        lockedTerm = LockTerm.active,
-                        holdUniform = ImmersivePrefs.active(ImmersivePrefs.holdUniform),
-                        applied = Uniform.isApplied(appCtx),
-                        restorePending = Uniform.isRestorePending(appCtx),
-                        dayReleased = Uniform.isDayReleased(appCtx),
-                    )
-                ) {
-                    // 旧还原失败跨到新的一天/新一轮：还原成功后同一串行任务里补穿新队列日制服。
-                    Uniform.apply(appCtx)
-                } else ""
-            }
-        }
-    }
+/** [UniformQueuePort] 的生产实现：把端口操作映射到 Android 单例。 */
+private class AndroidUniformPort(private val ctx: Context) : UniformQueuePort {
+    override fun lockedTerm(): Boolean = LockTerm.active
+    override fun holdUniform(): Boolean = ImmersivePrefs.active(ImmersivePrefs.holdUniform)
+    override fun isApplied(): Boolean = Uniform.isApplied(ctx)
+    override fun isRestorePending(): Boolean = Uniform.isRestorePending(ctx)
+    override fun isDayReleased(): Boolean = Uniform.isDayReleased(ctx)
+    override fun isStaleForToday(): Boolean = Uniform.isStaleForToday(ctx)
+    override fun clearRestorePending() { Uniform.clearRestorePending(ctx) }
+    override fun clearDayReleased() { Uniform.clearDayReleased(ctx) }
+    override fun apply(): String = Uniform.apply(ctx)
+    override fun refresh(): Boolean = Uniform.refreshWallpaperForToday(ctx)
+    override fun restore(): Boolean = Uniform.restore(ctx)
+    override fun markDayFinished(dayKey: String, pendingRestore: Boolean) =
+        Uniform.markDayFinished(ctx, dayKey, pendingRestore)
+    override fun markRestorePending() { Uniform.markRestorePending(ctx) }
+    override fun migrateLegacySound() { UniformExtras.migrateLegacySoundIfNeeded(ctx) }
+    override fun uniformShouldBeOn(): Boolean = Uniform.uniformShouldBeOn(ctx)
+    override fun enforceWallpaperIfChanged(): Boolean = Uniform.enforceWallpaperIfChanged(ctx)
+    override fun log(msg: String) { Uniform.log(ctx, msg) }
 }

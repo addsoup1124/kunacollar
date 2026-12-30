@@ -14,4 +14,11 @@ internal class UniformIntentGate {
     fun submit(): Long = generation.incrementAndGet()
 
     fun isLatest(token: Long): Boolean = token == generation.get()
+
+    /** 仅在 [token] 仍是最新意图时执行 [action]；过期（已有更新任务提交）返回 false 且不执行。 */
+    fun runIfLatest(token: Long, action: () -> Unit): Boolean {
+        if (!isLatest(token)) return false
+        action()
+        return true
+    }
 }
