@@ -8,7 +8,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import java.util.concurrent.atomic.AtomicLong
 
 /**
  * 手机制服所有状态变更（标记清理 + apply/refresh/restore）的唯一串行入口。
@@ -16,15 +15,18 @@ import java.util.concurrent.atomic.AtomicLong
  * 规则：
  *  * 所有任务在同一个 IO Scope + [Mutex] 上串行；锁内一律重新读取最新状态，按 [UniformPolicy] 计算目标态，
  *    不在主线程做「读状态 → 决定 → 异步执行」的旧判断。
- *  * [generation] 是意图代号：每次提交新任务（含界面开关、锁定期开始/结束、听完收尾、前后台）都会递增；
- *    排队中的旧任务拿到锁后发现代号已过期就丢弃，避免例如锁定期结束后旧的对账任务又把制服穿上。
- *  * 「写入持久标记」的收尾任务（[finishDay]）无论代号是否过期都必须先把标记落盘。
+ *  * [UniformIntentGate] 是意图代号：每次提交新任务（含界面开关、锁定期开始/结束、听完收尾、前后台）都会递增；
+ *    异步任务（含 sync / restoreLatest / onAppForeground）拿到锁后发现代号已过期就丢弃，避免旧任务覆盖新用户操作
+ *    （如旧还原任务把用户刚重新打开的制服脱掉）。
+ *  * 持久意图与执行分离：听完收尾（[finishDay]）与锁定期结束（LockTerm.end）都在调用线程**同步**落盘
+ *    「待还原 / 已释放日键」，再交给代号受检的 [restoreLatest] 执行；即使执行任务被更新意图丢弃，
+ *    只要用户没有撤销该意图，后续对账看到 pending 就会按最新状态完成还原。
  */
 internal object UniformQueue {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val mutex = Mutex()
-    private val generation = AtomicLong(0L)
+    private val gate = UniformIntentGate()
 
     /**
      * 提交一次按最新状态的目标态对账（异步、可丢弃过期任务）。
@@ -37,10 +39,10 @@ internal object UniformQueue {
         reapplyAfterRestore: Boolean = false,
     ) {
         val appCtx = ctx.applicationContext
-        val gen = generation.incrementAndGet()
+        val gen = gate.submit()
         scope.launch {
             mutex.withLock {
-                if (gen != generation.get()) return@withLock
+                if (!gate.isLatest(gen)) return@withLock
                 runCatching { prepare?.invoke(appCtx) }
                 runCatching { executeLocked(appCtx, reapplyAfterRestore) }
             }
@@ -48,15 +50,19 @@ internal object UniformQueue {
     }
 
     /**
-     * 还原（锁定期结束）：新的代号会丢弃更早排队的对账任务，但本任务自身**不按代号丢弃**。
-     * 锁定期结束的意图由 LockTerm.end 先同步落盘（待还原 + 已释放日键），之后任何后到的
-     * 对账任务都会看到 pending 而走 RESTORE；本任务拿到锁后执行 restore 也是幂等的。
+     * 排一个「只做还原」的任务：提交时取新代号并丢弃更早排队的对账任务；
+     * 拿到锁后必须仍是当前最新代号才执行，过期（说明其后又提交了更新的用户/对账意图）就丢弃。
+     *
+     * 持久意图与执行分离：finishDay / LockTerm.end 在调用线程已先同步落盘「待还原 + 已释放日键」，
+     * 所以本任务即使被丢掉，意图也不会丢——若没有更新的用户撤销操作，后续任何对账任务看到 pending
+     * 都会执行 RESTORE；若用户随后主动重开制服（syncBlocking 清标记并穿戴），本任务已过期、不会把新穿的制服脱掉。
      */
     fun restoreLatest(ctx: Context) {
         val appCtx = ctx.applicationContext
-        generation.incrementAndGet()
+        val gen = gate.submit()
         scope.launch {
             mutex.withLock {
+                if (!gate.isLatest(gen)) return@withLock
                 runCatching { Uniform.restore(appCtx) }
             }
         }
@@ -64,31 +70,24 @@ internal object UniformQueue {
 
     /**
      * 当天听完（[dayFinished] = true）/ 关闭模式（false）的收尾：
-     * 先在锁内线程持久化标记（dayFinished + 开关生效时写「今日已释放」，并原子带上「待还原」），
-     * 再执行还原。标记写入始终执行，不因代号过期被丢弃；还原由 [Uniform.restore] 自身按锁定期/状态幂等。
+     * ① 在调用线程**同步**落盘持久意图（当天听完且开关生效时写「今日已释放」并原子带上「待还原」；
+     *    否则仅写待还原）——此时没有任何更新的任务能插到它前面，所以它不会迟到覆盖用户的后续操作；
+     * ② 再交给代号受检的 [restoreLatest] 执行还原：若用户随后立即重开制服（syncBlocking 会清标记并穿戴），
+     *    本次还原任务因代号过期被丢弃；若没有新操作 / 只是睡眠续播的 reconcile 先到，则持久标记让
+     *    该对账按最新状态完成 RESTORE，意图不丢。
      */
     fun finishDay(ctx: Context, dayFinished: Boolean) {
         val appCtx = ctx.applicationContext
-        // 日键在调用线程（主线程）捕获，避免排队期间状态变化导致记错日期。
         val dayKey = com.local.bambi.player.PlayerEngine.currentDayKey()
-        generation.incrementAndGet()
-        scope.launch {
-            mutex.withLock {
-                runCatching {
-                    // 竞态保护：若队列已切到另一天（用户马上开始了新一天/重听旧日），
-                    // 这次旧日的听完收尾不得覆盖新一天的穿着/释放状态，交给新一天自己的对账处理。
-                    val currentKey = com.local.bambi.player.PlayerEngine.currentDayKey()
-                    if (currentKey.isNotEmpty() && currentKey != dayKey) return@withLock
-                    val needRestore = Uniform.isApplied(appCtx) || Uniform.isRestorePending(appCtx)
-                    if (dayFinished && ImmersivePrefs.active(ImmersivePrefs.holdUniform)) {
-                        Uniform.markDayFinished(appCtx, dayKey, pendingRestore = needRestore)
-                    } else if (needRestore) {
-                        Uniform.markRestorePending(appCtx)
-                    }
-                    Uniform.restore(appCtx)
-                }
+        runCatching {
+            val needRestore = Uniform.isApplied(appCtx) || Uniform.isRestorePending(appCtx)
+            if (dayFinished && ImmersivePrefs.active(ImmersivePrefs.holdUniform)) {
+                Uniform.markDayFinished(appCtx, dayKey, pendingRestore = needRestore)
+            } else if (needRestore) {
+                Uniform.markRestorePending(appCtx)
             }
         }
+        restoreLatest(appCtx)
     }
 
     /**
@@ -98,7 +97,7 @@ internal object UniformQueue {
     fun syncBlocking(ctx: Context, prepare: ((Context) -> Unit)? = null): String {
         val appCtx = ctx.applicationContext
         return runBlocking {
-            generation.incrementAndGet()
+            gate.submit()
             mutex.withLock {
                 runCatching { prepare?.invoke(appCtx) }
                 executeLocked(appCtx)
@@ -113,7 +112,7 @@ internal object UniformQueue {
     fun restoreBlocking(ctx: Context) {
         val appCtx = ctx.applicationContext
         runBlocking {
-            generation.incrementAndGet()
+            gate.submit()
             mutex.withLock { runCatching { Uniform.restore(appCtx) } }
         }
     }
@@ -124,10 +123,10 @@ internal object UniformQueue {
      */
     fun onAppForeground(ctx: Context) {
         val appCtx = ctx.applicationContext
-        val gen = generation.incrementAndGet()
+        val gen = gate.submit()
         scope.launch {
             mutex.withLock {
-                if (gen != generation.get()) return@withLock
+                if (!gate.isLatest(gen)) return@withLock
                 runCatching {
                     if (LockTerm.active) {
                         Uniform.clearRestorePending(appCtx)

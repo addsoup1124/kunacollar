@@ -488,31 +488,51 @@ object Uniform {
         val snapshot = snapshotFile(ctx).takeIf { it.exists() && it.length() > 0 }
         val deskPreset = presetFile(ctx, PresetTarget.DESK).takeIf { it.exists() && it.length() > 0 }
         val lockPreset = presetFile(ctx, PresetTarget.LOCK).takeIf { it.exists() && it.length() > 0 }
-        val deskFile = deskPreset ?: snapshot
-        val lockFile = lockPreset ?: deskPreset ?: snapshot
         // 破坏性操作前先把「待还原」同步落盘：直接调 restore 的入口（关开关 / 锁定期结束等）
         // 若在写完壁纸前进程被杀，下次启动仍能凭标记继续还原。
         markRestorePending(ctx)
         return try {
-            if (deskFile != null || lockFile != null) {
-                val deskBmp = deskFile?.let { UniformWallpaperCodec.decodeFile(it, MAX_DECODE_W) }
-                val lockBmp = when {
-                    lockFile == null -> null
-                    lockFile == deskFile -> deskBmp
-                    else -> UniformWallpaperCodec.decodeFile(lockFile, MAX_DECODE_W)
-                }
+            // 常驻壁纸/旧快照损坏（decodeFile 失败返回 null，不抛异常）时逐个回退到下一候选：
+            //   桌面：preset_desk → 旧快照 → 系统默认
+            //   锁屏：preset_lock → 桌面已解码结果（preset_desk → 旧快照）→ 系统默认
+            // 所有候选都不可用才 clear 成系统默认；还原成功后仍会清 pending，不会拿着坏文件无限重试。
+            fun decodeOrNull(f: File?, label: String): Bitmap? {
+                if (f == null) return null
+                val bmp = UniformWallpaperCodec.decodeFile(f, MAX_DECODE_W)
+                if (bmp == null) log(ctx, "$label 文件损坏或无法解码，尝试备选：${f.name}")
+                return bmp
+            }
+            val deskPresetBmp = decodeOrNull(deskPreset, "桌面常驻壁纸")
+            val snapshotBmp = if (snapshot != null && snapshot != deskPreset) decodeOrNull(snapshot, "旧快照") else null
+            val deskBmp = deskPresetBmp ?: snapshotBmp
+            val lockPresetBmp = decodeOrNull(lockPreset, "锁屏常驻壁纸")
+            val lockBmp = lockPresetBmp ?: deskBmp
+            if (deskBmp != null || lockBmp != null) {
                 UniformWallpaperWriter.setWallpaperSeparate(wm, deskBmp, lockBmp)
-                if (deskBmp != null && deskBmp !== lockBmp) deskBmp.recycle()
-                lockBmp?.recycle()
+                // 回收所有解码出来的位图（deskBmp/lockBmp 可能是其中某一张的别名）。
+                listOfNotNull(deskBmp, lockBmp, deskPresetBmp, snapshotBmp, lockPresetBmp)
+                    .distinct()
+                    .forEach { runCatching { it.recycle() } }
+                val deskName = when {
+                    deskBmp == null -> "系统默认"
+                    deskBmp === deskPresetBmp -> deskPreset?.name ?: "?"
+                    else -> snapshot?.name ?: "?"
+                }
+                val lockName = when {
+                    lockBmp == null -> "系统默认"
+                    lockBmp === lockPresetBmp -> lockPreset?.name ?: "?"
+                    lockBmp === deskPresetBmp -> deskPreset?.name ?: "?"
+                    else -> snapshot?.name ?: "?"
+                }
                 log(
                     ctx,
-                    "已脱下，还原为 桌面=${deskFile?.name ?: "系统默认"} 锁屏=${lockFile?.name ?: "系统默认"}",
+                    "已脱下，还原为 桌面=$deskName 锁屏=$lockName",
                 )
             } else {
-                // 没有可用的原壁纸：回系统默认，比"一直穿着脱不掉"好
+                // 没有可用的原壁纸，或文件都损坏：回系统默认，比"一直穿着脱不掉"好
                 wm.clear(WallpaperManager.FLAG_SYSTEM)
                 wm.clear(WallpaperManager.FLAG_LOCK)
-                log(ctx, "已脱下，还原为系统默认壁纸（没有可用的原壁纸）")
+                log(ctx, "已脱下，还原为系统默认壁纸（没有可用的原壁纸或文件损坏）")
             }
             // 壁纸写入成功后才切 applied / 铃声 / 桌面名 / alias：失败时 applied 仍为 true，
             // 铃声与桌面名不会被提前切回普通（restore 顶部不再先还原铃声）。
