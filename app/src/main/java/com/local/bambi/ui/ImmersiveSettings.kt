@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
@@ -44,6 +43,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.local.bambi.R
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -303,6 +303,7 @@ fun ImmersiveFullCard(
                         }
                     } else null,
                 )
+
             }
         }
     }
@@ -312,20 +313,32 @@ fun ImmersiveFullCard(
     }
     if (blockedSwitch) LockTermBlockedDialog { blockedSwitch = false }
     if (confirmUniformNoPreset) {
-        AlertDialog(
+        // 统一弹窗风格（BambiDialog：22dp 圆角、通栏胶囊主按钮、44dp 次按钮、13sp 正文），
+        // 不再使用 Material 默认 AlertDialog。
+        BambiDialog(
+            title = stringResource(R.string.m_uniform_no_preset_title),
             onDismissRequest = { confirmUniformNoPreset = false },
-            title = { Text(stringResource(R.string.m_uniform_no_preset_title)) },
-            text = { Text(stringResource(R.string.m_uniform_no_preset_body)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmUniformNoPreset = false
-                    applyUniform(true)
-                }) { Text(stringResource(R.string.m_uniform_no_preset_ok)) }
+            content = {
+                Text(
+                    stringResource(R.string.m_uniform_no_preset_body),
+                    fontSize = 13.sp,
+                    lineHeight = 21.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             },
-            dismissButton = {
-                TextButton(onClick = { confirmUniformNoPreset = false }) {
-                    Text(stringResource(R.string.s_cancel))
-                }
+            actions = { _ ->
+                BambiDialogPrimaryButton(
+                    text = stringResource(R.string.m_uniform_no_preset_ok),
+                    onClick = {
+                        confirmUniformNoPreset = false
+                        applyUniform(true)
+                    },
+                )
+                Spacer(Modifier.height(6.dp))
+                BambiDialogSecondaryButton(
+                    text = stringResource(R.string.s_cancel),
+                    onClick = { confirmUniformNoPreset = false },
+                )
             },
         )
     }
