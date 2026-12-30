@@ -65,6 +65,47 @@ internal object UniformState {
         e.apply()
     }
 
+    /**
+     * 「听完当天训练后应脱下制服」的持久待办。
+     *
+     * 不能只靠一次性的 IO 协程：写完训练时屏幕可能已熄灭、系统可能拒绝写壁纸、进程也可能马上被杀。
+     * 只要还原还没成功，这个标记就必须保留，让前台恢复 / 对账 / 启动自愈继续重试还原，
+     * 并阻止任何路径因为「开关还开着」把制服重新穿回去。用 commit() 保证先落盘再异步还原。
+     */
+    fun isRestorePending(ctx: Context): Boolean =
+        ctx.getSharedPreferences(Uniform.SP, Context.MODE_PRIVATE).getBoolean("restorePending", false)
+
+    /** @return commit() 是否成功写入磁盘 */
+    fun setRestorePending(ctx: Context, v: Boolean): Boolean {
+        val e = ctx.getSharedPreferences(Uniform.SP, Context.MODE_PRIVATE).edit()
+        if (v) e.putBoolean("restorePending", true) else e.remove("restorePending")
+        return e.commit()
+    }
+
+    /**
+     * 「听完当天训练后已经脱下制服」的队列日键（[com.local.bambi.player.PlayerEngine.currentDayKey]）。
+     *
+     * 睡眠模式/整队循环会在听完后继续循环同一天的队列；在换天/换轮/换计划、
+     * 用户主动重开开关或进入锁定期之前，这个记录阻止 reconcile / apply 把制服重新穿上。
+     */
+    fun releasedDayKey(ctx: Context): String =
+        ctx.getSharedPreferences(Uniform.SP, Context.MODE_PRIVATE).getString("releasedDayKey", "") ?: ""
+
+    /** @return commit() 是否成功写入磁盘 */
+    fun setReleasedDayKey(ctx: Context, key: String): Boolean {
+        val e = ctx.getSharedPreferences(Uniform.SP, Context.MODE_PRIVATE).edit()
+        if (key.isEmpty()) e.remove("releasedDayKey") else e.putString("releasedDayKey", key)
+        return e.commit()
+    }
+
+    /** 一次 commit 原子写入「今日已释放日键」与「待还原」标记，避免听完收尾中途被杀留下半状态。 */
+    fun setDayFinished(ctx: Context, releasedKey: String, pendingRestore: Boolean): Boolean {
+        val e = ctx.getSharedPreferences(Uniform.SP, Context.MODE_PRIVATE).edit()
+        if (releasedKey.isNotEmpty()) e.putString("releasedDayKey", releasedKey) else e.remove("releasedDayKey")
+        if (pendingRestore) e.putBoolean("restorePending", true) else e.remove("restorePending")
+        return e.commit()
+    }
+
     fun setAppliedDay(ctx: Context, day: Long) {
         ctx.getSharedPreferences(Uniform.SP, Context.MODE_PRIVATE).edit().putLong("appliedDay", day).apply()
     }

@@ -249,7 +249,7 @@ fun ResourcePage(
                         Switch(
                             checked = p.enabled,
                             onCheckedChange = { on ->
-                                runCatching { if (Uniform.isApplied(ctx)) Uniform.restore(ctx) }
+                                runCatching { com.local.bambi.immersive.UniformQueue.restoreBlocking(ctx) }
                                 runCatching { PackImporter.setWallPackEnabled(ctx, p.packKey, on) }
                                 WallImportController.bumpDataVersion()
                                 onChanged()
@@ -374,7 +374,7 @@ fun ResourcePage(
                     deleteWalls = false
                     runCatching {
                         // 先还原制服，再删池子 —— 否则已穿状态会指向不存在的图
-                        if (Uniform.isApplied(ctx)) Uniform.restore(ctx)
+                        com.local.bambi.immersive.UniformQueue.restoreBlocking(ctx)
                         PackImporter.deleteWallpapers(ctx)
                     }
                     WallImportController.bumpDataVersion()

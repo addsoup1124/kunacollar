@@ -29,17 +29,21 @@ internal object UniformWallpaperWriter {
      * 不能复用 [setWallpaper]：它缺一边时会拿另一边顶上 —— 玩家明确只选了锁屏常驻壁纸，桌面就该回系统默认。
      */
     fun setWallpaperSeparate(wm: WallpaperManager, desk: Bitmap?, lock: Bitmap?) {
+        fun setOne(bmp: Bitmap, flags: Int) {
+            // 与穿着时一致：给完整的可见区域（一些 ROM 对 null crop hint 的还原写入处理不稳定）。
+            wm.setBitmap(bmp, Rect(0, 0, bmp.width, bmp.height), true, flags)
+        }
         if (desk != null && desk === lock) {
-            wm.setBitmap(desk, null, true, WallpaperManager.FLAG_SYSTEM or WallpaperManager.FLAG_LOCK)
+            setOne(desk, WallpaperManager.FLAG_SYSTEM or WallpaperManager.FLAG_LOCK)
             return
         }
         if (desk != null) {
-            wm.setBitmap(desk, null, true, WallpaperManager.FLAG_SYSTEM)
+            setOne(desk, WallpaperManager.FLAG_SYSTEM)
         } else {
             wm.clear(WallpaperManager.FLAG_SYSTEM)
         }
         if (lock != null) {
-            wm.setBitmap(lock, null, true, WallpaperManager.FLAG_LOCK)
+            setOne(lock, WallpaperManager.FLAG_LOCK)
         } else {
             wm.clear(WallpaperManager.FLAG_LOCK)
         }

@@ -91,16 +91,21 @@ fun ImmersiveFullCard(
         ImmersivePrefs.setHoldUniformPref(ctx, on)
         uiScope.launch {
             val msg = withContext(Dispatchers.IO) {
-                if (on) {
-                    runCatching { Uniform.apply(app) }.getOrElse {
-                        com.local.bambi.i18n.L.s(
-                            R.string.uf_set_failed_generic,
-                            it.message ?: it.javaClass.simpleName,
-                        )
+                // 与后台对账/锁定期任务共用同一串行队列：本次用户意图取新代号，之前排队的旧任务作废；
+                // 打开时先清掉上次听完留下的「今日已释放」与失败残留的「待还原」，
+                // 否则 Uniform.apply 会静默跳过，开关显示开启但制服不穿。
+                runCatching {
+                    com.local.bambi.immersive.UniformQueue.syncBlocking(app) { c ->
+                        if (on) {
+                            Uniform.clearRestorePending(c)
+                            Uniform.clearDayReleased(c)
+                        }
                     }
-                } else {
-                    runCatching { Uniform.restore(app) }
-                    ""
+                }.getOrElse {
+                    com.local.bambi.i18n.L.s(
+                        R.string.uf_set_failed_generic,
+                        it.message ?: it.javaClass.simpleName,
+                    )
                 }
             }
             if (msg.isNotEmpty()) Toast.makeText(ctx, msg, Toast.LENGTH_LONG).show()

@@ -172,7 +172,9 @@ object LauncherState {
         // 目前只在小米/Redmi/POCO 的桌面上确认过 alias 切换不丢图标；其他系统一律保持 Bambi
         // 普通图标（安全默认），不再按品牌一个个补，避免漏掉荣耀等新机型。
         if (launcherIconIsFragile(ctx)) return NORMAL
-        if (!Uniform.isApplied(ctx)) return NORMAL
+        // 与铃声/壁纸守卫共用同一“正式穿着”语义：还原失败留下 restorePending 时
+        // 不再把桌面名/图标当成仍穿着制服。
+        if (!Uniform.isFormallyWorn(ctx)) return NORMAL
         val word = currentWord(ctx)
         if (PlayerEngine.isPlayingNow()) return alias(word, 1)
         // 没在播放：锁定期内 + 今天已经听完 -> 已调教；否则待调教

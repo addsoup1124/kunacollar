@@ -68,6 +68,9 @@ object AppStartup {
         // 常驻壁纸迁移：旧版单张 preset.jpg → 桌面/锁屏两张（幂等）。
         // 放在 LockTerm.load 之前：期内启动可能马上要穿/还原制服，别让旧格式拖到那时才迁。
         StartupHealth.step("Uniform.migratePresets") { Uniform.migratePresets(app) }
+        // 锁定期状态先读盘：下面 onAppForeground 的「待还原」分支要按 LockTerm.active 判断，
+        // 冷启动时它默认是 false，反序会把锁定期内应维持的制服误还原。
+        StartupHealth.step("LockTerm.load") { LockTerm.load(app) }
         // 手机制服按天换壁纸：还穿着且跨天了就后台换成今天的，并补排明天零点的闹钟。
         StartupHealth.step("Uniform.onAppForeground") { Uniform.onAppForeground(app) }
         // 状态自愈：自由模式下不能停在支配档，否则启动会崩且已存盘
@@ -79,7 +82,6 @@ object AppStartup {
         // 上一次播放若被系统杀掉，「静音通知」设下的勿扰会残留在系统里，
         // 表现是手机一直没声音。启动时兜底还原一次。
         StartupHealth.step("QuietHour.forceReset") { QuietHour.forceReset(app) }
-        StartupHealth.step("LockTerm.load") { LockTerm.load(app) }
         StartupHealth.step("ImmersiveSession.init") { ImmersiveSession.init(app) }
         StartupHealth.step("Coyote.load") { Coyote.load(app) }
         StartupHealth.step("Timeline.load") { Timeline.load(app) }

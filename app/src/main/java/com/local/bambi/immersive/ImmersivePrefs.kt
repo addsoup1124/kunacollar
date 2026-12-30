@@ -296,6 +296,9 @@ object ImmersivePrefs {
             editor.putLong(KEY_MODE_COOLDOWN_UNTIL, System.currentTimeMillis() + MODE_COOLDOWN_MS)
         }
         editor.apply()
+        // 切档是显式重新进入某档：清掉「今日听完已释放」的记录；否则当天切回约束/支配档制服不会回来。
+        // 真正听完后的释放由 PlaybackCoordinator 的 shutdown(dayFinished = true) 重新打下。
+        if (changed) runCatching { Uniform.clearDayReleased(ctx) }
         // 切进约束档或支配档：把只有沉浸档才允许改的三项收回默认（倍速 1.0×、定时停止、循环模式播完停）。
         // 界面上这三样在约束档和支配档里整块隐藏，不收回来玩家就再也改不掉，
         // 而它们会实实在在影响本档行为（1.5× 听完一天、定时器在约束档里当暂停用、单曲循环永远走不完当天）。
@@ -354,29 +357,10 @@ object ImmersivePrefs {
     }
 
     /**
-     * 手机制服开关。**打开就立刻穿上**（不等下一次播放）——否则玩家开了开关看不到任何变化，
-     * 分不清是没生效还是没到时候。关掉立刻还原。
-     *
-     * @return 给界面看的一句话（空串 = 一切正常）
-     */
-    fun setHoldUniform(ctx: Context, on: Boolean): String {
-        holdUniform = on
-        put(ctx, "imm/full/uniform", on)
-        if (!on) {
-            runCatching { Uniform.restore(ctx) }
-            return ""
-        }
-        if (mode == Mode.OFF) return com.local.bambi.i18n.L.s(R.string.uf_need_level)
-        return runCatching { Uniform.apply(ctx) }
-            .getOrElse { com.local.bambi.i18n.L.s(R.string.uf_set_failed_generic, it.message ?: it.javaClass.simpleName) }
-    }
-
-    /**
      * 只写开关，**不立刻穿上**。
      *
-     * 给「开始锁定期」用：那边自己会调一次 [Uniform.apply]。原来两处都调，
-     * 等于把"解码壁纸 + 写系统壁纸 + 换铃声 + 切桌面名"整做两遍，
-     * 全在主线程上 —— 点一下"1 天"要卡好几秒，看着就是"点了没反应"。
+     * 给「开始锁定期」用：那边先把期状态落盘，再交给 UniformQueue.sync（IO 队列按锁定期分支维持/补穿）。
+     * 这里只写开关，不自己穿一次，避免"解码壁纸 + 写系统壁纸 + 换铃声 + 切桌面名"重复执行。
      */
     fun setHoldUniformPref(ctx: Context, on: Boolean) {
         holdUniform = on

@@ -136,6 +136,30 @@ object PlayerEngine {
             queueRound = runCatching {
                 (app as? com.local.bambi.BambiApp)?.course(planId)?.round
             }.getOrNull() ?: 1
+            // 这次开始的队列日是否已经全部听完：
+            //   * 还有未听完的曲目 → 正常（重新）穿着：清掉上一次的「今日已释放」记录；
+            //   * 已全部听完（重听已完成的一天）→ 播完时 wasAllDone=true 不会再触发 onDayFinished：
+            //     当前正穿着 → 保持穿着（清掉旧释放键，重听旧日不剥离今天在穿的制服）；
+            //     当前没穿 → 标记当前队列日为已释放，避免 reconcile 开播时重穿且永远不脱。
+            // 睡眠模式/整队循环的自动续播走 open()，不会经过这里，所以不会被误清。
+            val allTracksDone = tracks.isNotEmpty() && tracks.all {
+                progress?.isCompleted(keyOf(dayIndex, it.order)) == true
+            }
+            if (allTracksDone) {
+                runCatching {
+                    if (com.local.bambi.immersive.Uniform.isApplied(ctx)) {
+                        // 当前正穿着制服（例如今天还没听完、先来重听以前已完成的旧日，或刚手动重开开关）：
+                        // 重听旧日不能把在穿的制服标成已释放，否则首曲一开播 reconcile 就会把它还原掉。
+                        com.local.bambi.immersive.Uniform.clearDayReleased(ctx)
+                    } else {
+                        // 当前没穿（当天听完已还原后的重听）：这类重听不会再触发 onDayFinished，
+                        // 标为已释放，避免开播时 reconcile 重新穿上且永远不脱。
+                        com.local.bambi.immersive.Uniform.markDayReleased(ctx, "$queuePlanId:$queueRound:$dayIndex")
+                    }
+                }
+            } else {
+                runCatching { com.local.bambi.immersive.Uniform.clearDayReleased(ctx) }
+            }
             // 同一个会话里重复点「开始今日训练」（或点小组件）不该把计时清零，
             // 否则接管屏幕上显示的已播时长会莫名其妙回到 0。
             val sameSession = _state.value.current != null &&
@@ -199,6 +223,19 @@ object PlayerEngine {
         val s = _state.value
         val t = s.current ?: return null
         return keyOf(s.dayIndex, t.order)
+    }
+
+    /**
+     * 当前队列的「日键」：计划:轮次:天数。
+     *
+     * 用于「听完当天训练后已脱下制服」的归属判断：睡眠模式/整队循环会把同一个队列日循环播放，
+     * 只要日键不变就不应重穿；换到新的一天/新一轮/另一套计划（或用户主动重开开关）才重新允许穿。
+     * 没加载队列时返回空串，调用方按「无生命周期归属」处理。
+     */
+    fun currentDayKey(): String {
+        val s = _state.value
+        if (queuePlanId.isEmpty() || s.queue.isEmpty()) return ""
+        return "${queuePlanId}:${queueRound}:${s.dayIndex}"
     }
 
     private fun keyOf(dayIndex: Int, order: Int) =
@@ -447,6 +484,9 @@ object PlayerEngine {
                 progress?.unmarkCompleted(k)
                 progress?.clearPosition(k)
             }
+            // 支配档停止 = 整天进度作废，「今日已听完并脱制服」的释放记录也随之失效：
+            // 重新开始这一天时制服要重新穿上、听完后再脱下。
+            app?.let { runCatching { com.local.bambi.immersive.Uniform.clearDayReleased(it) } }
         } else {
             cur.current?.let {
                 progress?.clearPosition(keyOf(cur.dayIndex, it.order))
@@ -624,6 +664,8 @@ object PlayerEngine {
             app?.let {
                 PlayLog.log(it, "completion idx=$index order=${track.order} loop=${st.loopMode} sleep=${UiPrefs.sleepLoop} -> ADVANCE")
             }
+            // 睡眠模式 / 整队循环照旧续播；制服是否重穿由 Uniform 的「今日已释放」日键决定，
+            // 不能用「停止自动续播」来规避 —— 那会压掉约束/支配档里的睡眠模式。
             val nextIndex = nextIndexAfterCompletion(index, st.queue.size, st.loopMode, UiPrefs.sleepLoop)
             if (nextIndex != null) {
                 open(nextIndex)

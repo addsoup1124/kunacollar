@@ -200,13 +200,9 @@ object LockTerm {
         runCatching { LockTermAlarm.cancel(ctx) }
 
         // 期状态（active / 天数 / 进度）上面已经同步落好了，界面可以立刻切到"进行中"；
-        // 穿制服这一步很重（解码壁纸 + 写系统壁纸 + 铃声 + 桌面名），丢到 IO 去做，
-        // 别让按钮点下去先卡三四秒。
-        runCatching {
-            CoroutineScope(Dispatchers.IO).launch {
-                runCatching { Uniform.apply(ctx.applicationContext) }
-            }
-        }
+        // 穿制服这一步很重（解码壁纸 + 写系统壁纸 + 铃声 + 桌面名），丢给统一串行队列：
+        // 锁定期分支会清掉上一轮残留的待还原/已释放标记，并按开关维持或补穿制服。
+        runCatching { UniformQueue.sync(ctx.applicationContext) }
         return ""
     }
 
@@ -289,13 +285,13 @@ object LockTerm {
         save(ctx)
         runCatching { LockTermAlarm.cancel(ctx) }
         runCatching { Held.release(ctx) }
-        // 还原壁纸同样很重（解码原图 + 写系统壁纸），别堵在输入期末码这一刻的主线程上
-        val appCtx = ctx.applicationContext
+        // 期末还原是一次持久意图：先同步把「待还原 + 当前队列日已释放」落盘，再交给统一串行队列还原。
+        // 这样即使 restoreLatest 被后到的对账任务（onAppForeground / resume）顶掉，对方看到 pending 也会执行还原；
+        // 还原成功后已释放日键仍在，排队中的对账也不会因为「开关仍开 + applied=false」立刻把制服重新穿上。
         runCatching {
-            CoroutineScope(Dispatchers.IO).launch {
-                runCatching { Uniform.restore(appCtx) }
-            }
+            Uniform.markTermEnded(ctx.applicationContext, com.local.bambi.player.PlayerEngine.currentDayKey())
         }
+        runCatching { UniformQueue.restoreLatest(ctx.applicationContext) }
         runCatching { LauncherState.forceSync(ctx) }
     }
 

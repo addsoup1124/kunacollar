@@ -129,8 +129,113 @@ object Uniform {
      * 注意不能用它代替 [isApplied]：标志可能因为还原失败被保留/过期，
      * 但"该不该穿着"按当前档位和开关判，才能发现"开关关了制服还在"的坏状态。
      */
-    fun uniformShouldBeOn(ctx: Context): Boolean =
-        isApplied(ctx) && ImmersivePrefs.active(ImmersivePrefs.holdUniform)
+    fun uniformShouldBeOn(ctx: Context): Boolean {
+        if (!ImmersivePrefs.active(ImmersivePrefs.holdUniform)) return false
+        // 锁定期内整期强制穿着：磁盘上残留的待还原/已释放标记可能还没被 IO 队列清掉，
+        // 这里同步兜底忽略它们，避免冷启动时铃声守卫/壁纸守卫误判“不该穿着”。
+        if (LockTerm.active) return isApplied(ctx)
+        return isFormallyWorn(ctx)
+    }
+
+    /**
+     * 身份层（铃声守卫 / 桌面名图标 alias）是否按「正式穿着制服」处理：已穿着且没有待还原/已释放。
+     * 与 [uniformShouldBeOn] 一致：锁定期内整期强制穿着，磁盘残留标记尚未被 IO 队列清掉时也按已穿着处理。
+     */
+    fun isFormallyWorn(ctx: Context): Boolean =
+        if (LockTerm.active) isApplied(ctx)
+        else isApplied(ctx) && !isRestorePending(ctx) && !isDayReleased(ctx)
+
+    /** 是否有「听完后应脱下」但还没成功还原的待办；见 [UniformState.setRestorePending]。 */
+    fun isRestorePending(ctx: Context): Boolean = UniformState.isRestorePending(ctx)
+
+    fun markRestorePending(ctx: Context) {
+        if (!isRestorePending(ctx)) {
+            if (UniformState.setRestorePending(ctx, true)) {
+                log(ctx, "已记录待还原制服：等待还原成功")
+            } else {
+                log(ctx, "记录待还原制服失败：SharedPreferences.commit 返回 false")
+            }
+        }
+    }
+
+    fun clearRestorePending(ctx: Context) {
+        if (isRestorePending(ctx)) {
+            if (!UniformState.setRestorePending(ctx, false)) {
+                log(ctx, "清除待还原标记失败：SharedPreferences.commit 返回 false")
+            }
+        }
+    }
+
+    /**
+     * 当前队列日是否已经听完并脱下制服（睡眠循环/自动续播期间不再自动重穿）。
+     * 日键来自 [com.local.bambi.player.PlayerEngine.currentDayKey]。队列为空（停止 / 尚未开播）时
+     * 仅在当时并未穿着制服（applied=false）的情况下才算已释放，避免旧日键误伤次日已穿上的制服。
+     */
+    fun isDayReleased(ctx: Context): Boolean {
+        val saved = UniformState.releasedDayKey(ctx)
+        if (saved.isEmpty()) return false
+        val key = com.local.bambi.player.PlayerEngine.currentDayKey()
+        if (key.isNotEmpty()) return saved == key
+        // 队列已清空（停止 / 尚未开始播放）：只有当前并未穿着时才按「今日已释放」处理，
+        // 用来阻止听完后停在未播放状态被对账误穿回。
+        // 若旧日键残留但制服已经为新一天穿上（applied=true），不能把旧日键套到新一天头上，
+        // 否则 uniformShouldBeOn 会变 false，铃声守卫会误还原、换壁纸闹钟会被取消。
+        return !isApplied(ctx)
+    }
+
+    fun clearDayReleased(ctx: Context) {
+        if (UniformState.releasedDayKey(ctx).isNotEmpty()) {
+            if (!UniformState.setReleasedDayKey(ctx, "")) {
+                log(ctx, "清除已释放日键失败：SharedPreferences.commit 返回 false")
+            }
+        }
+    }
+
+    /**
+     * 重听已全部听完的当天时，把该队列日按「已释放」处理（见 PlayerEngine.playQueue.begin）：
+     * 这类重听不会再触发 onDayFinished，若不记录为已释放，广播开始时的 reconcile 会重新穿上制服且永远不脱。
+     */
+    fun markDayReleased(ctx: Context, dayKey: String) {
+        if (dayKey.isEmpty()) return
+        if (UniformState.releasedDayKey(ctx) == dayKey) return
+        if (UniformState.setReleasedDayKey(ctx, dayKey)) {
+            log(ctx, "重听已完成队列日：记录已释放日键 $dayKey")
+        } else {
+            log(ctx, "记录已释放日键失败：SharedPreferences.commit 返回 false")
+        }
+    }
+
+    /**
+     * 当天全套听完的收尾：把「今日已释放日键」与「待还原」放在同一次 commit 里落盘，
+     * 避免两次写入之间进程被杀留下 applied=true + released=当天 + pending 丢失的半状态。
+     */
+    fun markDayFinished(ctx: Context, dayKey: String, pendingRestore: Boolean) {
+        if (!UniformState.setDayFinished(ctx, dayKey, pendingRestore)) {
+            log(ctx, "听完收尾落盘失败：SharedPreferences.commit 返回 false")
+            return
+        }
+        if (dayKey.isNotEmpty()) log(ctx, "今日训练已完成：记录已释放日键 $dayKey")
+        if (pendingRestore) log(ctx, "已记录待还原制服：等待还原成功")
+    }
+
+    /** 队列为空时用于「锁定期结束已释放」的占位日键：非空，且不会等于任何真实的 计划:轮次:天数。 */
+    private const val TERM_ENDED_SENTINEL = "term-ended"
+
+    /**
+     * 锁定期结束（期末 / 紧急停止）的还原意图：先同步把「当前队列日已释放 + 待还原」落盘，再异步还原。
+     * 之后无论哪个对账任务先拿到锁，都会看到 pending 而执行 RESTORE；还原成功后释放日键仍在，
+     * 后续排队中的 sync 也不会因为 applied=false + 开关仍开而立即把制服重新穿上。
+     * 队列为空（例如停止后重启再来输入期末码）时写入占位日键，语义为「此刻已释放、等新队列开始再说」。
+     */
+    fun markTermEnded(ctx: Context, dayKey: String) {
+        if (!isApplied(ctx) && !isRestorePending(ctx)) return
+        val key = dayKey.ifEmpty { TERM_ENDED_SENTINEL }
+        if (UniformState.setDayFinished(ctx, key, true)) {
+            log(ctx, "锁定期结束：已登记还原意图（日键=$key）")
+        } else {
+            log(ctx, "锁定期结束还原意图落盘失败：SharedPreferences.commit 返回 false")
+        }
+    }
 
     /**
      * 自愈：制服此刻不该穿着，但系统铃声还挂着制服片段 → 尝试还原。
@@ -165,6 +270,18 @@ object Uniform {
     @Synchronized
     fun apply(ctx: Context): String {
         if (!ImmersivePrefs.active(ImmersivePrefs.holdUniform)) return ""
+        // 听完当天训练后的还原还没成功：绝不能再把制服穿回去，交给还原重试。
+        // 用户主动重新打开开关时界面/UniformQueue 会先清掉这个标记。
+        if (isRestorePending(ctx)) {
+            log(ctx, "存在待还原制服，跳过重新穿戴")
+            return ""
+        }
+        // 今天这套队列已经听完并脱下：睡眠模式/自动续播仍在循环，也不能自动重穿。
+        // 用户主动重新打开开关 / 进入锁定期 / 换到新的队列日时，相关入口会清掉这个记录。
+        if (isDayReleased(ctx)) {
+            log(ctx, "今日已听完并脱下制服，跳过重新穿戴")
+            return ""
+        }
         val wm = runCatching { WallpaperManager.getInstance(ctx) }.getOrNull()
             ?: return fail(ctx, com.local.bambi.i18n.L.s(R.string.uf_no_service))
 
@@ -330,32 +447,40 @@ object Uniform {
             }
         }
         runCatching { UniformDayAlarm.reschedule(ctx) }
-        if (!uniformShouldBeOn(ctx)) return
-        val appCtx = ctx.applicationContext
-        Thread {
-            runCatching {
-                // 旧版把铃声片段留在公共 Ringtones；穿着制服升级后迁移到 Android/media/<包名>/
-                UniformExtras.migrateLegacySoundIfNeeded(appCtx)
-                if (isStaleForToday(appCtx)) refreshWallpaperForToday(appCtx)
-                else enforceWallpaperIfChanged(appCtx)
-            }
-        }.start()
+        // 锁定期内即使 applied=false 也要让队列去补穿；其余情况无待办时不排队。
+        if (!isRestorePending(ctx) && !uniformShouldBeOn(ctx) && !LockTerm.active) return
+        // 回到前台的重试/维持也走统一串行队列：与界面开关、锁定期、听完收尾共用同一把锁与意图代号，
+        // 不再新建裸线程，避免旧还原覆盖用户刚重新打开的制服。
+        UniformQueue.onAppForeground(ctx.applicationContext)
     }
 
     /**
      * 脱下制服，把壁纸还回去。只有真穿着才动，避免误 clear 掉玩家自己的壁纸。
      * @return 是否真的还原了
      */
+    @Synchronized
     fun restore(ctx: Context): Boolean {
-        // 铃声先独立处理：即使「制服穿着」标志已经丢了（上次还原失败被提前清掉），
-        // 只要系统里还挂着 bambi-* 片段也要还原 —— 否则就是"制服关了、通知音还是制服的"。
-        runCatching { UniformExtras.restoreSoundIfPending(ctx) }
-
-        if (!applied(ctx)) {
+        if (LockTerm.active) {
+            // 锁定期内整期必须穿着：任何在锁定期开始前排队的还原任务都不能把制服脱掉。
+            log(ctx, "锁定期内不还原制服，跳过")
+            return false
+        }
+        if (!applied(ctx) && !isRestorePending(ctx)) {
+            // 确实没有穿着、也没有待还原：不动壁纸。
+            // 兜底自愈：即使「制服穿着」标志已经丢了，只要系统里还挂着 bambi-* 片段也要还原铃声。
+            runCatching { UniformExtras.restoreSoundIfPending(ctx) }
             runCatching { LauncherState.onUniformChanged(ctx) }
             return false
         }
-        val wm = runCatching { WallpaperManager.getInstance(ctx) }.getOrNull() ?: return false
+        // applied=false 但仍有待还原标记：上一次可能已把 applied 置 false，
+        // 却在壁纸写完 / 清标记前被杀。必须继续走完还原（写预设是幂等的），
+        // 否则会直接清标记跳过，制服永久留在系统里。
+        val wm = runCatching { WallpaperManager.getInstance(ctx) }.getOrNull()
+        if (wm == null) {
+            markRestorePending(ctx)
+            log(ctx, "还原失败：拿不到 WallpaperManager，稍后重试")
+            return false
+        }
 
         // 桌面 / 锁屏各找各的还原目标：
         //   桌面：preset_desk → 旧快照 → 系统默认
@@ -365,12 +490,9 @@ object Uniform {
         val lockPreset = presetFile(ctx, PresetTarget.LOCK).takeIf { it.exists() && it.length() > 0 }
         val deskFile = deskPreset ?: snapshot
         val lockFile = lockPreset ?: deskPreset ?: snapshot
-        // 先落状态再调身份层：LauncherState 要读到 applied=false 才知道该切回 bambi。
-        setApplied(ctx, false)
-        UniformDayAlarm.cancel(ctx)
-        runCatching { UniformExtras.restore(ctx) }
-        // 场景音效：脱下时说 safe and secure
-        runCatching { TriggerSound.play(ctx, TriggerSound.SAFE_AND_SECURE) }
+        // 破坏性操作前先把「待还原」同步落盘：直接调 restore 的入口（关开关 / 锁定期结束等）
+        // 若在写完壁纸前进程被杀，下次启动仍能凭标记继续还原。
+        markRestorePending(ctx)
         return try {
             if (deskFile != null || lockFile != null) {
                 val deskBmp = deskFile?.let { UniformWallpaperCodec.decodeFile(it, MAX_DECODE_W) }
@@ -392,14 +514,23 @@ object Uniform {
                 wm.clear(WallpaperManager.FLAG_LOCK)
                 log(ctx, "已脱下，还原为系统默认壁纸（没有可用的原壁纸）")
             }
+            // 壁纸写入成功后才切 applied / 铃声 / 桌面名 / alias：失败时 applied 仍为 true，
+            // 铃声与桌面名不会被提前切回普通（restore 顶部不再先还原铃声）。
+            setApplied(ctx, false)
+            UniformDayAlarm.cancel(ctx)
+            runCatching { UniformExtras.restore(ctx) }
+            // 场景音效：脱下时说 safe and secure
+            runCatching { TriggerSound.play(ctx, TriggerSound.SAFE_AND_SECURE) }
+            // 只有壁纸真正写入成功才清掉「待还原」；否则保留标记，前台/对账/启动会继续重试。
+            clearRestorePending(ctx)
+            log(ctx, "手机制服已还原完成")
             true
         } catch (t: Throwable) {
-            // 还原失败（系统拒绝写壁纸等）：把 applied 立回去。
-            // 否则标志已经是 false，以后再叫 restore 会直接 early-return，
-            // 制服就永远卡在身上 —— 正是"切到约束了制服还在"的成因之一。
+            // 还原失败（系统拒绝写壁纸等）：applied 保持/立回 true，待还原标记保留以便重试。
             setApplied(ctx, true)
+            markRestorePending(ctx)
             UniformDayAlarm.schedule(ctx)
-            log(ctx, "还原失败：${t.javaClass.simpleName} ${t.message}")
+            log(ctx, "还原失败：${t.javaClass.simpleName} ${t.message}；已保留待还原标记，稍后重试")
             false
         }
     }

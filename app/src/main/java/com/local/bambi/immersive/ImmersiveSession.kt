@@ -12,8 +12,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 
 /**
  * 档位运行时（三档见 [ImmersivePrefs.Mode]）。
@@ -57,9 +55,6 @@ object ImmersiveSession {
     private var sessionActive = false
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
-    /** 手机制服的 apply/refresh/restore 统一走这个应用级 IO Scope + 互斥锁，避免快速切档/开关时并发写壁纸。 */
-    private val uniformScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val uniformMutex = Mutex()
 
     /** 现在这一刻算不算"人不在"。UI 要显示状态，所以是 Compose 状态。 */
     var awayNow by mutableStateOf(false)
@@ -183,37 +178,11 @@ object ImmersiveSession {
         }
 
         // ---- 约束及以上：手机制服 ----
-        // 还没穿 → 穿；已经穿着但壁纸是昨天的 → 只按"今天"重贴一次壁纸（不重抽词/重写图标铃声）。
-        // 同一天内不重贴：每次都解码大图 + 写系统壁纸，主线程上就是"卡一下"。
-        if (ImmersivePrefs.active(ImmersivePrefs.holdUniform) &&
-            (!Uniform.isApplied(ctx) || Uniform.isStaleForToday(ctx))) {
-            scheduleUniformSync(ctx.applicationContext)
-        } else if (!ImmersivePrefs.active(ImmersivePrefs.holdUniform) && Uniform.isApplied(ctx)) {
-            // 开关已经关了、制服还挂在身上（还原失败过）→ 趁对账时再试一次
-            scheduleUniformSync(ctx.applicationContext)
-        }
-    }
-
-    /**
-     * 单飞调度手机制服同步：同一个 IO Scope + Mutex 串行；普通同步在锁内重新读取当前开关/档位，
-     * 避免排队期间用户已经关掉制服却仍执行旧 apply。forceRestore 用于 shutdown 的立即还原语义。
-     */
-    private fun scheduleUniformSync(appCtx: Context, forceRestore: Boolean = false) {
-        uniformScope.launch {
-            uniformMutex.withLock {
-                runCatching {
-                    if (forceRestore) {
-                        if (!LockTerm.active) Uniform.restore(appCtx)
-                    } else if (ImmersivePrefs.active(ImmersivePrefs.holdUniform)) {
-                        if (Uniform.isApplied(appCtx)) {
-                            if (Uniform.isStaleForToday(appCtx)) Uniform.refreshWallpaperForToday(appCtx)
-                        } else Uniform.apply(appCtx)
-                    } else if (Uniform.isApplied(appCtx)) {
-                        Uniform.restore(appCtx)
-                    }
-                }
-            }
-        }
+        // 统一提交给 UniformQueue：IO 单线程串行，锁内按最新状态计算目标态（UniformPolicy），
+        // 旧任务由代号丢弃。覆盖所有既有分支：待还原只还原（成功后必要时补穿新队列日）、
+        // 已释放不重穿、未穿且该穿则穿、跨天陈旧刷新、开关关闭或已释放但还挂着则还原。
+        // 播放开始的对账：上次还原失败跨到新的一天/新一轮时，还原成功后补穿新队列日制服。
+        UniformQueue.sync(ctx, reapplyAfterRestore = true)
     }
 
     /**
@@ -247,7 +216,7 @@ object ImmersiveSession {
      * 玩家把模式关掉/换档：立刻停掉所有运行时接管。
      * 不解扣住的 App（那是 [Held] 的事）。
      */
-    fun shutdown() {
+    fun shutdown(dayFinished: Boolean = false) {
         stopPolling()
         awayNow = false
         awaySince = 0L
@@ -257,8 +226,13 @@ object ImmersiveSession {
         // 还原壁纸要解码原图 + 写系统壁纸，主线程做就是"切档卡一下"。
         // 唯一的一次还原放在这里、丢 IO；调用方（ImmersivePrefs.setMode）不再重复调。
         if (!LockTerm.active) {
-            val appCtx = ctx.applicationContext
-            scheduleUniformSync(appCtx, forceRestore = true)
+            // 标记持久化与还原都交给 UniformQueue 的 IO 任务在锁内串行完成，主线程不再 commit；
+            // dayFinished = true 表示当天全套听完：写「今日已释放日键」并原子带上「待还原」，再还原：
+            //   1) 还原写入失败 / 熄屏时被 ROM 拒绝 → 标记保留，回前台 / 对账 / 启动自愈继续重试；
+            //   2) 进程在协程完成前被杀 → 下次启动 onAppForeground 看到标记，先还原而不再重穿；
+            //   3) 开关仍开着的普通对账任务看到标记，也只还原不重新 apply；
+            //   4) 睡眠模式/整队循环继续播同一天队列时，UniformPolicy 看到已释放只还原不重穿。
+            UniformQueue.finishDay(ctx, dayFinished)
         }
         runCatching { Coyote.stopPlayback() }
     }

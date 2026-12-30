@@ -109,7 +109,9 @@ object PlaybackCoordinator {
         }
         // 这一天结束，把运行时接管（音量/勿扰/离开判定）收干净
         // 制服由 shutdown() 在 IO 线程还原（解码原图 + 写系统壁纸，主线程会卡）。
-        runCatching { ImmersiveSession.shutdown() }
+        // dayFinished = true：期外听完当天全套，记下「当前队列日已释放」，
+        // 之后睡眠模式/自动续播继续循环也不把制服重新穿上。
+        runCatching { ImmersiveSession.shutdown(dayFinished = true) }
             .onFailure { DayFinishDiag.error(app, "ImmersiveSession.shutdown", it) }
     }
 
