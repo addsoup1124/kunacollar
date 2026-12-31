@@ -260,7 +260,7 @@ fun ResourcePage(
                             // 不再弹确认框。
                             val removed = p.hashes.toSet()
                             runCatching { PackImporter.deleteWallPack(ctx, p.packKey) }
-                            runCatching { Uniform.retargetAfterWallPackRemoved(ctx, removed) }
+                            runCatching { com.local.bambi.immersive.UniformQueue.retargetAfterWallPackRemoved(ctx, removed) }
                             WallImportController.bumpDataVersion()
                             onChanged()
                         }) {

@@ -136,29 +136,20 @@ object PlayerEngine {
             queueRound = runCatching {
                 (app as? com.local.bambi.BambiApp)?.course(planId)?.round
             }.getOrNull() ?: 1
-            // 这次开始的队列日是否已经全部听完：
-            //   * 还有未听完的曲目 → 正常（重新）穿着：清掉上一次的「今日已释放」记录；
-            //   * 已全部听完（重听已完成的一天）→ 播完时 wasAllDone=true 不会再触发 onDayFinished：
-            //     当前正穿着 → 保持穿着（清掉旧释放键，重听旧日不剥离今天在穿的制服）；
-            //     当前没穿 → 标记当前队列日为已释放，避免 reconcile 开播时重穿且永远不脱。
-            // 睡眠模式/整队循环的自动续播走 open()，不会经过这里，所以不会被误清。
+            // 这次开始的队列日是否已经全部听完（只读播放进度）：
+            //   * 还有未听完的曲目 → 正常（重新）穿着；
+            //   * 已全部听完（重听已完成的一天）→ 播完时 wasAllDone=true 不会再触发 onDayFinished，
+            //     worker 会按当时是否穿着决定「保持穿着」或「标为已释放」。
+            // 制服状态的读写全部交给 UniformQueue 的 worker（FIFO），这里不再直接触碰；
+            // 该命令先于随后 open() 触发的 reconcile 对账入队，顺序由队列保证。
+            // 睡眠模式/整队循环的自动续播走 open()，不会经过这里。
             val allTracksDone = tracks.isNotEmpty() && tracks.all {
                 progress?.isCompleted(keyOf(dayIndex, it.order)) == true
             }
-            if (allTracksDone) {
-                runCatching {
-                    if (com.local.bambi.immersive.Uniform.isApplied(ctx)) {
-                        // 当前正穿着制服（例如今天还没听完、先来重听以前已完成的旧日，或刚手动重开开关）：
-                        // 重听旧日不能把在穿的制服标成已释放，否则首曲一开播 reconcile 就会把它还原掉。
-                        com.local.bambi.immersive.Uniform.clearDayReleased(ctx)
-                    } else {
-                        // 当前没穿（当天听完已还原后的重听）：这类重听不会再触发 onDayFinished，
-                        // 标为已释放，避免开播时 reconcile 重新穿上且永远不脱。
-                        com.local.bambi.immersive.Uniform.markDayReleased(ctx, "$queuePlanId:$queueRound:$dayIndex")
-                    }
-                }
-            } else {
-                runCatching { com.local.bambi.immersive.Uniform.clearDayReleased(ctx) }
+            runCatching {
+                com.local.bambi.immersive.UniformQueue.onQueueDayStarted(
+                    ctx, "$queuePlanId:$queueRound:$dayIndex", allTracksDone,
+                )
             }
             // 同一个会话里重复点「开始今日训练」（或点小组件）不该把计时清零，
             // 否则接管屏幕上显示的已播时长会莫名其妙回到 0。
@@ -485,8 +476,8 @@ object PlayerEngine {
                 progress?.clearPosition(k)
             }
             // 支配档停止 = 整天进度作废，「今日已听完并脱制服」的释放记录也随之失效：
-            // 重新开始这一天时制服要重新穿上、听完后再脱下。
-            app?.let { runCatching { com.local.bambi.immersive.Uniform.clearDayReleased(it) } }
+            // 重新开始这一天时制服要重新穿上、听完后再脱下。状态清理由 UniformQueue 的 worker 执行。
+            app?.let { runCatching { com.local.bambi.immersive.UniformQueue.onQueueStopped(it) } }
         } else {
             cur.current?.let {
                 progress?.clearPosition(keyOf(cur.dayIndex, it.order))

@@ -29,6 +29,8 @@ class UniformQueueCoreTest {
         var stale = false
         /** 模拟锁屏写入失败：restore 时桌面恢复成功、锁屏保持原样，返回失败并留下 applied=true + pending=true。 */
         var restoreLockFails = false
+        /** 模拟无壁纸池时强制完整穿戴失败（Uniform.apply(force=true) 返回错误文案）。 */
+        var forceWearFails = false
 
         var deskWall = Wall.PRESET
         var lockWall = Wall.PRESET
@@ -58,6 +60,7 @@ class UniformQueueCoreTest {
         }
         override fun applyForce(): String {
             if (!hold) return ""
+            if (forceWearFails) return "手机制服需要壁纸包"
             calls += "applyForce"
             wearBoth()
             return ""
@@ -87,6 +90,10 @@ class UniformQueueCoreTest {
             releasedKey = dayKey; pending = pendingRestore
         }
         override fun markRestorePending() { calls += "markPending"; pending = true }
+        override fun markDayReleased(dayKey: String) {
+            if (dayKey.isNotEmpty()) { calls += "markDayReleased"; releasedKey = dayKey }
+        }
+        override fun retargetAfterWallPackRemoved(hashes: Set<String>): Boolean { calls += "retarget"; return true }
         override fun migrateLegacySound() { calls += "migrate" }
         override fun uniformShouldBeOn(): Boolean {
             if (!hold) return false
@@ -201,6 +208,74 @@ class UniformQueueCoreTest {
         assertFalse(port.pending)
         assertEquals("", port.releasedKey)
         assertEquals(1, port.applyForceCalls)
+    }
+
+    @Test
+    fun force_wear_without_wallpaper_pool_fails_and_keeps_old_markers() {
+        // 壁纸池为空时强制穿戴返回错误文案：不能被当作“完整重穿成功”而清掉旧的待还原/已释放待办。
+        val port = FakePort().apply { wearBoth(); restoreLockFails = true }
+        UniformQueueActions.processFinishEvent(port, dayFinished = true, dayKey = "plan:1:1")
+        assertTrue(port.applied && port.pending)
+
+        port.forceWearFails = true
+        val msg = UniformQueueActions.runUserToggle(port, enable = true)
+        assertTrue(msg.isNotEmpty())
+        assertTrue(port.pending)
+        assertEquals("plan:1:1", port.releasedKey)
+        assertEquals(Wall.PRESET, port.deskWall)
+        assertEquals(Wall.UNIFORM, port.lockWall)
+        assertEquals(0, port.applyForceCalls)
+
+        // 导入壁纸包后重开成功：两面重写为制服并清旧待办
+        port.forceWearFails = false
+        assertEquals("", UniformQueueActions.runUserToggle(port, enable = true))
+        assertEquals(Wall.UNIFORM, port.deskWall)
+        assertEquals(Wall.UNIFORM, port.lockWall)
+        assertFalse(port.pending)
+        assertEquals("", port.releasedKey)
+    }
+
+    // ---------------- 播放器队列开始/停止命令（worker 上执行） ----------------
+
+    @Test
+    fun on_day_start_replay_completed_day_not_worn_marks_released_and_no_rewear() {
+        val port = FakePort().apply { applied = false }
+        UniformQueueActions.onDayStart(port, "plan:1:1", allTracksDone = true)
+        assertEquals("plan:1:1", port.releasedKey)
+        UniformQueueActions.runSync(port, reapplyAfterRestore = true)
+        assertFalse(port.applied)
+        assertEquals(0, port.applyCalls)
+        assertEquals(0, port.applyForceCalls)
+    }
+
+    @Test
+    fun on_day_start_replay_completed_day_while_worn_keeps_worn() {
+        val port = FakePort().apply { wearBoth(); releasedKey = "plan:1:1" }
+        UniformQueueActions.onDayStart(port, "plan:1:1", allTracksDone = true)
+        assertEquals("", port.releasedKey) // 正穿着：清掉旧释放键，保持穿着
+        UniformQueueActions.runSync(port, reapplyAfterRestore = true)
+        assertTrue(port.applied)
+        assertEquals(Wall.UNIFORM, port.deskWall)
+        assertEquals(Wall.UNIFORM, port.lockWall)
+        assertEquals(0, port.restoreCalls) // 保持穿着不会再还原
+    }
+
+    @Test
+    fun on_day_start_unfinished_clears_released_and_sync_wears() {
+        val port = FakePort().apply { applied = false; releasedKey = "plan:1:1"; currentKey = "plan:1:2" }
+        UniformQueueActions.onDayStart(port, "plan:1:2", allTracksDone = false)
+        assertEquals("", port.releasedKey)
+        UniformQueueActions.runSync(port, reapplyAfterRestore = true)
+        assertTrue(port.applied)
+        assertEquals(Wall.UNIFORM, port.deskWall)
+        assertEquals(Wall.UNIFORM, port.lockWall)
+    }
+
+    @Test
+    fun on_queue_stopped_clears_released_key() {
+        val port = FakePort().apply { applied = true; releasedKey = "plan:1:1" }
+        UniformQueueActions.onQueueStopped(port)
+        assertEquals("", port.releasedKey)
     }
 
     // ---------------- 还原过程中 / 之后启动锁定期 ----------------

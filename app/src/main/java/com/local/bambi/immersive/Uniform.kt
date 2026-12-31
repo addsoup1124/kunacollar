@@ -279,6 +279,13 @@ object Uniform {
         val deskAsset = pools.first
         val lockAsset = pools.second
         if (deskAsset == null && lockAsset == null) {
+            if (force) {
+                // 强制完整穿戴（用户重开开关 / 锁定期 REWEAR）要求真正写入桌面+锁屏两面制服壁纸。
+                // 没有可用壁纸时不能当成功返回（否则调用方会清掉旧的待还原/已释放待办），
+                // 保留旧待办并返回错误文案。
+                log(ctx, "壁纸池为空：强制完整穿戴失败，未写入壁纸，保留旧待办")
+                return fail(ctx, com.local.bambi.i18n.L.s(R.string.res_wall_need))
+            }
             // 壁纸池为空（瘦包未导入壁纸包）：**不算失败**，只跳过"贴壁纸"这一步。
             // 图标 / 桌面名 / 铃声不依赖壁纸池，照常生效；否则玩家会看到一句
             // 「没有可用壁纸」，而制服其实还能用一半。界面侧已经把开关置灰了，

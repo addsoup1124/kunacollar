@@ -296,9 +296,9 @@ object ImmersivePrefs {
             editor.putLong(KEY_MODE_COOLDOWN_UNTIL, System.currentTimeMillis() + MODE_COOLDOWN_MS)
         }
         editor.apply()
-        // 切档是显式重新进入某档：清掉「今日听完已释放」的记录；否则当天切回约束/支配档制服不会回来。
-        // 真正听完后的释放由 PlaybackCoordinator 的 shutdown(dayFinished = true) 重新打下。
-        if (changed) runCatching { Uniform.clearDayReleased(ctx) }
+        // 切档是显式重新进入某档：由 UniformQueue 的 worker 清掉「今日听完已释放」的记录（不再直接写状态）；
+        // 该命令先于随后的 reconcile/shutdown 入队，顺序由 FIFO 队列保证。
+        if (changed) runCatching { UniformQueue.onModeChanged(ctx) }
         // 切进约束档或支配档：把只有沉浸档才允许改的三项收回默认（倍速 1.0×、定时停止、循环模式播完停）。
         // 界面上这三样在约束档和支配档里整块隐藏，不收回来玩家就再也改不掉，
         // 而它们会实实在在影响本档行为（1.5× 听完一天、定时器在约束档里当暂停用、单曲循环永远走不完当天）。

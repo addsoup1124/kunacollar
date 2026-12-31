@@ -78,6 +78,13 @@ object LockTerm {
     /** 上一次推进是哪天；同一天不重复推进。 */
     private var lastCountedDay: Long = -1L
 
+    /**
+     * 锁定期结束状态（active=false）与期末制服事件之间的持久衔接标记：
+     * 与 active=false 写在同一个 lockterm prefs 编辑事务里（save）；UniformQueue 确认期末事件已落盘后才清除。
+     * 若进程正好在“结束状态已保存、事件尚未追加”之间被杀，下次启动 load() 看到该标记会补写期末事件。
+     */
+    private var endEventPending = false
+
     // ---- 每日放行（v5.48）----
 
     /** 当日码：今天这一天的码，输对了就放行 24 小时。 */
@@ -113,6 +120,7 @@ object LockTerm {
         dailyCodeDay = p.getLong("dailyCodeDay", -1L)
         freeUntil = p.getLong("freeUntil", 0L)
         codeIssuedAt = p.getLong("codeIssuedAt", 0L)
+        endEventPending = p.getBoolean("endEventPending", false)
 
         // 一次性迁移：老版本没有"开关"，时长是靠点胶囊直接开始的，
         // 可能被误触留下一个"已开 0 天"的空期。清掉它，用户没有任何损失。
@@ -126,6 +134,18 @@ object LockTerm {
                 startedDay = -1L
                 lastCountedDay = -1L
                 save(ctx)
+            }
+        }
+
+        // 锁定期结束的期末还原事件补写：结束状态已落盘但事件没来得及写入（进程被杀）→ 启动时补写，
+        // 确认事件落盘后才清标记。事件队列是持久的，补写成功后即使再次被杀，启动也会继续重放。
+        if (!active && endEventPending) {
+            val ok = runCatching { UniformQueue.termEnded(ctx.applicationContext) }.getOrDefault(false)
+            if (ok) {
+                endEventPending = false
+                sp(ctx).edit().putBoolean("endEventPending", false).commit()
+            } else {
+                runCatching { Uniform.log(ctx, "锁定期结束制服事件补写失败，保留标记待下次重试") }
             }
         }
 
@@ -185,6 +205,7 @@ object LockTerm {
         }
         runCatching { ImmersivePrefs.setHoldUniformPref(ctx, true) }
 
+        endEventPending = false
         applyState(
             LockTermMachine.begin(
                 current = snapshot(),
@@ -282,13 +303,19 @@ object LockTerm {
 
     private fun end(ctx: Context) {
         applyState(LockTermMachine.ended(snapshot()))
+        // 结束状态与“期末制服事件待写”标记在同一次 save（同一 prefs editor）里落盘，避免中间被杀丢失还原意图。
+        endEventPending = true
         save(ctx)
         runCatching { LockTermAlarm.cancel(ctx) }
         runCatching { Held.release(ctx) }
         // 期末还原走持久事件：调用线程把一个「锁定期结束」事件同步写入磁盘事件队列，再由单线程 FIFO worker
         // 按提交顺序消费（登记待还原 + 已释放日键 → 还原）。进程被杀事件仍在，下次启动会重放；
         // 若之后用户重开开关/开始新一天等操作排在它后面，会按顺序在它之后执行并覆盖。
-        runCatching { UniformQueue.termEnded(ctx.applicationContext) }
+        val eventOk = runCatching { UniformQueue.termEnded(ctx.applicationContext) }.getOrDefault(false)
+        if (eventOk) {
+            endEventPending = false
+            sp(ctx).edit().putBoolean("endEventPending", false).commit()
+        }
         runCatching { LauncherState.forceSync(ctx) }
     }
 
@@ -364,6 +391,7 @@ object LockTerm {
             .putLong("dailyCodeDay", dailyCodeDay)
             .putLong("freeUntil", freeUntil)
             .putLong("codeIssuedAt", codeIssuedAt)
+            .putBoolean("endEventPending", endEventPending)
             .apply()
     }
 }

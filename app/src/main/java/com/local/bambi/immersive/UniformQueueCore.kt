@@ -1,5 +1,9 @@
 package com.local.bambi.immersive
 
+import java.util.concurrent.Executor
+import java.util.concurrent.Future
+import java.util.concurrent.FutureTask
+
 /** 队列为空时用于「锁定期结束已释放」的占位日键：非空，且不会等于任何真实的 计划:轮次:天数。 */
 internal const val TERM_ENDED_SENTINEL = "term-ended"
 
@@ -25,6 +29,10 @@ internal interface UniformQueuePort {
     fun restore(): Boolean
     fun markDayFinished(dayKey: String, pendingRestore: Boolean)
     fun markRestorePending()
+    /** 仅记录「该队列日已释放」（重听已完成当天时使用）。 */
+    fun markDayReleased(dayKey: String)
+    /** 壁纸包删除后：若不穿着则不动；穿着时若当前壁纸来自被删包则换到剩余启用包（worker 上执行）。 */
+    fun retargetAfterWallPackRemoved(hashes: Set<String>): Boolean
     fun migrateLegacySound()
     fun uniformShouldBeOn(): Boolean
     fun enforceWallpaperIfChanged(): Boolean
@@ -161,6 +169,167 @@ internal object UniformQueueActions {
                     // 旧还原失败跨到新的一天/新一轮：还原成功后同一串行任务里补穿新队列日制服。
                     port.apply()
                 } else ""
+            }
+        }
+    }
+
+    /**
+     * 播放器开始一个新队列日（由 PlayerEngine.playQueue.begin 提交，在 worker 上执行）：
+     * 不再由 PlayerEngine 直接读写制服状态。判断全部在 worker 上按 FIFO 顺序完成——
+     *  * 当天/该队列日所有曲目都已听过（重听已完成日）：没穿着则标为已释放（避免开播重穿），
+     *    正穿着则清掉旧释放键保持穿着（重听旧日不剥离今天在穿的制服）；
+     *  * 还有未听完的曲目：清掉上一次的已释放记录，恢复正常穿着流程。
+     */
+    fun onDayStart(port: UniformQueuePort, dayKey: String, allTracksDone: Boolean) {
+        if (allTracksDone) {
+            if (port.isApplied()) port.clearDayReleased() else port.markDayReleased(dayKey)
+        } else {
+            port.clearDayReleased()
+        }
+    }
+
+    /** 播放器停止：支配档停止会作废整天进度，已释放记录随之失效（worker 上执行）。 */
+    fun onQueueStopped(port: UniformQueuePort) {
+        port.clearDayReleased()
+    }
+
+    /** 档位变化（setMode 实际改变）：清掉旧的今日已释放记录，随后由 setMode 提交的对账决定穿着状态。 */
+    fun onModeChanged(port: UniformQueuePort) {
+        port.clearDayReleased()
+    }
+
+    /** 零点换今日壁纸闹钟：只有已穿着且壁纸是昨天的才刷新当天壁纸（其余情况 IDLE）。 */
+    fun onDailyRefresh(port: UniformQueuePort) {
+        if (port.isStaleForToday()) port.refresh()
+    }
+
+    /** 壁纸包删除后的重定向（worker 上执行）。 */
+    fun onWallPackRemoved(port: UniformQueuePort, hashes: Set<String>) {
+        port.retargetAfterWallPackRemoved(hashes)
+    }
+}
+
+/** 制服持久事件存储（生产实现是 UniformState 的 SharedPreferences；测试用内存假实现）。 */
+internal interface UniformEventStore {
+    fun append(event: String): Boolean
+    fun peek(): String?
+    fun remove(expected: String): Boolean
+}
+
+/**
+ * 可测试的生产队列核心：**事件 append + 入队**与**普通任务入队**共用同一把短临界区锁 [submissionLock]，
+ * 保证“操作发生顺序 = worker 执行顺序”（线性化边界覆盖持久化动作本身）；单线程 [executor] 按 FIFO 执行。
+ *
+ * 事件消费：
+ *  * `remove` 返回 false（commit 失败）时记录日志并退出本轮消费，保留事件等下一次重试——绝不在 while 循环里原地重试；
+ *  * 无法解析的损坏事件记录日志后尝试移除，不再无声丢失；
+ *  * 同一事件重放幂等（见 UniformQueueActions.processFinishEvent / processTermEvent）。
+ */
+internal class UniformSerialQueue(
+    private val port: UniformQueuePort,
+    private val eventStore: UniformEventStore,
+    private val executor: Executor,
+    private val log: (String) -> Unit = {},
+) {
+    private val submissionLock = Any()
+
+    private fun enqueue(task: Runnable) {
+        synchronized(submissionLock) { executor.execute(task) }
+    }
+
+    fun sync(reapplyAfterRestore: Boolean) {
+        enqueue(Runnable { runCatching { UniformQueueActions.runSync(port, reapplyAfterRestore) } })
+    }
+
+    /** 用户开关：在调用线程立即入队并返回 Future；打开走强制完整穿戴，成功后才清旧待办。 */
+    fun submitUserToggle(enable: Boolean): Future<String> {
+        val task = FutureTask<String> { UniformQueueActions.runUserToggle(port, enable) }
+        enqueue(task)
+        return task
+    }
+
+    /** 只还原（资源页等需要等待结果的场景）：入队并返回结果 Future。 */
+    fun restoreNow(): Future<Boolean> {
+        val task = FutureTask<Boolean> { port.restore() }
+        enqueue(task)
+        return task
+    }
+
+    fun onAppForeground() {
+        enqueue(Runnable { runCatching { UniformQueueActions.runForeground(port) } })
+    }
+
+    /** 播放器新队列日开始：worker 上读写制服状态，PlayerEngine 不直接触碰。 */
+    fun onQueueDayStarted(dayKey: String, allTracksDone: Boolean) {
+        enqueue(Runnable { runCatching { UniformQueueActions.onDayStart(port, dayKey, allTracksDone) } })
+    }
+
+    /** 播放器停止：worker 上清已释放记录。 */
+    fun onQueueStopped() {
+        enqueue(Runnable { runCatching { UniformQueueActions.onQueueStopped(port) } })
+    }
+
+    fun onModeChanged() {
+        enqueue(Runnable { runCatching { UniformQueueActions.onModeChanged(port) } })
+    }
+
+    fun onDailyRefresh() {
+        enqueue(Runnable { runCatching { UniformQueueActions.onDailyRefresh(port) } })
+    }
+
+    fun onWallPackRemoved(hashes: Set<String>) {
+        enqueue(Runnable { runCatching { UniformQueueActions.onWallPackRemoved(port, hashes) } })
+    }
+
+    /** 听完当天 / 锁定期结束事件：在同一个 submissionLock 临界区内完成 append + drain 入队，返回 append 是否成功。 */
+    fun finishDay(dayFinished: Boolean, dayKey: String): Boolean =
+        submitEvent(UniformQueueEvents.finishEvent(dayFinished, dayKey))
+
+    fun termEnded(dayKey: String): Boolean =
+        submitEvent(UniformQueueEvents.termEvent(dayKey))
+
+    private fun submitEvent(event: String): Boolean {
+        synchronized(submissionLock) {
+            val ok = runCatching { eventStore.append(event) }.getOrDefault(false)
+            if (!ok) log("制服事件落盘失败：SharedPreferences.commit 返回 false")
+            executor.execute(Runnable { drainEvents() })
+            return ok
+        }
+    }
+
+    /** 启动/恢复时重放磁盘上尚未消费的事件（也是 FIFO 中的一个普通任务）。 */
+    fun replayPendingEvents() {
+        enqueue(Runnable { drainEvents() })
+    }
+
+    /** 必须在 worker 线程调用。 */
+    private fun drainEvents() {
+        while (true) {
+            val raw = runCatching { eventStore.peek() }.getOrNull() ?: break
+            val ev = UniformQueueEvents.parse(raw)
+            if (ev == null) {
+                log("忽略损坏的制服事件：$raw")
+                val removed = runCatching { eventStore.remove(raw) }.getOrDefault(false)
+                if (!removed) {
+                    log("移除损坏的制服事件失败，保留待下次重试：$raw")
+                    break
+                }
+                continue
+            }
+            val processed = runCatching {
+                when (ev.kind) {
+                    'F' -> UniformQueueActions.processFinishEvent(port, ev.dayFinished, ev.dayKey)
+                    'T' -> UniformQueueActions.processTermEvent(port, ev.dayKey)
+                }
+            }.isSuccess
+            if (!processed) {
+                log("处理制服事件失败，保留待下次重试：$raw")
+                break
+            }
+            val removed = runCatching { eventStore.remove(raw) }.getOrDefault(false)
+            if (!removed) {
+                log("移除制服事件失败，保留待下次重试：$raw")
+                break
             }
         }
     }

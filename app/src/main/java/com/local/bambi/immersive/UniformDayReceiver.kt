@@ -1,4 +1,4 @@
-﻿package com.local.bambi.immersive
+package com.local.bambi.immersive
 
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -7,8 +7,8 @@ import android.content.Intent
 /**
  * 每天 00:00:05 的「换今日壁纸」闹钟。
  *
- * 只有手机制服还穿着时 Uniform.refreshWallpaperForToday() 才会动手；
- * 换完后接着排下一天。解码/写壁纸可能要一两秒，所以用 goAsync + 后台线程，不堵广播主线程。
+ * 只有手机制服还穿着且壁纸不是今天的才会换；通过 UniformQueue 的单线程 worker 执行（避免与穿戴/还原并发写壁纸）。
+ * 换完后接着排下一天。
  */
 class UniformDayReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent?) {
@@ -16,7 +16,7 @@ class UniformDayReceiver : BroadcastReceiver() {
         val pending = goAsync()
         Thread {
             try {
-                runCatching { Uniform.refreshWallpaperForToday(app) }
+                runCatching { UniformQueue.onDailyRefresh(app) }
                 runCatching { UniformDayAlarm.reschedule(app) }
             } finally {
                 runCatching { pending.finish() }
