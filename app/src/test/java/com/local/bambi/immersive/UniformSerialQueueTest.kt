@@ -950,4 +950,88 @@ class UniformSerialQueueTest {
         assertEquals(0, port.count("restore"))
         assertTrue(store.events.isEmpty())
     }
+
+    // ---------------- 未完成 WAL 的序号隔离与恢复屏障 ----------------
+
+    @Test
+    fun new_event_submitted_while_recovery_task_not_yet_run_gets_seq_above_pending_intent_and_runs() {
+        // 复审场景：pendingIntent=I|T|2，历史事件 A=1；恢复任务已入队但尚未执行，期间提交新完成事件 B。
+        val port = TestPort().apply {
+            wearBoth(); currentKey = "plan:1:2"
+            pendingIntent = "I|T|2" // 崩溃留下的未完成“用户打开制服”意图
+            barrierSeq = 0L
+            releasedKey = ""
+        }
+        val store = FakeEventStore()
+        store.events.add(UniformQueueEvents.withSeq(1L, UniformQueueEvents.finishEvent(true, "plan:1:1"))) // A
+        val exec = ManualExecutor()
+        val q = UniformSerialQueue(port, store, exec)
+
+        q.replayPendingEvents() // 恢复任务已入队，但还没跑
+        assertTrue(q.finishDay(true, "plan:1:2")) // B 在恢复任务执行前提交
+        val bRaw = store.events.last()
+        assertEquals(3L, UniformQueueEvents.seqOf(bRaw)) // B 必须避开尚未恢复的意图序号 2
+        assertEquals(2, exec.pendingCount()) // [恢复+重放任务, B 的 drain]
+
+        exec.runAll()
+
+        // T 先恢复 → 水位 2、A(1) 被清理；B(3) 不被水位误杀，正常执行并还原。
+        assertEquals("", port.pendingIntent)
+        assertEquals(2L, port.barrierSeq)
+        assertFalse(port.applied)
+        assertEquals("plan:1:2", port.releasedKey)
+        assertEquals(1, port.count("restore")) // 只有 B 的还原；A 被恢复意图取代
+        assertTrue(store.events.isEmpty())
+        assertTrue(port.calls.indexOf("applyForce") < port.calls.indexOf("restore"))
+    }
+
+    @Test
+    fun startup_intent_submitted_before_replay_recovers_old_wal_first_and_does_not_overwrite_it() {
+        // 模拟 LockTerm.load 启动修复档位：在 replayPendingEvents 之前先提交 onModeChanged（新具名意图）。
+        val port = TestPort().apply {
+            wearBoth(); currentKey = "plan:1:1"; releasedKey = "plan:1:1"
+            pendingIntent = "I|T|2" // 崩溃留下的“用户打开制服”意图（序号 2）
+            barrierSeq = 0L
+        }
+        val store = FakeEventStore()
+        store.events.add(UniformQueueEvents.withSeq(1L, UniformQueueEvents.finishEvent(true, "plan:1:1"))) // A
+        val exec = ManualExecutor()
+        val q = UniformSerialQueue(port, store, exec)
+
+        q.onModeChanged()       // 先于 replay 提交的新意图：必须等旧 WAL 恢复后才能执行并取得更大序号
+        q.replayPendingEvents() // 启动重放任务排在其后
+        exec.runAll()
+
+        // 旧意图 T 先被恢复（重穿并清掉释放键），新意图拿到序号 3 并完成 → 水位 3；A(1) 被清理，没有重号覆盖。
+        assertEquals("", port.pendingIntent)
+        assertEquals(3L, port.barrierSeq)
+        assertTrue(port.applied)
+        assertEquals(W.UNIFORM, port.deskWall)
+        assertEquals(W.UNIFORM, port.lockWall)
+        assertEquals("", port.releasedKey)
+        assertEquals(0, port.count("restore")) // A 被取代，未还原
+        assertTrue(store.events.isEmpty())
+    }
+
+    @Test
+    fun new_intent_is_refused_when_old_journal_cannot_be_recovered_and_is_not_overwritten() {
+        val port = TestPort().apply {
+            wearBoth(); currentKey = "plan:1:1"
+            pendingIntent = "I|T|2"
+            completeIntentFails = true // 恢复旧意图时无法完成提交 → 预写记录清不掉
+        }
+        val store = FakeEventStore()
+        val exec = ManualExecutor()
+        val logs = mutableListOf<String>()
+        val q = UniformSerialQueue(port, store, exec) { logs += it }
+
+        q.onModeChanged() // 旧 WAL 无法清除时尝试提交新意图
+        exec.runAll()
+
+        // 旧记录仍在（没有被新意图覆盖），新意图被拒绝执行并记录日志
+        assertEquals("I|T|2", port.pendingIntent)
+        assertEquals(0L, port.barrierSeq)
+        assertTrue(logs.any { it.contains("拒绝覆盖") })
+        assertTrue(logs.any { it.contains("档位变化意图预写失败") })
+    }
 }
