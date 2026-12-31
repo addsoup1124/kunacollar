@@ -294,11 +294,14 @@ object LockTerm {
         return end(ctx)
     }
 
-    /** 紧急停止：期作废，记一次逃跑。 */
-    fun emergencyStop(ctx: Context) {
-        if (!active) return
+    /**
+     * 紧急停止：期作废，记一次逃跑。
+     * @return 结束状态是否已同步落盘并生效；false 表示 commit 失败、内存已回滚，调用方必须中止后续归档/课程重置。
+     */
+    fun emergencyStop(ctx: Context): Boolean {
+        if (!active) return true
         val rollback = snapshot()
-        end(ctx, LockTermMachine.emergencyStop(rollback), rollback)
+        return end(ctx, LockTermMachine.emergencyStop(rollback), rollback)
     }
 
     private fun end(ctx: Context): Boolean {

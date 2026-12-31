@@ -232,7 +232,14 @@ object ImmersiveSession {
             //   2) 进程在协程完成前被杀 → 下次启动 onAppForeground 看到标记，先还原而不再重穿；
             //   3) 开关仍开着的普通对账任务看到标记，也只还原不重新 apply；
             //   4) 睡眠模式/整队循环继续播同一天队列时，UniformPolicy 看到已释放只还原不重穿。
-            UniformQueue.finishDay(ctx, dayFinished)
+            val queued = runCatching { UniformQueue.finishDay(ctx, dayFinished) }.getOrDefault(false)
+            if (!queued) {
+                // 事件主队列与持久兜底槽都没写成功：worker 已降级直接执行收尾（立即重试一次），
+                // 这里明确记录可追踪的错误；若 worker 降级处理也失败，只能等下次对账/事件重放自愈。
+                runCatching {
+                    Uniform.log(ctx, "ERROR 今日训练收尾事件落盘失败（主队列与兜底槽均失败）：已交由 worker 降级处理")
+                }
+            }
         }
         runCatching { Coyote.stopPlayback() }
     }

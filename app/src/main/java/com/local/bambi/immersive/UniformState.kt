@@ -112,41 +112,55 @@ internal object UniformState {
     // 穿戴/还原互相穿插）；真正的状态读取、标记写入与壁纸操作全部由单线程 worker 按 FIFO 消费。
     // 进程在消费前被杀，事件仍在磁盘上，下次启动由 AppStartup 重新排队处理。
 
-    private const val KEY_PENDING_EVENTS = "pendingEvents"
+    internal const val KEY_PENDING_EVENTS = "pendingEvents"
+    /** 主事件队列 append 失败时的独立持久兜底槽（同一份 prefs 的另一个 key，两个槽按序号归并消费）。 */
+    internal const val KEY_FALLBACK_EVENTS = "pendingFallbackEvents"
 
     @Synchronized
-    fun appendUniformEvent(ctx: Context, event: String): Boolean {
+    fun appendUniformEvent(ctx: Context, key: String, event: String): Boolean {
         val sp = ctx.getSharedPreferences(Uniform.SP, Context.MODE_PRIVATE)
-        val cur = sp.getString(KEY_PENDING_EVENTS, "") ?: ""
+        val cur = sp.getString(key, "") ?: ""
         val next = if (cur.isEmpty()) event else cur + "\n" + event
-        return sp.edit().putString(KEY_PENDING_EVENTS, next).commit()
+        return sp.edit().putString(key, next).commit()
     }
 
     @Synchronized
-    fun peekUniformEvent(ctx: Context): String? =
+    fun peekUniformEvent(ctx: Context, key: String): String? =
         (ctx.getSharedPreferences(Uniform.SP, Context.MODE_PRIVATE)
-            .getString(KEY_PENDING_EVENTS, "") ?: "")
+            .getString(key, "") ?: "")
             .lineSequence().firstOrNull { it.isNotEmpty() }
 
     @Synchronized
-    fun removeUniformEvent(ctx: Context, expected: String): Boolean {
+    fun removeUniformEvent(ctx: Context, key: String, expected: String): Boolean {
         val sp = ctx.getSharedPreferences(Uniform.SP, Context.MODE_PRIVATE)
-        val lines = (sp.getString(KEY_PENDING_EVENTS, "") ?: "")
+        val lines = (sp.getString(key, "") ?: "")
             .lineSequence().filter { it.isNotEmpty() }.toMutableList()
         if (lines.isEmpty() || lines[0] != expected) return false
         lines.removeAt(0)
-        return sp.edit().putString(KEY_PENDING_EVENTS, lines.joinToString("\n")).commit()
+        return sp.edit().putString(key, lines.joinToString("\n")).commit()
     }
 
     /** 磁盘上排队事件的最大序号（旧版无序号事件和损坏事件按 0 计；没有事件返回 0），供队列续号与划定重放边界。 */
     @Synchronized
-    fun maxUniformEventSeq(ctx: Context): Long =
+    fun maxUniformEventSeq(ctx: Context, key: String): Long =
         (ctx.getSharedPreferences(Uniform.SP, Context.MODE_PRIVATE)
-            .getString(KEY_PENDING_EVENTS, "") ?: "")
+            .getString(key, "") ?: "")
             .lineSequence()
             .filter { it.isNotEmpty() }
             .map { UniformQueueEvents.seqOf(it) }
             .maxOrNull() ?: 0L
+
+    // ---------------- 意图水位：序号 <= 水位的旧事件重试已被后续成功操作取代，不再执行业务动作 ----------------
+
+    fun intentBarrierSeq(ctx: Context): Long =
+        ctx.getSharedPreferences(Uniform.SP, Context.MODE_PRIVATE).getLong("intentBarrierSeq", 0L)
+
+    /** 只增不减。@return commit 是否成功。 */
+    fun setIntentBarrierSeq(ctx: Context, seq: Long): Boolean {
+        val sp = ctx.getSharedPreferences(Uniform.SP, Context.MODE_PRIVATE)
+        if (sp.getLong("intentBarrierSeq", 0L) >= seq) return true
+        return sp.edit().putLong("intentBarrierSeq", seq).commit()
+    }
 
     fun setAppliedDay(ctx: Context, day: Long) {
         ctx.getSharedPreferences(Uniform.SP, Context.MODE_PRIVATE).edit().putLong("appliedDay", day).apply()

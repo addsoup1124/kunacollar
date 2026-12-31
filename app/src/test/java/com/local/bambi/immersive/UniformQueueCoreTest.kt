@@ -57,6 +57,8 @@ class UniformQueueCoreTest {
             return if (currentKey.isNotEmpty()) releasedKey == currentKey else !applied
         }
         override fun currentDayKey(): String = currentKey
+        override fun intentBarrierSeq(): Long = 0L
+        override fun markIntentBarrier(seq: Long): Boolean = true
         override fun clearRestorePending(): Boolean {
             if (clearPendingFails) return false
             if (pending) { calls += "clearPending"; pending = false }

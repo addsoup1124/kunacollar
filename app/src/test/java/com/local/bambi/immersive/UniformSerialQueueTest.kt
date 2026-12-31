@@ -36,6 +36,8 @@ class UniformSerialQueueTest {
         var markDayReleasedFails = false
         var clearPendingFails = false
         var clearReleasedFails = false
+        var barrierSeq = 0L
+        var barrierCommitFails = false
         @Volatile var restoreEntered: CountDownLatch? = null
         @Volatile var restoreRelease: CountDownLatch? = null
         var deskWall = W.PRESET
@@ -55,6 +57,12 @@ class UniformSerialQueueTest {
             return if (currentKey.isNotEmpty()) releasedKey == currentKey else !applied
         }
         override fun currentDayKey(): String = currentKey
+        override fun intentBarrierSeq(): Long = barrierSeq
+        override fun markIntentBarrier(seq: Long): Boolean {
+            if (barrierCommitFails) return false
+            if (seq > barrierSeq) barrierSeq = seq
+            return true
+        }
         override fun clearRestorePending(): Boolean {
             if (clearPendingFails) return false
             if (pending) { calls += "clearPending"; pending = false }
@@ -300,8 +308,10 @@ class UniformSerialQueueTest {
         assertFalse(q.finishDay(true, "plan:1:1"))
         assertTrue(store.events.isEmpty())
         assertTrue(logs.any { it.contains("制服事件落盘失败") })
-        exec.runAll() // drain 任务照常执行，但无事件可处理
-        assertTrue(port.applied)
+        exec.runAll() // 两槽都失败：worker 降级直接处理收尾，不再经过事件队列
+        assertFalse(port.applied)
+        assertEquals("plan:1:1", port.releasedKey)
+        assertEquals(1, port.count("restore"))
     }
 
     @Test
@@ -621,5 +631,212 @@ class UniformSerialQueueTest {
         assertEquals("plan:1:2", port.releasedKey)
         assertEquals(0, port.count("apply"))
         assertEquals(0, port.count("applyForce"))
+    }
+
+    // ---------------- 失败事件重试不得越过后续用户操作（意图水位） ----------------
+
+    @Test
+    fun marker_failure_then_user_toggle_then_new_event_does_not_apply_old_event_after_toggle() {
+        val port = TestPort().apply { wearBoth(); markDayFinishedFails = true }
+        val store = FakeEventStore()
+        val exec = ManualExecutor()
+        val q = UniformSerialQueue(port, store, exec)
+
+        assertTrue(q.finishDay(true, "plan:1:1")) // 事件 A
+        exec.runAll()                              // drainA：标记失败 → A 保留，未还原
+        assertEquals(1, store.events.size)
+        assertTrue(port.applied)
+        assertEquals(0, port.count("restore"))
+
+        port.markDayFinishedFails = false
+        val toggle = q.submitUserToggle(true)      // 用户重新开启制服：排在 drainA 之后
+        exec.runAll()
+        assertEquals("", toggle.get())
+        assertTrue(port.applied)
+        assertEquals(W.UNIFORM, port.deskWall)
+        assertEquals(W.UNIFORM, port.lockWall)
+        assertTrue(store.events.isEmpty()) // 被取代的旧事件 A 在 toggle 成功时已从队列清理
+
+        port.currentKey = "plan:1:2"
+        assertTrue(q.finishDay(true, "plan:1:2")) // 事件 B：排在 toggle 之后
+        exec.runAll()
+
+        // 旧事件 A 不能在 toggle 之后再次生效：唯一的一次还原属于 B，最终为 B 的释放状态。
+        assertFalse(port.applied)
+        assertEquals(W.PRESET, port.deskWall)
+        assertEquals(W.PRESET, port.lockWall)
+        assertEquals("plan:1:2", port.releasedKey)
+        assertEquals(1, port.count("restore"))
+        assertTrue(store.events.isEmpty())
+        assertTrue(port.calls.indexOf("applyForce") < port.calls.indexOf("restore"))
+    }
+
+    @Test
+    fun processed_event_remove_failure_then_user_toggle_is_not_reapplied_by_replay() {
+        val port = TestPort().apply { wearBoth() }
+        val store = FakeEventStore().apply { removeFailures = 1 }
+        val exec = ManualExecutor()
+        val q = UniformSerialQueue(port, store, exec)
+
+        assertTrue(q.finishDay(true, "plan:1:1"))
+        exec.runAll() // 业务已完成（restore），但 remove 失败 → 事件保留
+        assertFalse(port.applied)
+        assertEquals(1, store.events.size)
+        assertEquals(1, port.count("restore"))
+
+        val toggle = q.submitUserToggle(true)
+        exec.runAll() // 用户重新穿上：更新水位
+        assertEquals("", toggle.get())
+        assertTrue(port.applied)
+
+        q.replayPendingEvents()
+        exec.runAll() // 旧事件只被移出，不再还原
+        assertTrue(store.events.isEmpty())
+        assertTrue(port.applied)
+        assertEquals(W.UNIFORM, port.deskWall)
+        assertEquals(W.UNIFORM, port.lockWall)
+        assertEquals(1, port.count("restore"))
+    }
+
+    @Test
+    fun app_foreground_replays_pending_event_after_marker_failure_recovers() {
+        val port = TestPort().apply { wearBoth(); markDayFinishedFails = true }
+        val store = FakeEventStore()
+        val exec = ManualExecutor()
+        val q = UniformSerialQueue(port, store, exec)
+
+        assertTrue(q.finishDay(true, "plan:1:1"))
+        exec.runAll() // 标记失败，事件保留
+        assertEquals(1, store.events.size)
+        assertTrue(port.applied)
+
+        port.markDayFinishedFails = false
+        q.onAppForeground() // 应用内回到前台：先重放未消费事件，再对账
+        exec.runAll()
+        assertTrue(store.events.isEmpty())
+        assertFalse(port.applied)
+        assertEquals("plan:1:1", port.releasedKey)
+        assertEquals(1, port.count("restore"))
+    }
+
+    @Test
+    fun superseded_old_event_is_skipped_after_restart_with_persisted_barrier() {
+        val port = TestPort().apply { wearBoth(); markDayFinishedFails = true }
+        val store = FakeEventStore()
+        val exec1 = ManualExecutor()
+        val q1 = UniformSerialQueue(port, store, exec1)
+
+        assertTrue(q1.finishDay(true, "plan:1:1"))
+        exec1.runAll() // A 标记失败保留
+        assertEquals(1, store.events.size)
+        port.markDayFinishedFails = false
+        val toggle = q1.submitUserToggle(true) // 成功重穿 → 水位写入假端口的持久状态
+        exec1.runAll()
+        assertEquals("", toggle.get())
+        assertTrue(port.applied)
+
+        // 进程重启：新队列实例共享同一 port（含水位）与 store，启动重放旧事件
+        val exec2 = ManualExecutor()
+        val q2 = UniformSerialQueue(port, store, exec2)
+        q2.replayPendingEvents()
+        exec2.runAll()
+
+        assertTrue(store.events.isEmpty())
+        assertTrue(port.applied)
+        assertEquals(W.UNIFORM, port.deskWall)
+        assertEquals(W.UNIFORM, port.lockWall)
+        assertEquals(0, port.count("restore"))
+    }
+
+    // ---------------- 重听已完成日、正穿着时清除释放标记失败 ----------------
+
+    @Test
+    fun relisten_completed_day_while_worn_clear_marker_failure_does_not_restore_on_sync() {
+        val port = TestPort().apply {
+            wearBoth(); currentKey = "plan:1:1"; releasedKey = "plan:1:1"; clearReleasedFails = true
+        }
+        val store = FakeEventStore()
+        val exec = ManualExecutor()
+        val q = UniformSerialQueue(port, store, exec)
+
+        q.onQueueDayStarted("plan:1:1", allTracksDone = true) // 正穿着 → 清旧释放键失败
+        q.sync(reapplyAfterRestore = true)                    // 紧随其后的对账
+        exec.runAll()
+
+        // 清理没落盘，但进程内兜底覆盖旧释放键：不能把正穿着的制服还原
+        assertTrue(port.applied)
+        assertEquals(W.UNIFORM, port.deskWall)
+        assertEquals(W.UNIFORM, port.lockWall)
+        assertEquals(0, port.count("restore"))
+
+        port.clearReleasedFails = false
+        q.onQueueDayStarted("plan:1:1", allTracksDone = true) // 重试清除成功
+        q.sync(reapplyAfterRestore = true)
+        exec.runAll()
+        assertTrue(port.applied)
+        assertEquals("", port.releasedKey)
+        assertEquals(0, port.count("restore"))
+    }
+
+    // ---------------- 普通完成事件的持久兜底槽 / 双槽失败降级 ----------------
+
+    @Test
+    fun finish_day_event_uses_fallback_slot_when_primary_append_fails() {
+        val port = TestPort().apply { wearBoth() }
+        val primary = FakeEventStore().apply { appendOk = false }
+        val fallback = FakeEventStore()
+        val store = UniformDualEventStore(primary, fallback)
+        val exec = ManualExecutor()
+        val q = UniformSerialQueue(port, store, exec)
+
+        assertTrue(q.finishDay(true, "plan:1:1")) // 主槽失败 → 兜底槽成功，仍算持久化成功
+        assertTrue(primary.events.isEmpty())
+        assertEquals(1, fallback.events.size)
+
+        exec.runAll()
+        assertTrue(fallback.events.isEmpty())
+        assertFalse(port.applied)
+        assertEquals("plan:1:1", port.releasedKey)
+        assertEquals(1, port.count("restore"))
+    }
+
+    @Test
+    fun append_total_failure_falls_back_to_direct_worker_processing_and_reports_false() {
+        val port = TestPort().apply { wearBoth() }
+        val primary = FakeEventStore().apply { appendOk = false }
+        val fallback = FakeEventStore().apply { appendOk = false }
+        val store = UniformDualEventStore(primary, fallback)
+        val exec = ManualExecutor()
+        val logs = mutableListOf<String>()
+        val q = UniformSerialQueue(port, store, exec) { logs += it }
+
+        assertFalse(q.finishDay(true, "plan:1:1")) // 两槽都失败：如实报告落盘失败
+        exec.runAll()                              // worker 降级直接处理收尾
+        assertFalse(port.applied)
+        assertEquals("plan:1:1", port.releasedKey)
+        assertEquals(1, port.count("restore"))
+        assertTrue(primary.events.isEmpty() && fallback.events.isEmpty())
+        assertTrue(logs.any { it.contains("降级为 worker 直接处理") })
+    }
+
+    @Test
+    fun dual_event_store_merges_slots_by_sequence_and_removes_duplicate_heads() {
+        val primary = FakeEventStore()
+        val fallback = FakeEventStore()
+        val store = UniformDualEventStore(primary, fallback)
+        val a = UniformQueueEvents.withSeq(1L, UniformQueueEvents.finishEvent(true, "plan:1:1"))
+        val b = UniformQueueEvents.withSeq(2L, UniformQueueEvents.finishEvent(true, "plan:1:2"))
+        primary.events.add(a)
+        fallback.events.add(b)
+        assertEquals(2L, store.maxSeq())
+        assertEquals(a, store.peek()) // 序号更小的 A 先出，即使它在主槽
+
+        // 模拟主槽 commit 失败后内存残留、兜底槽又落了一份：B 两个槽各有一份
+        primary.events.add(b)
+        assertTrue(store.remove(a))
+        assertEquals(b, store.peek())
+        assertTrue(store.remove(b)) // 两槽队首相同的同一事件一起移除
+        assertTrue(primary.events.isEmpty())
+        assertTrue(fallback.events.isEmpty())
     }
 }

@@ -20,6 +20,10 @@ internal interface UniformQueuePort {
     fun isDayReleased(): Boolean
     /** 当前播放器队列日键（队列为空时为空串）；仅用于「释放标记落盘失败」的进程内兜底判断。 */
     fun currentDayKey(): String
+    /** 已成功执行的较新意图水位（用户开关成功 / 队列日开始或停止 / 档位变化），事件序号 <= 水位的重试一律视为被取代。 */
+    fun intentBarrierSeq(): Long
+    /** 持久化意图水位：只增不减。@return commit 是否成功。 */
+    fun markIntentBarrier(seq: Long): Boolean
     fun isStaleForToday(): Boolean
     /** @return 是否确认旧标记已不在磁盘上（原本就没有视为成功）。 */
     fun clearRestorePending(): Boolean
@@ -272,6 +276,48 @@ internal interface UniformEventStore {
 }
 
 /**
+ * 双槽持久事件存储：主队列 append 失败（commit 返回 false）时改写到独立的兜底槽，
+ * 两个槽都按事件提交序号归并：peek 取序号最小的队首，maxSeq 取两槽最大，remove 对两槽队首相同的同一事件都执行移除。
+ * （SharedPreferences commit 失败时内存可能已经带上新事件；随后兜底槽提交成功又落了一份，因此同一事件可能在两槽各有一份。）
+ */
+internal class UniformDualEventStore(
+    private val primary: UniformEventStore,
+    private val fallback: UniformEventStore,
+) : UniformEventStore {
+
+    override fun append(event: String): Boolean {
+        if (runCatching { primary.append(event) }.getOrDefault(false)) return true
+        return runCatching { fallback.append(event) }.getOrDefault(false)
+    }
+
+    override fun peek(): String? {
+        val a = runCatching { primary.peek() }.getOrNull()
+        val b = runCatching { fallback.peek() }.getOrNull()
+        if (a == null) return b
+        if (b == null) return a
+        return if (UniformQueueEvents.seqOf(b) < UniformQueueEvents.seqOf(a)) b else a
+    }
+
+    override fun remove(expected: String): Boolean {
+        var touched = false
+        var allOk = true
+        for (store in listOf(primary, fallback)) {
+            val head = runCatching { store.peek() }.getOrNull()
+            if (head == expected) {
+                touched = true
+                if (!runCatching { store.remove(expected) }.getOrDefault(false)) allOk = false
+            }
+        }
+        return touched && allOk
+    }
+
+    override fun maxSeq(): Long = maxOf(
+        runCatching { primary.maxSeq() }.getOrDefault(0L),
+        runCatching { fallback.maxSeq() }.getOrDefault(0L),
+    )
+}
+
+/**
  * 可测试的生产队列核心：**事件 append + 入队**与**普通任务入队**共用同一把短临界区锁 [submissionLock]，
  * 保证“操作发生顺序 = worker 执行顺序”（线性化边界覆盖持久化动作本身）；单线程 [executor] 按 FIFO 执行。
  *
@@ -284,6 +330,9 @@ internal interface UniformEventStore {
  *  * 无法解析的损坏事件记录日志后尝试移除，不再无声丢失；
  *  * 同一事件重放幂等（见 UniformQueueActions.processFinishEvent / processTermEvent）；
  *  * 事件里的必要状态标记落盘失败时 process* 返回 false，事件保留、不执行还原。
+ *  * 被后续意图取代：用户开关成功、队列日开始/停止、档位变化会把「已成功执行的意图水位」推进到该任务序号；
+ *    之后任何序号 <= 水位的旧事件（无论是之前处理失败保留的，还是业务已完成但删除失败保留的）都只移出队列、
+ *    不再执行业务动作，避免旧事件在更新的用户意图之后重新生效。
  */
 internal class UniformSerialQueue(
     private val port: UniformQueuePort,
@@ -293,8 +342,15 @@ internal class UniformSerialQueue(
 ) {
     private val submissionLock = Any()
 
-    /** 下一个待分配的事件序号；构造时接着磁盘上已有事件的最大序号续，序号随事件一起持久化，重启不回退。 */
-    private var nextSeq: Long = runCatching { eventStore.maxSeq() }.getOrDefault(0L) + 1L
+    /** 下一个待分配的提交序号（事件与意图任务共用）；构造时接着磁盘最大事件序号与持久水位续号。 */
+    private var nextSeq: Long = maxOf(
+        runCatching { eventStore.maxSeq() }.getOrDefault(0L),
+        runCatching { port.intentBarrierSeq() }.getOrDefault(0L),
+    ) + 1L
+
+    /** 已成功执行的较新意图水位；序号 <= 水位的旧事件重试一律跳过业务动作。 */
+    @Volatile
+    private var memoryBarrierSeq: Long = runCatching { port.intentBarrierSeq() }.getOrDefault(0L)
 
     /**
      * markDayReleased 落盘失败时的进程内兜底：让 worker 上紧随其后的对账仍把该队列日记为「已释放」，
@@ -304,13 +360,25 @@ internal class UniformSerialQueue(
     @Volatile
     private var unsavedReleasedDayKey: String? = null
 
+    /**
+     * clearDayReleased 落盘失败时的进程内兜底：记录当时的队列日，使该日不再被旧的持久释放键误判为「已释放」，
+     * 避免重听已完成日且正穿着时，清除失败后紧接着的对账把制服还原。
+     */
+    @Volatile
+    private var unsavedClearedDayKey: String? = null
+
     /** 所有动作实际使用的端口：在原始端口之上叠加释放标记的兜底读写。 */
     private val guardedPort: UniformQueuePort = object : UniformQueuePort by port {
         override fun isDayReleased(): Boolean {
-            val fallback = unsavedReleasedDayKey ?: return port.isDayReleased()
             val current = port.currentDayKey()
-            val fallbackMatches = if (current.isNotEmpty()) fallback == current else !port.isApplied()
-            return fallbackMatches || port.isDayReleased()
+            val clearedFor = unsavedClearedDayKey
+            if (clearedFor != null && (current.isEmpty() || clearedFor == current)) return false
+            val fallback = unsavedReleasedDayKey
+            if (fallback != null) {
+                val fallbackMatches = if (current.isNotEmpty()) fallback == current else !port.isApplied()
+                if (fallbackMatches) return true
+            }
+            return port.isDayReleased()
         }
 
         override fun markDayReleased(dayKey: String): Boolean {
@@ -318,27 +386,69 @@ internal class UniformSerialQueue(
             if (ok) {
                 // 释放键已真正落盘：任何更早的进程内兜底都被磁盘状态取代。
                 unsavedReleasedDayKey = null
+                unsavedClearedDayKey = null
             } else if (dayKey.isNotEmpty()) {
                 unsavedReleasedDayKey = dayKey
+                unsavedClearedDayKey = null
             }
             return ok
         }
 
         override fun clearDayReleased(): Boolean {
             val ok = port.clearDayReleased()
-            if (ok) unsavedReleasedDayKey = null
+            if (ok) {
+                unsavedReleasedDayKey = null
+                unsavedClearedDayKey = null
+            } else {
+                // 清除意图已发生但没落盘：本进程内覆盖掉旧的释放判定，避免后续对账按旧键把正穿着的制服还原。
+                unsavedClearedDayKey = port.currentDayKey()
+                unsavedReleasedDayKey = null
+            }
             return ok
         }
 
         override fun markDayFinished(dayKey: String, pendingRestore: Boolean): Boolean {
             val ok = port.markDayFinished(dayKey, pendingRestore)
-            if (ok) unsavedReleasedDayKey = null
+            if (ok) {
+                unsavedReleasedDayKey = null
+                unsavedClearedDayKey = null
+            }
             return ok
+        }
+    }
+
+    private fun recordIntentBarrier(seq: Long) {
+        if (seq > memoryBarrierSeq) memoryBarrierSeq = seq
+        val ok = runCatching { port.markIntentBarrier(seq) }.getOrDefault(false)
+        if (!ok) log("用户意图已执行但水位落盘失败（seq=$seq）：本进程内仍然生效")
+        // 主动把已被这次成功意图取代的旧队首事件移出磁盘队列（在 worker 线程上直接做，不需要等下一次 drain）；
+        // 删除失败也没关系：水位会让之后的 drain 只跳过它们的业务动作，继续等待移除。
+        while (true) {
+            val raw = runCatching { eventStore.peek() }.getOrNull() ?: break
+            if (UniformQueueEvents.seqOf(raw) > memoryBarrierSeq) break
+            val removed = runCatching { eventStore.remove(raw) }.getOrDefault(false)
+            if (!removed) break
+            log("清理已被后续操作取代的旧制服事件：$raw")
         }
     }
 
     private fun enqueue(task: Runnable) {
         synchronized(submissionLock) { executor.execute(task) }
+    }
+
+    /** 必须在 submissionLock 内调用：给事件/意图任务分配单调递增的提交序号，并与磁盘最大序号、已持久水位对齐。 */
+    private fun nextSeqLocked(): Long {
+        val maxOnDisk = runCatching { eventStore.maxSeq() }.getOrDefault(0L)
+        val seq = maxOf(nextSeq, maxOnDisk + 1L, memoryBarrierSeq + 1L)
+        nextSeq = seq + 1L
+        return seq
+    }
+
+    private fun enqueueIntent(task: (Long) -> Unit) {
+        synchronized(submissionLock) {
+            val seq = nextSeqLocked()
+            executor.execute(Runnable { task(seq) })
+        }
     }
 
     fun sync(reapplyAfterRestore: Boolean) {
@@ -347,8 +457,16 @@ internal class UniformSerialQueue(
 
     /** 用户开关：在调用线程立即入队并返回 Future；打开走强制完整穿戴，成功后才清旧待办。 */
     fun submitUserToggle(enable: Boolean): Future<String> {
-        val task = FutureTask<String> { UniformQueueActions.runUserToggle(guardedPort, enable) }
-        enqueue(task)
+        lateinit var task: FutureTask<String>
+        synchronized(submissionLock) {
+            val seq = nextSeqLocked()
+            task = FutureTask<String> {
+                val msg = UniformQueueActions.runUserToggle(guardedPort, enable)
+                if (enable && msg.isEmpty() && guardedPort.holdUniform()) recordIntentBarrier(seq)
+                msg
+            }
+            executor.execute(task)
+        }
         return task
     }
 
@@ -360,34 +478,43 @@ internal class UniformSerialQueue(
     }
 
     fun onAppForeground() {
-        enqueue(Runnable { runCatching { UniformQueueActions.runForeground(guardedPort) } })
+        synchronized(submissionLock) {
+            // 应用内回到前台：先把当前磁盘上已存在的未消费事件（含之前处理失败/删除失败保留的旧事件）重放一次，
+            // 再按最新状态对账；边界取入队这一刻的最大序号，之后追加的事件仍由各自的 drain 按提交顺序处理。
+            val bound = runCatching { eventStore.maxSeq() }.getOrDefault(0L)
+            if (bound > 0L) executor.execute(Runnable { drainEvents(upToSeq = bound) })
+            executor.execute(Runnable { runCatching { UniformQueueActions.runForeground(guardedPort) } })
+        }
     }
 
     /** 播放器新队列日开始：worker 上读写制服状态，PlayerEngine 不直接触碰。 */
     fun onQueueDayStarted(dayKey: String, allTracksDone: Boolean) {
-        enqueue(Runnable {
+        enqueueIntent { seq ->
             runCatching {
                 val ok = UniformQueueActions.onDayStart(guardedPort, dayKey, allTracksDone)
-                if (!ok) log("播放器队列日开始：更新已释放标记失败（dayKey=$dayKey allTracksDone=$allTracksDone）")
+                if (ok) recordIntentBarrier(seq)
+                else log("播放器队列日开始：更新已释放标记失败（dayKey=$dayKey allTracksDone=$allTracksDone）")
             }
-        })
+        }
     }
 
     /** 播放器停止：worker 上清已释放记录。 */
     fun onQueueStopped() {
-        enqueue(Runnable {
+        enqueueIntent { seq ->
             runCatching {
-                if (!UniformQueueActions.onQueueStopped(guardedPort)) log("播放器停止：清除已释放标记失败")
+                if (UniformQueueActions.onQueueStopped(guardedPort)) recordIntentBarrier(seq)
+                else log("播放器停止：清除已释放标记失败")
             }
-        })
+        }
     }
 
     fun onModeChanged() {
-        enqueue(Runnable {
+        enqueueIntent { seq ->
             runCatching {
-                if (!UniformQueueActions.onModeChanged(guardedPort)) log("档位变化：清除已释放标记失败")
+                if (UniformQueueActions.onModeChanged(guardedPort)) recordIntentBarrier(seq)
+                else log("档位变化：清除已释放标记失败")
             }
-        })
+        }
     }
 
     /**
@@ -412,15 +539,28 @@ internal class UniformSerialQueue(
         submitEvent(UniformQueueEvents.termEvent(dayKey))
 
     private fun submitEvent(event: String): Boolean {
+        val parsed = UniformQueueEvents.parse(event)
         synchronized(submissionLock) {
             // 锁内重新对照磁盘最大序号续号，避免复用到尚未消费的旧事件序号。
-            val maxOnDisk = runCatching { eventStore.maxSeq() }.getOrDefault(0L)
-            val seq = maxOf(nextSeq, maxOnDisk + 1L)
-            nextSeq = seq + 1L
+            val seq = nextSeqLocked()
             val raw = UniformQueueEvents.withSeq(seq, event)
             val ok = runCatching { eventStore.append(raw) }.getOrDefault(false)
-            if (!ok) log("制服事件落盘失败：SharedPreferences.commit 返回 false")
-            executor.execute(Runnable { drainEvents(upToSeq = seq) })
+            if (ok) {
+                executor.execute(Runnable { drainEvents(upToSeq = seq) })
+            } else {
+                // 主队列与持久兜底槽都没写进去：本次进程内降级为 worker 直接执行事件意图，并如实返回失败让调用方记录/重试。
+                log("制服事件落盘失败（主队列与持久兜底均失败），降级为 worker 直接处理：$raw")
+                executor.execute(Runnable {
+                    runCatching {
+                        val processed = when (parsed?.kind) {
+                            'F' -> UniformQueueActions.processFinishEvent(guardedPort, parsed.dayFinished, parsed.dayKey)
+                            'T' -> UniformQueueActions.processTermEvent(guardedPort, parsed.dayKey)
+                            else -> false
+                        }
+                        if (!processed) log("降级处理制服事件失败，未能登记必要状态：$raw")
+                    }
+                })
+            }
             return ok
         }
     }
@@ -448,14 +588,23 @@ internal class UniformSerialQueue(
                 continue
             }
             // 提交边界：这条事件属于本任务入队之后才提交的后续事件，必须留给排在它后面的任务（例如用户的 toggle）。
-            if (UniformQueueEvents.seqOf(raw) > upToSeq) break
-            val processed = runCatching {
-                when (ev.kind) {
-                    'F' -> UniformQueueActions.processFinishEvent(guardedPort, ev.dayFinished, ev.dayKey)
-                    'T' -> UniformQueueActions.processTermEvent(guardedPort, ev.dayKey)
-                    else -> false
-                }
-            }.getOrDefault(false)
+            val seq = UniformQueueEvents.seqOf(raw)
+            if (seq > upToSeq) break
+            val barrier = maxOf(memoryBarrierSeq, runCatching { port.intentBarrierSeq() }.getOrDefault(0L))
+            val processed = if (barrier > 0L && seq <= barrier) {
+                // 旧事件的重试被更新的已成功意图取代（如用户重新开启制服 / 新队列日开始 / 停止 / 切档）：
+                // 只把它移出队列，绝不在新意图之后再次执行业务动作。
+                log("跳过已被后续操作取代的旧制服事件：$raw")
+                true
+            } else {
+                runCatching {
+                    when (ev.kind) {
+                        'F' -> UniformQueueActions.processFinishEvent(guardedPort, ev.dayFinished, ev.dayKey)
+                        'T' -> UniformQueueActions.processTermEvent(guardedPort, ev.dayKey)
+                        else -> false
+                    }
+                }.getOrDefault(false)
+            }
             if (!processed) {
                 log("处理制服事件失败，保留待下次重试：$raw")
                 break

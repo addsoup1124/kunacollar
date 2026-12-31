@@ -583,6 +583,7 @@
     <string name="uf_set_failed">Could not set the wallpaper: %1$s</string>
     <string name="uf_set_failed_generic">Could not set the wallpaper: %1$s</string>
     <string name="uf_marker_clear_failed">The uniform was put back on, but the old pending state could not be saved. Please try again.</string>
+    <string name="lt_emergency_stop_failed">Emergency stop could not be saved. The reset was cancelled. Please try again.</string>
     <string name="uf_save_failed">Could not save the standing wallpaper: %1$s</string>
     <string name="uf_cant_read">Cannot read this image</string>
     <string name="uf_cant_open">Cannot open this image</string>

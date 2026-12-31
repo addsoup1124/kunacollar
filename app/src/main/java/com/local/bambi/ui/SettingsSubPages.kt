@@ -82,13 +82,23 @@ internal fun SettingsCourse(
             text = { Text(stringResource(R.string.s_reset_all_body)) },
             confirmButton = {
                 TextButton(onClick = {
-                    runCatching { com.local.bambi.immersive.LockTerm.emergencyStop(ctx) }
-                    // 照片**不删**：整体归档到 lock-gallery/archive/<批次>/，展览柜里还能看
-                    runCatching { com.local.bambi.lock.LockGallery.archiveAll(ctx, course.planId) }
-                    course.resetAll()
-                    ctx.getSharedPreferences("progress", android.content.Context.MODE_PRIVATE).edit().clear().apply()
-                    confirmReset = false
-                    onChanged()
+                    val stopped = runCatching { com.local.bambi.immersive.LockTerm.emergencyStop(ctx) }.getOrDefault(false)
+                    if (stopped) {
+                        // 照片**不删**：整体归档到 lock-gallery/archive/<批次>/，展览柜里还能看
+                        runCatching { com.local.bambi.lock.LockGallery.archiveAll(ctx, course.planId) }
+                        course.resetAll()
+                        ctx.getSharedPreferences("progress", android.content.Context.MODE_PRIVATE).edit().clear().apply()
+                        confirmReset = false
+                        onChanged()
+                    } else {
+                        // 紧急停止未生效（锁定期结束状态 commit 失败已回滚）：必须中止后续归档/课程/进度重置，
+                        // 不能留下「期仍在进行、课程进度却被清空」的半重置状态。
+                        android.widget.Toast.makeText(
+                            ctx,
+                            R.string.lt_emergency_stop_failed,
+                            android.widget.Toast.LENGTH_LONG,
+                        ).show()
+                    }
                 }) { Text(stringResource(R.string.s_reset_confirm)) }
             },
             dismissButton = {

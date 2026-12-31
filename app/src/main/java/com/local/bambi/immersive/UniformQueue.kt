@@ -34,7 +34,10 @@ internal object UniformQueue {
         synchronized(this) {
             return instance ?: UniformSerialQueue(
                 port = AndroidUniformPort(appCtx),
-                eventStore = AndroidEventStore(appCtx),
+                eventStore = UniformDualEventStore(
+                    AndroidKeyEventStore(appCtx, UniformState.KEY_PENDING_EVENTS),
+                    AndroidKeyEventStore(appCtx, UniformState.KEY_FALLBACK_EVENTS),
+                ),
                 executor = worker,
                 log = { msg -> runCatching { Uniform.log(appCtx, msg) } },
             ).also { instance = it }
@@ -53,8 +56,9 @@ internal object UniformQueue {
     fun submitUserToggle(ctx: Context, on: Boolean): Future<String> = queue(ctx).submitUserToggle(on)
 
     /**
-     * 听完当天（[dayFinished] = true）/ 关闭模式（false）的收尾：调用线程把事件同步写进持久事件队列并
-     * 在同一临界区内入队 drain。返回事件是否成功落盘。
+     * 听完当天（[dayFinished] = true）/ 关闭模式（false）的收尾：调用线程把事件同步写进持久事件队列（主槽失败时
+     * 写独立兜底槽）并在同一临界区内入队 drain。返回事件是否成功落盘；false 时 worker 已降级直接处理，
+     * 调用方必须记录可追踪的错误。
      */
     fun finishDay(ctx: Context, dayFinished: Boolean): Boolean {
         val dayKey = com.local.bambi.player.PlayerEngine.currentDayKey()
@@ -117,6 +121,8 @@ private class AndroidUniformPort(private val ctx: Context) : UniformQueuePort {
     override fun isRestorePending(): Boolean = Uniform.isRestorePending(ctx)
     override fun isDayReleased(): Boolean = Uniform.isDayReleased(ctx)
     override fun currentDayKey(): String = com.local.bambi.player.PlayerEngine.currentDayKey()
+    override fun intentBarrierSeq(): Long = UniformState.intentBarrierSeq(ctx)
+    override fun markIntentBarrier(seq: Long): Boolean = UniformState.setIntentBarrierSeq(ctx, seq)
     override fun isStaleForToday(): Boolean = Uniform.isStaleForToday(ctx)
     override fun clearRestorePending(): Boolean = Uniform.clearRestorePending(ctx)
     override fun clearDayReleased(): Boolean = Uniform.clearDayReleased(ctx)
@@ -138,10 +144,10 @@ private class AndroidUniformPort(private val ctx: Context) : UniformQueuePort {
     override fun log(msg: String) { Uniform.log(ctx, msg) }
 }
 
-/** [UniformEventStore] 的生产实现：读写 UniformState 的 SharedPreferences 事件队列（每次操作 commit 落盘）。 */
-private class AndroidEventStore(private val ctx: Context) : UniformEventStore {
-    override fun append(event: String): Boolean = UniformState.appendUniformEvent(ctx, event)
-    override fun peek(): String? = UniformState.peekUniformEvent(ctx)
-    override fun remove(expected: String): Boolean = UniformState.removeUniformEvent(ctx, expected)
-    override fun maxSeq(): Long = UniformState.maxUniformEventSeq(ctx)
+/** [UniformEventStore] 的生产单槽实现：读写 UniformState 某个 key 下的事件队列（每次操作 commit 落盘）。 */
+private class AndroidKeyEventStore(private val ctx: Context, private val key: String) : UniformEventStore {
+    override fun append(event: String): Boolean = UniformState.appendUniformEvent(ctx, key, event)
+    override fun peek(): String? = UniformState.peekUniformEvent(ctx, key)
+    override fun remove(expected: String): Boolean = UniformState.removeUniformEvent(ctx, key, expected)
+    override fun maxSeq(): Long = UniformState.maxUniformEventSeq(ctx, key)
 }
