@@ -344,8 +344,9 @@ internal class UniformDualEventStore(
     }
 
     override fun peek(): String? {
-        val a = runCatching { primary.peek() }.getOrNull()
-        val b = runCatching { fallback.peek() }.getOrNull()
+        // 读取异常必须向上传播（由队列停住 drain / 取消清理），不能把读取失败当作槽内没有事件。
+        val a = primary.peek()
+        val b = fallback.peek()
         if (a == null) return b
         if (b == null) return a
         return if (UniformQueueEvents.seqOf(b) < UniformQueueEvents.seqOf(a)) b else a
@@ -355,19 +356,16 @@ internal class UniformDualEventStore(
         var touched = false
         var allOk = true
         for (store in listOf(primary, fallback)) {
-            val head = runCatching { store.peek() }.getOrNull()
+            val head = store.peek()
             if (head == expected) {
                 touched = true
-                if (!runCatching { store.remove(expected) }.getOrDefault(false)) allOk = false
+                if (!store.remove(expected)) allOk = false
             }
         }
         return touched && allOk
     }
 
-    override fun maxSeq(): Long = maxOf(
-        runCatching { primary.maxSeq() }.getOrDefault(0L),
-        runCatching { fallback.maxSeq() }.getOrDefault(0L),
-    )
+    override fun maxSeq(): Long = maxOf(primary.maxSeq(), fallback.maxSeq())
 }
 
 /**
@@ -399,21 +397,38 @@ internal class UniformSerialQueue(
 ) {
     private val submissionLock = Any()
 
-    /** 构造时磁盘上未完成预写意图的序号（无则 0）：初始续号必须越过它，避免新提交与尚未恢复的意图重号。 */
-    private val pendingIntentSeqAtStart: Long = runCatching {
-        UniformQueueEvents.parseIntent(port.pendingIntentRecord())?.seq ?: 0L
-    }.getOrDefault(0L)
-
-    /** 下一个待分配的提交序号（事件与意图任务共用）；构造时接着磁盘最大事件序号、持久水位与未完成意图序号续号。 */
-    private var nextSeq: Long = maxOf(
-        runCatching { eventStore.maxSeq() }.getOrDefault(0L),
-        runCatching { port.intentBarrierSeq() }.getOrDefault(0L),
-        pendingIntentSeqAtStart,
-    ) + 1L
-
-    /** 已成功执行的较新意图水位；序号 <= 水位的旧事件重试一律跳过业务动作。 */
+    /** 内存已知的意图水位（成功提交后更新）；null 表示持久水位尚未成功读取，状态未知。 */
     @Volatile
-    private var memoryBarrierSeq: Long = runCatching { port.intentBarrierSeq() }.getOrDefault(0L)
+    private var memoryBarrierSeq: Long? = null
+
+    /** 下一个待分配的提交序号；null 表示尚未成功初始化（读取失败时每次分配都会重新读取并重试）。 */
+    private var nextSeq: Long? = null
+
+    // ---- 持久状态读取：null 一律表示“读取失败 / 状态未知”，绝不能与正常空值或 0 混用 ----
+
+    /** 读取预写意图记录；null = 读取失败（状态未知，恢复屏障必须 BLOCKED，不得当作没有 WAL）。 */
+    private fun readPendingRecord(): String? = runCatching { port.pendingIntentRecord() }.getOrNull()
+
+    /** 读取持久水位；null = 读取失败（不得当作 0）。 */
+    private fun readPersistedBarrier(): Long? = runCatching { port.intentBarrierSeq() }.getOrNull()
+
+    /** 读取事件队列最大序号；null = 读取失败（不得当作 0，否则可能分配重号）。 */
+    private fun readMaxEventSeq(): Long? = runCatching { eventStore.maxSeq() }.getOrNull()
+
+    /** 读取持久水位并与内存已知值取最大；读取失败返回 null（状态未知）。 */
+    private fun barrierSeqOrNull(): Long? {
+        val persisted = readPersistedBarrier() ?: return null
+        val known = maxOf(memoryBarrierSeq ?: 0L, persisted)
+        memoryBarrierSeq = known
+        return known
+    }
+
+    /** 未完成 WAL 的序号：0 = 没有 WAL；null = 读取失败或记录无法解析（序号未知，不得分配新序号）。 */
+    private fun pendingIntentSeqOrNull(): Long? {
+        val record = readPendingRecord() ?: return null
+        if (record.isEmpty()) return 0L
+        return UniformQueueEvents.parseIntent(record)?.seq
+    }
 
     /**
      * markDayReleased 落盘失败时的进程内兜底：让 worker 上紧随其后的对账仍把该队列日记为「已释放」，
@@ -485,13 +500,18 @@ internal class UniformSerialQueue(
 
     /** 预写意图记录；commit 失败时调用方不得执行该意图（否则会产生没有日志覆盖的副作用，崩溃后无法恢复）。 */
     private fun beginIntent(record: String): Boolean {
-        val existing = runCatching { port.pendingIntentRecord() }.getOrDefault("")
+        val existing = readPendingRecord()
+        if (existing == null) {
+            // 读取失败 = 旧 WAL 状态未知，不能当作“没有旧记录”直接写入新记录。
+            log("读取旧意图预写记录失败（状态未知），拒绝写入新预写记录：$record")
+            return false
+        }
         if (existing.isNotEmpty()) {
             // 正常情况下任务开头的恢复屏障已经处理掉旧记录；这里再兜底恢复一次，仍清不掉就拒绝覆盖。
             recoverSafely()
-            val still = runCatching { port.pendingIntentRecord() }.getOrDefault("")
-            if (still.isNotEmpty()) {
-                log("已有未完成的意图预写记录，拒绝覆盖：$still")
+            val still = readPendingRecord()
+            if (still == null || still.isNotEmpty()) {
+                log("已有未完成的意图预写记录，拒绝覆盖：${still ?: "<读取失败>"}")
                 return false
             }
         }
@@ -516,12 +536,13 @@ internal class UniformSerialQueue(
             log("意图完成提交失败（seq=$seq）：预写记录仍在，恢复屏障阻塞后续任务直到确认完成")
             return false
         }
-        if (seq > memoryBarrierSeq) memoryBarrierSeq = seq
+        val known = maxOf(memoryBarrierSeq ?: 0L, seq)
+        memoryBarrierSeq = known
         // 主动把已被这次成功意图取代的旧队首事件移出队列（在 worker 线程上直接做，不需要等下一次 drain）；
         // 删除失败也没关系：水位会让之后的 drain 只跳过它们的业务动作，继续等待移除。
         while (true) {
             val raw = runCatching { eventStore.peek() }.getOrNull() ?: break
-            if (UniformQueueEvents.seqOf(raw) > memoryBarrierSeq) break
+            if (UniformQueueEvents.seqOf(raw) > known) break
             val removed = runCatching { eventStore.remove(raw) }.getOrDefault(false)
             if (!removed) break
             log("清理已被后续操作取代的旧制服事件：$raw")
@@ -543,7 +564,12 @@ internal class UniformSerialQueue(
      *         BLOCKED（完成或清除的 commit 未被确认，后续任务不得越过旧 WAL）
      */
     private fun recoverPendingIntent(): RecoveryOutcome {
-        val record = runCatching { port.pendingIntentRecord() }.getOrDefault("")
+        val record = readPendingRecord()
+        if (record == null) {
+            // 读取失败 = WAL 状态未知：必须按未确认处理（BLOCKED），不能当作没有 WAL 放行后续任务。
+            log("读取意图预写记录失败（状态未知），恢复屏障按 BLOCKED 处理")
+            return RecoveryOutcome.BLOCKED
+        }
         if (record.isEmpty()) return RecoveryOutcome.NONE
         val intent = UniformQueueEvents.parseIntent(record)
         if (intent == null) {
@@ -593,16 +619,16 @@ internal class UniformSerialQueue(
         synchronized(submissionLock) { executor.execute(guardWithRecovery(task)) }
     }
 
-    private fun pendingIntentSeq(): Long =
-        runCatching { UniformQueueEvents.parseIntent(port.pendingIntentRecord())?.seq ?: 0L }.getOrDefault(0L)
-
     /**
      * 必须在 submissionLock 内调用：给事件/意图任务分配单调递增的提交序号，并与磁盘最大事件序号、已持久水位、
      * 尚未恢复的预写意图序号对齐（新序号必须严格大于这三者，否则新事件会被恢复后的水位误判为过期而丢弃）。
+     * 任意一项读取失败（状态未知）都返回 null：拒绝分配，绝不用 0 顶替后继续提交。
      */
-    private fun nextSeqLocked(): Long {
-        val maxOnDisk = runCatching { eventStore.maxSeq() }.getOrDefault(0L)
-        val seq = maxOf(nextSeq, maxOnDisk + 1L, memoryBarrierSeq + 1L, pendingIntentSeq() + 1L)
+    private fun nextSeqLocked(): Long? {
+        val maxOnDisk = readMaxEventSeq() ?: return null
+        val pendingSeq = pendingIntentSeqOrNull() ?: return null
+        val barrier = barrierSeqOrNull() ?: return null
+        val seq = maxOf(nextSeq ?: 1L, maxOnDisk + 1L, barrier + 1L, pendingSeq + 1L)
         nextSeq = seq + 1L
         return seq
     }
@@ -610,6 +636,10 @@ internal class UniformSerialQueue(
     private fun enqueueIntent(task: (Long) -> Unit) {
         synchronized(submissionLock) {
             val seq = nextSeqLocked()
+            if (seq == null) {
+                log("读取持久意图/事件/水位状态失败，无法安全分配意图序号，跳过本次具名意图")
+                return
+            }
             // 恢复屏障：旧 WAL 未确认完成/清除之前，新的具名意图不得覆盖它或先执行。
             executor.execute(guardWithRecovery(Runnable { task(seq) }))
         }
@@ -623,23 +653,29 @@ internal class UniformSerialQueue(
     fun submitUserToggle(enable: Boolean): Future<String> {
         lateinit var task: FutureTask<String>
         synchronized(submissionLock) {
-            val seq = nextSeqLocked()
+            val seqOrNull = nextSeqLocked()
             task = FutureTask<String> {
-                // 恢复屏障：先处理尚未完成的旧意图预写记录，再执行本次用户操作。
-                val recovery = recoverSafely()
-                if (recovery == RecoveryOutcome.BLOCKED) {
-                    log("旧意图预写记录未能确认完成或清除，阻塞用户操作")
-                    guardedPort.intentJournalFailedMessage()
-                } else if (!enable) {
-                    UniformQueueActions.runUserToggle(guardedPort, enable = false)
-                } else if (!guardedPort.holdUniform()) {
-                    ""
-                } else if (!beginIntent(UniformQueueEvents.toggleIntent(seq))) {
+                if (seqOrNull == null) {
+                    log("读取持久意图/事件/水位状态失败，无法安全分配序号，拒绝本次用户操作")
                     guardedPort.intentJournalFailedMessage()
                 } else {
-                    val msg = UniformQueueActions.runUserToggle(guardedPort, enable = true)
-                    if (msg.isEmpty() && guardedPort.holdUniform()) completeIntent(seq) else abortIntent()
-                    msg
+                    val seq = seqOrNull
+                    // 恢复屏障：先处理尚未完成的旧意图预写记录，再执行本次用户操作。
+                    val recovery = recoverSafely()
+                    if (recovery == RecoveryOutcome.BLOCKED) {
+                        log("旧意图预写记录未能确认完成或清除，阻塞用户操作")
+                        guardedPort.intentJournalFailedMessage()
+                    } else if (!enable) {
+                        UniformQueueActions.runUserToggle(guardedPort, enable = false)
+                    } else if (!guardedPort.holdUniform()) {
+                        ""
+                    } else if (!beginIntent(UniformQueueEvents.toggleIntent(seq))) {
+                        guardedPort.intentJournalFailedMessage()
+                    } else {
+                        val msg = UniformQueueActions.runUserToggle(guardedPort, enable = true)
+                        if (msg.isEmpty() && guardedPort.holdUniform()) completeIntent(seq) else abortIntent()
+                        msg
+                    }
                 }
             }
             executor.execute(task)
@@ -659,12 +695,18 @@ internal class UniformSerialQueue(
             // 应用内回到前台：先把当前磁盘上已存在的未消费事件（含之前处理失败/删除失败保留的旧事件）重放一次，
             // 再按最新状态对账；边界取入队这一刻的最大序号，之后追加的事件仍由各自的 drain 按提交顺序处理。
             // 若存在未完成的意图预写记录，先恢复该意图（幂等重做并完成提交），再重放旧事件。
-            val bound = runCatching { eventStore.maxSeq() }.getOrDefault(0L)
-            executor.execute(guardWithRecovery(Runnable {
-                // 不能因为 bound==0 就跳过：旧版无序号事件/损坏事件的序号就是 0，仍需要被消费或清理。
-                drainEvents(upToSeq = bound)
-            }))
-            executor.execute(guardWithRecovery(Runnable { runCatching { UniformQueueActions.runForeground(guardedPort) } }))
+            val bound = readMaxEventSeq()
+            if (bound == null) {
+                log("读取事件队列最大序号失败（状态未知），跳过本次前台重放与对账，保留事件待下次重试")
+                // 仍然尝试恢复未完成意图（仅恢复，不消费事件）；恢复屏障自身失败时会阻塞并记录。
+                executor.execute(guardWithRecovery(Runnable { log("事件最大序号未知：本次前台仅恢复意图，不重放事件") }))
+            } else {
+                executor.execute(guardWithRecovery(Runnable {
+                    // 不能因为 bound==0 就跳过：旧版无序号事件/损坏事件的序号就是 0，仍需要被消费或清理。
+                    drainEvents(upToSeq = bound)
+                }))
+                executor.execute(guardWithRecovery(Runnable { runCatching { UniformQueueActions.runForeground(guardedPort) } }))
+            }
         }
     }
 
@@ -742,6 +784,10 @@ internal class UniformSerialQueue(
         synchronized(submissionLock) {
             // 锁内重新对照磁盘最大序号续号，避免复用到尚未消费的旧事件序号。
             val seq = nextSeqLocked()
+            if (seq == null) {
+                log("读取持久意图/事件/水位状态失败，无法安全分配事件序号，拒绝提交事件：$event")
+                return false
+            }
             val raw = UniformQueueEvents.withSeq(seq, event)
             val ok = runCatching { eventStore.append(raw) }.getOrDefault(false)
             if (ok) {
@@ -770,11 +816,16 @@ internal class UniformSerialQueue(
     /** 启动/恢复时重放磁盘上尚未消费的事件（也是 FIFO 中的一个普通任务；只消费入队时已存在的事件）。 */
     fun replayPendingEvents() {
         synchronized(submissionLock) {
-            val bound = runCatching { eventStore.maxSeq() }.getOrDefault(0L)
-            // 启动顺序：恢复屏障先恢复未完成意图（若有）；未能确认完成/清除则阻塞，不重放旧事件。
-            executor.execute(guardWithRecovery(Runnable {
-                drainEvents(upToSeq = bound)
-            }))
+            val bound = readMaxEventSeq()
+            if (bound == null) {
+                log("读取事件队列最大序号失败（状态未知），跳过本次启动重放，保留事件待下次重试")
+                executor.execute(guardWithRecovery(Runnable { log("事件最大序号未知：本次启动仅恢复意图，不重放事件") }))
+            } else {
+                // 启动顺序：恢复屏障先恢复未完成意图（若有）；未能确认完成/清除则阻塞，不重放旧事件。
+                executor.execute(guardWithRecovery(Runnable {
+                    drainEvents(upToSeq = bound)
+                }))
+            }
         }
     }
 
@@ -795,7 +846,11 @@ internal class UniformSerialQueue(
             // 提交边界：这条事件属于本任务入队之后才提交的后续事件，必须留给排在它后面的任务（例如用户的 toggle）。
             val seq = UniformQueueEvents.seqOf(raw)
             if (seq > upToSeq) break
-            val barrier = maxOf(memoryBarrierSeq, runCatching { port.intentBarrierSeq() }.getOrDefault(0L))
+            val barrier = barrierSeqOrNull()
+            if (barrier == null) {
+                log("读取意图水位失败（状态未知），暂停消费事件并保留待重试：$raw")
+                break
+            }
             val processed = if (barrier > 0L && seq <= barrier) {
                 // 旧事件的重试被更新的已成功意图取代（如用户重新开启制服 / 新队列日开始 / 停止 / 切档）：
                 // 只把它移出队列，绝不在新意图之后再次执行业务动作。

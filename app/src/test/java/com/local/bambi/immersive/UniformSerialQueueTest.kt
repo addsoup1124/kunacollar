@@ -48,6 +48,8 @@ class UniformSerialQueueTest {
         var completeIntentFails = false
         var abortIntentFails = false
         var crashOnCompleteIntent = false
+        var pendingIntentReadFails = false
+        var barrierReadFails = false
         @Volatile var restoreEntered: CountDownLatch? = null
         @Volatile var restoreRelease: CountDownLatch? = null
         var deskWall = W.PRESET
@@ -67,8 +69,14 @@ class UniformSerialQueueTest {
             return if (currentKey.isNotEmpty()) releasedKey == currentKey else !applied
         }
         override fun currentDayKey(): String = currentKey
-        override fun intentBarrierSeq(): Long = barrierSeq
-        override fun pendingIntentRecord(): String = pendingIntent
+        override fun intentBarrierSeq(): Long {
+            if (barrierReadFails) throw RuntimeException("simulated intentBarrierSeq read failure")
+            return barrierSeq
+        }
+        override fun pendingIntentRecord(): String {
+            if (pendingIntentReadFails) throw RuntimeException("simulated pendingIntent read failure")
+            return pendingIntent
+        }
         override fun beginIntent(record: String): Boolean {
             if (beginIntentFails) return false
             pendingIntent = record
@@ -172,6 +180,7 @@ class UniformSerialQueueTest {
         val events = mutableListOf<String>()
         var appendOk = true
         var removeFailures = 0
+        var maxSeqReadFails = false
         override fun append(event: String): Boolean = synchronized(this) {
             if (!appendOk) return false
             events.add(event); true
@@ -182,6 +191,7 @@ class UniformSerialQueueTest {
             if (events.firstOrNull() == expected) { events.removeAt(0); true } else false
         }
         override fun maxSeq(): Long = synchronized(this) {
+            if (maxSeqReadFails) throw RuntimeException("simulated maxSeq read failure")
             events.maxOfOrNull { UniformQueueEvents.seqOf(it) } ?: 0L
         }
     }
@@ -1095,5 +1105,123 @@ class UniformSerialQueueTest {
         assertTrue(store.events.isEmpty()) // A、B、C 均被按序处理
         assertEquals(1, port.count("restore")) // A 触发一次还原；B、C 时已无穿着/待办
         assertFalse(port.applied)
+    }
+
+    // ---------------- 持久状态读取失败：状态未知 ≠ 不存在/为 0（fail-closed） ----------------
+
+    @Test
+    fun pending_intent_read_failure_blocks_worker_tasks() {
+        val port = TestPort().apply { wearBoth(); currentKey = "plan:1:1"; pendingIntentReadFails = true }
+        val store = FakeEventStore()
+        val exec = ManualExecutor()
+        val logs = mutableListOf<String>()
+        val q = UniformSerialQueue(port, store, exec) { logs += it }
+
+        // 普通任务（restoreNow）经恢复屏障：读取 WAL 抛错 → BLOCKED → 任务不执行、Future 被取消
+        val blocked = q.restoreNow()
+        exec.runAll()
+        assertTrue(blocked.isCancelled)
+        assertTrue(port.applied)
+        assertEquals(0, port.count("restore"))
+        assertTrue(logs.any { it.contains("读取意图预写记录失败") })
+        assertTrue(logs.any { it.contains("阻塞后续任务") })
+
+        // 读取恢复后：没有旧 WAL，任务正常执行
+        port.pendingIntentReadFails = false
+        val done = q.restoreNow()
+        exec.runAll()
+        assertTrue(done.get())
+        assertFalse(port.applied)
+        assertEquals(1, port.count("restore"))
+    }
+
+    @Test
+    fun pending_intent_read_failure_refuses_sequence_allocation_and_retries_after_recovery() {
+        val port = TestPort().apply {
+            wearBoth(); currentKey = "plan:1:2"
+            pendingIntent = "I|T|2" // 磁盘上确有未完成 WAL（序号 2）
+            pendingIntentReadFails = true
+        }
+        val store = FakeEventStore()
+        store.events.add(UniformQueueEvents.withSeq(1L, UniformQueueEvents.finishEvent(true, "plan:1:1"))) // A
+        val exec = ManualExecutor()
+        val logs = mutableListOf<String>()
+        val q = UniformSerialQueue(port, store, exec) { logs += it }
+
+        // 读取 WAL 失败 = 序号未知：拒绝提交新事件（不分配、不写盘），不能拿 0 顶替后撞上序号 2
+        assertFalse(q.finishDay(true, "plan:1:2"))
+        assertEquals(1, store.events.size)
+        assertTrue(logs.any { it.contains("无法安全分配事件序号") })
+
+        // 用户开关同样拒绝执行并返回错误文案
+        val f = q.submitUserToggle(true)
+        exec.runAll()
+        assertTrue(f.get().isNotEmpty())
+        assertEquals(0, port.count("applyForce"))
+
+        // 普通对账任务经恢复屏障被阻塞（WAL 读取失败）
+        q.sync(false)
+        exec.runAll()
+        assertEquals(1, store.events.size)
+        assertEquals(0, port.count("restore"))
+
+        // 读取恢复：新事件 B 拿到序号 3（> WAL 2）；恢复 T 后水位 2，A 被清理，B 正常执行
+        port.pendingIntentReadFails = false
+        assertTrue(q.finishDay(true, "plan:1:2"))
+        assertEquals(3L, UniformQueueEvents.seqOf(store.events.last()))
+        exec.runAll()
+        assertEquals("", port.pendingIntent)
+        assertEquals(2L, port.barrierSeq)
+        assertFalse(port.applied)
+        assertEquals("plan:1:2", port.releasedKey)
+        assertEquals(1, port.count("restore"))
+        assertTrue(store.events.isEmpty())
+    }
+
+    @Test
+    fun barrier_read_failure_stops_event_drain_and_keeps_events() {
+        val port = TestPort().apply { wearBoth(); currentKey = "plan:1:1"; barrierReadFails = true }
+        val store = FakeEventStore()
+        store.events.add(UniformQueueEvents.withSeq(1L, UniformQueueEvents.finishEvent(true, "plan:1:1")))
+        val exec = ManualExecutor()
+        val logs = mutableListOf<String>()
+        val q = UniformSerialQueue(port, store, exec) { logs += it }
+
+        q.replayPendingEvents()
+        exec.runAll()
+        // 水位读取失败 = 状态未知：旧事件不得执行、不得删除
+        assertEquals(1, store.events.size)
+        assertTrue(port.applied)
+        assertEquals(0, port.count("restore"))
+        assertTrue(logs.any { it.contains("读取意图水位失败") })
+
+        port.barrierReadFails = false
+        q.replayPendingEvents()
+        exec.runAll()
+        assertTrue(store.events.isEmpty())
+        assertFalse(port.applied)
+        assertEquals(1, port.count("restore"))
+    }
+
+    @Test
+    fun event_store_max_seq_read_failure_refuses_sequence_allocation() {
+        val port = TestPort().apply { wearBoth() }
+        val store = FakeEventStore().apply { maxSeqReadFails = true }
+        val exec = ManualExecutor()
+        val logs = mutableListOf<String>()
+        val q = UniformSerialQueue(port, store, exec) { logs += it }
+
+        assertFalse(q.finishDay(true, "plan:1:1"))
+        assertTrue(store.events.isEmpty())
+        assertTrue(logs.any { it.contains("无法安全分配事件序号") })
+
+        // 读取恢复后正常提交并处理
+        store.maxSeqReadFails = false
+        assertTrue(q.finishDay(true, "plan:1:1"))
+        exec.runAll()
+        assertTrue(store.events.isEmpty())
+        assertFalse(port.applied)
+        assertEquals("plan:1:1", port.releasedKey)
+        assertEquals(1, port.count("restore"))
     }
 }
