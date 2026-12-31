@@ -106,6 +106,38 @@ internal object UniformState {
         return e.commit()
     }
 
+    // ---------------- 持久事件队列（听完当天 / 锁定期结束） ----------------
+    //
+    // 事件在调用线程同步 append 落盘（只写事件本身，不读写 applied/pending 等状态，因此不会与 worker 上正在执行的
+    // 穿戴/还原互相穿插）；真正的状态读取、标记写入与壁纸操作全部由单线程 worker 按 FIFO 消费。
+    // 进程在消费前被杀，事件仍在磁盘上，下次启动由 AppStartup 重新排队处理。
+
+    private const val KEY_PENDING_EVENTS = "pendingEvents"
+
+    @Synchronized
+    fun appendUniformEvent(ctx: Context, event: String): Boolean {
+        val sp = ctx.getSharedPreferences(Uniform.SP, Context.MODE_PRIVATE)
+        val cur = sp.getString(KEY_PENDING_EVENTS, "") ?: ""
+        val next = if (cur.isEmpty()) event else cur + "\n" + event
+        return sp.edit().putString(KEY_PENDING_EVENTS, next).commit()
+    }
+
+    @Synchronized
+    fun peekUniformEvent(ctx: Context): String? =
+        (ctx.getSharedPreferences(Uniform.SP, Context.MODE_PRIVATE)
+            .getString(KEY_PENDING_EVENTS, "") ?: "")
+            .lineSequence().firstOrNull { it.isNotEmpty() }
+
+    @Synchronized
+    fun removeUniformEvent(ctx: Context, expected: String): Boolean {
+        val sp = ctx.getSharedPreferences(Uniform.SP, Context.MODE_PRIVATE)
+        val lines = (sp.getString(KEY_PENDING_EVENTS, "") ?: "")
+            .lineSequence().filter { it.isNotEmpty() }.toMutableList()
+        if (lines.isEmpty() || lines[0] != expected) return false
+        lines.removeAt(0)
+        return sp.edit().putString(KEY_PENDING_EVENTS, lines.joinToString("\n")).commit()
+    }
+
     fun setAppliedDay(ctx: Context, day: Long) {
         ctx.getSharedPreferences(Uniform.SP, Context.MODE_PRIVATE).edit().putLong("appliedDay", day).apply()
     }

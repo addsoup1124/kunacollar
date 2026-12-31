@@ -2,15 +2,21 @@ package com.local.bambi.immersive
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * 队列顺序/竞态测试：用假端口驱动生产同款 [UniformQueueActions] + [UniformIntentGate] + [UniformPolicy]。
- * 覆盖：finishDay 后立即重开开关、restoreLatest 被新任务顶掉、睡眠续播对账、锁定期开始、锁定期结束、
- * 还原失败重试、跨天补穿、约束↔支配保持 / 沉浸还原。
+ * 队列顺序/竞态测试：用假端口（含桌面/锁屏两面墙纸状态，可模拟“桌面恢复成功、锁屏失败”）驱动生产同款
+ * [UniformQueueActions] + [UniformPolicy] + [UniformQueueEvents]。
+ *
+ * 生产队列是单线程 FIFO worker：下面的用例按提交顺序依次调用动作，即等价于 worker 的执行顺序；
+ * 后提交的用户操作（runUserToggle）排在旧完成事件之后，其效果最后生效。
  */
 class UniformQueueCoreTest {
+
+    private enum class Wall { UNIFORM, PRESET }
 
     private class FakePort : UniformQueuePort {
         var lockedTerm = false
@@ -19,39 +25,65 @@ class UniformQueueCoreTest {
         var pending = false
         var releasedKey = ""
         var currentKey = "plan:1:1"
+        /** 仅 applied=true 时有效：壁纸不是今天的。 */
         var stale = false
-        var restoreSucceeds = true
-        val calls = mutableListOf<String>()
+        /** 模拟锁屏写入失败：restore 时桌面恢复成功、锁屏保持原样，返回失败并留下 applied=true + pending=true。 */
+        var restoreLockFails = false
 
-        val restoreCalls: Int get() = calls.count { it == "restore" }
+        var deskWall = Wall.PRESET
+        var lockWall = Wall.PRESET
+        val calls = mutableListOf<String>()
         val applyCalls: Int get() = calls.count { it == "apply" }
+        val applyForceCalls: Int get() = calls.count { it == "applyForce" }
+        val restoreCalls: Int get() = calls.count { it == "restore" }
+
+        fun wearBoth() { deskWall = Wall.UNIFORM; lockWall = Wall.UNIFORM; applied = true; stale = false }
 
         override fun lockedTerm(): Boolean = lockedTerm
         override fun holdUniform(): Boolean = hold
         override fun isApplied(): Boolean = applied
         override fun isRestorePending(): Boolean = pending
+        override fun isStaleForToday(): Boolean = applied && stale
         override fun isDayReleased(): Boolean {
             if (releasedKey.isEmpty()) return false
             return if (currentKey.isNotEmpty()) releasedKey == currentKey else !applied
         }
-        override fun isStaleForToday(): Boolean = applied && stale
-        override fun clearRestorePending() { calls += "clearPending"; pending = false }
-        override fun clearDayReleased() { calls += "clearReleased"; releasedKey = "" }
+        override fun clearRestorePending() { if (pending) { calls += "clearPending"; pending = false } }
+        override fun clearDayReleased() { if (releasedKey.isNotEmpty()) { calls += "clearReleased"; releasedKey = "" } }
         override fun apply(): String {
-            calls += "apply"
             if (!hold || pending || isDayReleased()) return ""
-            applied = true; stale = false; return ""
+            calls += "apply"
+            wearBoth()
+            return ""
         }
-        override fun refresh(): Boolean { calls += "refresh"; stale = false; return true }
+        override fun applyForce(): String {
+            if (!hold) return ""
+            calls += "applyForce"
+            wearBoth()
+            return ""
+        }
+        override fun refresh(): Boolean {
+            if (!applied || !stale) return false
+            calls += "refresh"
+            wearBoth()
+            return true
+        }
         override fun restore(): Boolean {
             if (lockedTerm) return false
-            calls += "restore"
             if (!applied && !pending) return false
-            if (!restoreSucceeds) { applied = true; pending = true; return false }
-            applied = false; pending = false; return true
+            calls += "restore"
+            if (restoreLockFails) {
+                // 桌面恢复成功，锁屏写入失败：锁屏保持原样；状态回到 applied=true + pending=true、appliedDay=今天（stale=false）
+                deskWall = Wall.PRESET
+                applied = true; pending = true; stale = false
+                return false
+            }
+            deskWall = Wall.PRESET; lockWall = Wall.PRESET
+            applied = false; pending = false; stale = false
+            return true
         }
         override fun markDayFinished(dayKey: String, pendingRestore: Boolean) {
-            calls += "markDayFinished:$dayKey:$pendingRestore"
+            calls += "markDayFinished"
             releasedKey = dayKey; pending = pendingRestore
         }
         override fun markRestorePending() { calls += "markPending"; pending = true }
@@ -65,197 +97,295 @@ class UniformQueueCoreTest {
         override fun log(msg: String) { calls += "log:$msg" }
     }
 
-    /** 模拟某个异步任务拿到锁后：只有代号仍最新才执行。 */
-    private fun runTask(gate: UniformIntentGate, token: Long, action: () -> Unit): Boolean =
-        gate.runIfLatest(token, action)
+    // ---------------- 完成事件 + 用户操作顺序 ----------------
 
     @Test
-    fun finishDay_then_user_reenable_old_restore_is_dropped() {
-        val port = FakePort().apply { applied = true }
-        val gate = UniformIntentGate()
+    fun finish_event_without_new_intent_restores_and_keeps_released_key() {
+        val port = FakePort().apply { wearBoth() }
+        UniformQueueActions.processFinishEvent(port, dayFinished = true, dayKey = "plan:1:1")
+        assertEquals(Wall.PRESET, port.deskWall)
+        assertEquals(Wall.PRESET, port.lockWall)
+        assertFalse(port.applied)
+        assertFalse(port.pending)
+        assertEquals("plan:1:1", port.releasedKey)
+        assertEquals(1, port.restoreCalls)
+    }
 
-        // 听完当天：同步落盘意图，再排代号受检的还原任务
-        UniformQueueActions.persistFinish(port, dayFinished = true, dayKey = "plan:1:1")
-        val restoreToken = gate.submit()
+    @Test
+    fun finish_event_then_later_user_enable_final_state_is_worn() {
+        // GPT 场景 1：finishDay 的持久事件先提交，随后用户立即重新开启制服（点击顺序在后）。
+        // FIFO worker：完成事件先还原；用户操作后在最后执行强制完整穿戴 → 用户的新意图最终生效。
+        val port = FakePort().apply { wearBoth() }
+        UniformQueueActions.processFinishEvent(port, dayFinished = true, dayKey = "plan:1:1")
+        assertFalse(port.applied)
+
+        val msg = UniformQueueActions.runUserToggle(port, enable = true)
+        assertEquals("", msg)
+        assertEquals(Wall.UNIFORM, port.deskWall)
+        assertEquals(Wall.UNIFORM, port.lockWall)
+        assertTrue(port.applied)
+        assertFalse(port.pending)
+        assertEquals("", port.releasedKey)
+        assertEquals(1, port.restoreCalls)
+        assertEquals(1, port.applyForceCalls)
+    }
+
+    @Test
+    fun user_enable_then_finish_event_finish_wins_because_it_happened_later() {
+        // 用户先打开制服，随后当天播完（完成事件在之后提交）→ 最终应当是还原状态。
+        val port = FakePort().apply { applied = false }
+        UniformQueueActions.runUserToggle(port, enable = true)
+        assertTrue(port.applied)
+
+        UniformQueueActions.processFinishEvent(port, dayFinished = true, dayKey = "plan:1:1")
+        assertEquals(Wall.PRESET, port.deskWall)
+        assertEquals(Wall.PRESET, port.lockWall)
+        assertFalse(port.applied)
+        assertEquals("plan:1:1", port.releasedKey)
+    }
+
+    @Test
+    fun finish_event_then_sleep_reconcile_restores_once_and_does_not_reapply() {
+        val port = FakePort().apply { wearBoth() }
+        UniformQueueActions.processFinishEvent(port, dayFinished = true, dayKey = "plan:1:1")
+        val restoreBefore = port.restoreCalls
+
+        // 睡眠循环下一首 resume → reconcile → runSync(reapply=true)：见 released 且未穿着 → IDLE
+        UniformQueueActions.runSync(port, reapplyAfterRestore = true)
+        assertEquals(restoreBefore, port.restoreCalls)
+        assertEquals(0, port.applyCalls)
+        assertEquals(0, port.applyForceCalls)
+        assertEquals(Wall.PRESET, port.deskWall)
+        assertFalse(port.applied)
+    }
+
+    // ---------------- 单侧恢复失败 / 部分状态 ----------------
+
+    @Test
+    fun partial_restore_failure_then_reconcile_retries_and_succeeds() {
+        // 桌面恢复成功、锁屏失败：applied=true + pending=true（appliedDay=今天，stale=false）。
+        val port = FakePort().apply { wearBoth(); restoreLockFails = true }
+        UniformQueueActions.processFinishEvent(port, dayFinished = true, dayKey = "plan:1:1")
+        assertEquals(Wall.PRESET, port.deskWall)
+        assertEquals(Wall.UNIFORM, port.lockWall)
+        assertTrue(port.applied)
         assertTrue(port.pending)
-        assertEquals("plan:1:1", port.releasedKey)
 
-        // 用户立即重开手机制服：syncBlocking 取新代号、清标记并按最新状态执行
-        val userToken = gate.submit()
-        assertTrue(runTask(gate, userToken) {
-            UniformQueueActions.runSync(port, prepare = { port.clearRestorePending(); port.clearDayReleased() }, reapplyAfterRestore = false)
-        })
-        assertTrue(port.applied)
-        assertFalse(port.pending)
-
-        // 迟到的 finishDay 还原任务：代号已过期，必须丢弃，不能把刚穿上的制服脱掉
-        assertFalse(runTask(gate, restoreToken) { UniformQueueActions.runRestore(port) })
-        assertEquals(0, port.restoreCalls)
-        assertTrue(port.applied)
-    }
-
-    @Test
-    fun restoreLatest_then_new_wear_task_stale_restore_does_not_override() {
-        val port = FakePort().apply {
-            applied = true; hold = true; lockedTerm = false
-            markDayFinished("plan:1:1", pendingRestore = true) // 等价 LockTerm.end 先落的待还原+已释放
-        }
-        val gate = UniformIntentGate()
-        val restoreToken = gate.submit() // LockTerm.end → restoreLatest 入队
-
-        // 用户随后主动穿戴（例如关→开开关后 enable 分支）：新代号、清标记、穿戴成功
-        val userToken = gate.submit()
-        runTask(gate, userToken) {
-            UniformQueueActions.runSync(port, prepare = { port.clearRestorePending(); port.clearDayReleased() }, reapplyAfterRestore = false)
-        }
-        assertTrue(port.applied)
-
-        // 旧的还原任务拿到锁时已过期 → 丢弃
-        assertFalse(runTask(gate, restoreToken) { UniformQueueActions.runRestore(port) })
-        assertEquals(0, port.restoreCalls)
-        assertTrue(port.applied)
-    }
-
-    @Test
-    fun finishDay_without_new_intent_restores() {
-        val port = FakePort().apply { applied = true }
-        val gate = UniformIntentGate()
-        val restoreToken = gate.submit()
-        UniformQueueActions.persistFinish(port, dayFinished = true, dayKey = "plan:1:1")
-        assertTrue(runTask(gate, restoreToken) { UniformQueueActions.runRestore(port) })
-        assertEquals(1, port.restoreCalls)
+        // 下一次对账（如回前台）不能因为 applied && !stale 而 IDLE：pending 优先 → 再还原一次
+        port.restoreLockFails = false
+        UniformQueueActions.runSync(port, reapplyAfterRestore = true)
+        assertEquals(Wall.PRESET, port.deskWall)
+        assertEquals(Wall.PRESET, port.lockWall)
         assertFalse(port.applied)
         assertFalse(port.pending)
-        assertEquals("plan:1:1", port.releasedKey)
+        assertEquals(0, port.applyCalls)
+        assertEquals(0, port.applyForceCalls)
     }
 
     @Test
-    fun finishDay_then_sleep_reconcile_restores_once_and_does_not_reapply() {
-        val port = FakePort().apply { applied = true }
-        val gate = UniformIntentGate()
-        UniformQueueActions.persistFinish(port, dayFinished = true, dayKey = "plan:1:1")
-        val restoreToken = gate.submit()
+    fun partial_restore_failure_then_user_enable_rewrites_both_walls() {
+        // GPT 场景 2：桌面恢复成功、锁屏失败后用户重新开启制服。
+        // 旧实现会清 pending 后 applied&&!stale 判 IDLE，留下桌面常驻/锁屏制服的不一致；
+        // 新实现强制完整穿戴两面，成功后再清旧待办。
+        val port = FakePort().apply { wearBoth(); restoreLockFails = true }
+        UniformQueueActions.processFinishEvent(port, dayFinished = true, dayKey = "plan:1:1")
+        assertTrue(port.applied && port.pending)
+        assertEquals(Wall.PRESET, port.deskWall)
+        assertEquals(Wall.UNIFORM, port.lockWall)
 
-        // 睡眠循环续播：下一首 resume → reconcile → sync（带 reapply=true）先拿到锁
-        val reconcileToken = gate.submit()
-        runTask(gate, reconcileToken) {
-            UniformQueueActions.runSync(port, prepare = null, reapplyAfterRestore = true)
-        }
-        assertEquals(1, port.restoreCalls)
-        assertEquals(0, port.applyCalls)
-        assertFalse(port.applied)
+        val msg = UniformQueueActions.runUserToggle(port, enable = true)
+        assertEquals("", msg)
+        assertEquals(Wall.UNIFORM, port.deskWall)
+        assertEquals(Wall.UNIFORM, port.lockWall)
+        assertTrue(port.applied)
         assertFalse(port.pending)
-
-        // 原 restoreLatest 任务过期，被丢弃
-        assertFalse(runTask(gate, restoreToken) { UniformQueueActions.runRestore(port) })
-        assertEquals(1, port.restoreCalls)
-        assertEquals(0, port.applyCalls)
+        assertEquals("", port.releasedKey)
+        assertEquals(1, port.applyForceCalls)
     }
 
-    @Test
-    fun lockTerm_end_pending_intent_survives_when_foreground_task_comes_first() {
-        val port = FakePort().apply {
-            applied = true; lockedTerm = false
-            markDayFinished("plan:1:1", pendingRestore = true) // LockTerm.end 同步落盘的待还原意图
-        }
-        val gate = UniformIntentGate()
-        val restoreToken = gate.submit() // restoreLatest 入队
-
-        // 回到前台触发 onAppForeground：新代号，先拿到锁 → 看到 pending 应执行还原
-        val fgToken = gate.submit()
-        runTask(gate, fgToken) { UniformQueueActions.runForeground(port) }
-        assertEquals(1, port.restoreCalls)
-        assertEquals(0, port.applyCalls)
-        assertFalse(port.applied)
-        assertFalse(port.pending)
-        assertEquals("plan:1:1", port.releasedKey) // 已释放日键保留 → 之后排队任务不会再穿回
-
-        // 原 restoreLatest 被顶掉：丢弃（意图已完成）
-        assertFalse(runTask(gate, restoreToken) { UniformQueueActions.runRestore(port) })
-        assertEquals(1, port.restoreCalls)
-
-        // 之后一个不带 reapply 的前台/对账任务：已释放日键命中 → 既不穿也不脱
-        val nextToken = gate.submit()
-        runTask(gate, nextToken) { UniformQueueActions.runSync(port, prepare = null, reapplyAfterRestore = false) }
-        assertEquals(0, port.applyCalls)
-        assertEquals(1, port.restoreCalls)
-        assertFalse(port.applied)
-    }
+    // ---------------- 还原过程中 / 之后启动锁定期 ----------------
 
     @Test
-    fun finishDay_then_lockTerm_starts_lockedTerm_wins_and_rejects_restore() {
-        val port = FakePort().apply { applied = true }
-        val gate = UniformIntentGate()
-        UniformQueueActions.persistFinish(port, dayFinished = true, dayKey = "plan:1:1")
-        val restoreToken = gate.submit()
+    fun lock_term_started_after_restore_finished_re_wears_complete_uniform() {
+        // GPT 场景 3a：壁纸还原期间启动锁定期 —— 还原已执行完（制服被脱下），随后锁定期对账到来。
+        val port = FakePort().apply { wearBoth() }
+        UniformQueueActions.processFinishEvent(port, dayFinished = true, dayKey = "plan:1:1")
+        assertFalse(port.applied)
+        assertEquals(Wall.PRESET, port.deskWall)
 
-        // 用户紧接着开始锁定期：lockedTerm=true，新对账任务先到
         port.lockedTerm = true
-        val lockToken = gate.submit()
-        runTask(gate, lockToken) { UniformQueueActions.runSync(port, prepare = null, reapplyAfterRestore = false) }
+        UniformQueueActions.runSync(port, reapplyAfterRestore = false)
+        assertEquals(Wall.UNIFORM, port.deskWall)
+        assertEquals(Wall.UNIFORM, port.lockWall)
+        assertTrue(port.applied)
+        assertFalse(port.pending)
+        assertEquals("", port.releasedKey)
+        assertEquals(1, port.applyForceCalls)
+    }
+
+    @Test
+    fun lock_term_started_during_partial_restore_repairs_both_walls() {
+        // GPT 场景 3b：还原只恢复了桌面（锁屏失败）时锁定期已经开启 → 不能只恢复一侧，必须完整重穿两面。
+        val port = FakePort().apply { wearBoth(); restoreLockFails = true }
+        UniformQueueActions.processFinishEvent(port, dayFinished = true, dayKey = "plan:1:1")
+        assertEquals(Wall.PRESET, port.deskWall)
+        assertEquals(Wall.UNIFORM, port.lockWall)
+        assertTrue(port.applied && port.pending)
+
+        port.lockedTerm = true
+        UniformQueueActions.runSync(port, reapplyAfterRestore = false)
+        assertEquals(Wall.UNIFORM, port.deskWall)
+        assertEquals(Wall.UNIFORM, port.lockWall)
+        assertTrue(port.applied)
+        assertFalse(port.pending)
+        assertEquals("", port.releasedKey)
+    }
+
+    @Test
+    fun finish_event_consumed_while_lock_term_already_active_is_skipped() {
+        val port = FakePort().apply { wearBoth(); lockedTerm = true }
+        UniformQueueActions.processFinishEvent(port, dayFinished = true, dayKey = "plan:1:1")
+        // 锁定期已激活：完成事件不得把制服脱掉，也不写释放/待还原标记
         assertTrue(port.applied)
         assertFalse(port.pending)
         assertEquals("", port.releasedKey)
         assertEquals(0, port.restoreCalls)
+        assertEquals(Wall.UNIFORM, port.deskWall)
+        assertEquals(Wall.UNIFORM, port.lockWall)
+    }
 
-        // 即使旧 restoreLatest 没有被代号丢弃，Uniform.restore 在锁定期内也拒绝还原
-        UniformQueueActions.runRestore(port)
-        assertTrue(port.applied)
-        assertEquals(0, port.restoreCalls) // FakePort.restore 在 lockedTerm 时在记录前返回前会记 "restore"? 见下
+    // ---------------- 锁定期结束 ----------------
+
+    @Test
+    fun term_ended_event_restores_and_foreground_does_not_re_wear() {
+        val port = FakePort().apply { wearBoth(); currentKey = "" } // 停止后队列已清空
+        UniformQueueActions.processTermEvent(port, "")
+        assertEquals(Wall.PRESET, port.deskWall)
+        assertEquals(Wall.PRESET, port.lockWall)
+        assertFalse(port.applied)
+        assertFalse(port.pending)
+        assertEquals(TERM_ENDED_SENTINEL, port.releasedKey)
+
+        // 结束后回到前台：已释放占位命中（队列空且未穿着）→ 不能重穿
+        UniformQueueActions.runForeground(port)
+        assertEquals(Wall.PRESET, port.deskWall)
+        assertFalse(port.applied)
+        assertEquals(0, port.applyCalls)
+        assertEquals(0, port.applyForceCalls)
     }
 
     @Test
-    fun restore_failure_keeps_pending_then_retries_to_success() {
-        val port = FakePort().apply { applied = true; restoreSucceeds = false }
-        val gate = UniformIntentGate()
-        UniformQueueActions.persistFinish(port, dayFinished = true, dayKey = "plan:1:1")
-        val restoreToken = gate.submit()
-        runTask(gate, restoreToken) { UniformQueueActions.runRestore(port) }
-        assertFalse(port.calls.none { it == "restore" })
+    fun term_ended_then_user_enable_wears_and_clears_markers() {
+        val port = FakePort().apply { wearBoth(); currentKey = "" }
+        UniformQueueActions.processTermEvent(port, "")
+        UniformQueueActions.runUserToggle(port, enable = true)
+        assertEquals(Wall.UNIFORM, port.deskWall)
+        assertEquals(Wall.UNIFORM, port.lockWall)
         assertTrue(port.applied)
-        assertTrue(port.pending) // 失败保留待还原
-
-        // 下次对账（新的代号）：见 pending 先还原，成功后同一天已释放 → 不补穿
-        port.restoreSucceeds = true
-        val retryToken = gate.submit()
-        runTask(gate, retryToken) { UniformQueueActions.runSync(port, prepare = null, reapplyAfterRestore = true) }
-        assertEquals(2, port.restoreCalls)
-        assertFalse(port.applied)
         assertFalse(port.pending)
-        assertEquals(0, port.applyCalls)
+        assertEquals("", port.releasedKey)
     }
+
+    @Test
+    fun term_ended_then_new_day_playback_wears_normally() {
+        val port = FakePort().apply { wearBoth(); currentKey = "plan:1:1" }
+        UniformQueueActions.processTermEvent(port, "plan:1:1")
+        assertFalse(port.applied)
+        assertEquals("plan:1:1", port.releasedKey)
+
+        // 新一天开始：playQueue 清释放键、日键变化
+        port.clearDayReleased()
+        port.currentKey = "plan:1:2"
+        UniformQueueActions.runSync(port, reapplyAfterRestore = true)
+        assertEquals(Wall.UNIFORM, port.deskWall)
+        assertEquals(Wall.UNIFORM, port.lockWall)
+        assertTrue(port.applied)
+    }
+
+    // ---------------- 失败重试 / 跨天补穿 / 切档 ----------------
 
     @Test
     fun failed_restore_then_new_day_reapplies_after_restore() {
         val port = FakePort().apply {
-            applied = true; pending = true; hold = true
-            releasedKey = "plan:1:1" // 上次听完的旧日键
-            currentKey = "plan:1:2"  // 新的一天开始播放（begin 清过释放键）
-            releasedKey = ""
+            hold = true; stale = false
+            deskWall = Wall.PRESET; lockWall = Wall.UNIFORM
+            applied = true; pending = true
+            releasedKey = ""           // playQueue.begin 清过旧释放键
+            currentKey = "plan:1:2"    // 新的一天
         }
-        val gate = UniformIntentGate()
-        val token = gate.submit()
-        runTask(gate, token) { UniformQueueActions.runSync(port, prepare = null, reapplyAfterRestore = true) }
+        UniformQueueActions.runSync(port, reapplyAfterRestore = true)
+        // 先完成旧待办还原（两面回常驻），再补穿新一天的制服（两面制服）
         assertEquals(1, port.restoreCalls)
-        assertEquals(1, port.applyCalls) // 还原成功后补穿新一天的制服
+        assertEquals(1, port.applyCalls)
+        assertEquals(Wall.UNIFORM, port.deskWall)
+        assertEquals(Wall.UNIFORM, port.lockWall)
         assertTrue(port.applied)
         assertFalse(port.pending)
     }
 
     @Test
-    fun mode_switch_constraint_to_domination_keeps_uniform() {
-        val port = FakePort().apply { applied = true; hold = true; lockedTerm = false; releasedKey = "" }
-        UniformQueueActions.runSync(port, prepare = null, reapplyAfterRestore = false)
-        assertEquals(0, port.restoreCalls)
-        assertEquals(0, port.applyCalls)
-        assertTrue(port.applied)
+    fun switch_to_immersion_restores_uniform() {
+        val port = FakePort().apply { wearBoth(); hold = false } // 沉浸档：active(holdUniform)=false
+        UniformQueueActions.processFinishEvent(port, dayFinished = false, dayKey = "")
+        assertEquals(Wall.PRESET, port.deskWall)
+        assertEquals(Wall.PRESET, port.lockWall)
+        assertFalse(port.applied)
     }
 
     @Test
-    fun mode_switch_to_immersion_restores_uniform() {
-        val port = FakePort().apply { applied = true; hold = false } // 沉浸档：active(holdUniform)=false
-        UniformQueueActions.runSync(port, prepare = null, reapplyAfterRestore = false)
-        assertEquals(1, port.restoreCalls)
+    fun mode_switch_constraint_to_domination_keeps_uniform() {
+        val port = FakePort().apply { wearBoth() } // applied=true, hold=true, 未释放, 非 stale
+        UniformQueueActions.runSync(port, reapplyAfterRestore = false)
+        assertEquals(Wall.UNIFORM, port.deskWall)
+        assertEquals(Wall.UNIFORM, port.lockWall)
+        assertTrue(port.applied)
+        assertEquals(0, port.restoreCalls)
+        assertEquals(0, port.applyCalls)
+        assertEquals(0, port.applyForceCalls)
+    }
+
+    // ---------------- 持久事件编解码 / 重放幂等 ----------------
+
+    @Test
+    fun events_encode_decode_roundtrip() {
+        val f1 = UniformQueueEvents.parse(UniformQueueEvents.finishEvent(true, "plan:1:3"))
+        assertNotNull(f1)
+        assertEquals('F', f1!!.kind)
+        assertTrue(f1.dayFinished)
+        assertEquals("plan:1:3", f1.dayKey)
+
+        val f0 = UniformQueueEvents.parse(UniformQueueEvents.finishEvent(false, ""))
+        assertNotNull(f0)
+        assertFalse(f0!!.dayFinished)
+        assertEquals("", f0.dayKey)
+
+        val t = UniformQueueEvents.parse(UniformQueueEvents.termEvent("plan:2:5"))
+        assertNotNull(t)
+        assertEquals('T', t!!.kind)
+        assertEquals("plan:2:5", t.dayKey)
+
+        val tEmpty = UniformQueueEvents.parse(UniformQueueEvents.termEvent(""))
+        assertNotNull(tEmpty)
+        assertEquals("", tEmpty!!.dayKey)
+        assertNull(UniformQueueEvents.parse(""))
+        assertNull(UniformQueueEvents.parse("X|what"))
+    }
+
+    @Test
+    fun replaying_same_finish_event_is_idempotent() {
+        val port = FakePort().apply { wearBoth() }
+        UniformQueueActions.processFinishEvent(port, dayFinished = true, dayKey = "plan:1:1")
+        assertEquals(Wall.PRESET, port.deskWall)
         assertFalse(port.applied)
+
+        // 进程在“标记已落盘、事件尚未移除”时重启 → 同一事件再处理一次：不得重穿，状态不变
+        UniformQueueActions.processFinishEvent(port, dayFinished = true, dayKey = "plan:1:1")
+        assertEquals(Wall.PRESET, port.deskWall)
+        assertEquals(Wall.PRESET, port.lockWall)
+        assertFalse(port.applied)
+        assertFalse(port.pending)
+        assertEquals("plan:1:1", port.releasedKey)
+        assertEquals(0, port.applyCalls)
+        assertEquals(0, port.applyForceCalls)
     }
 }

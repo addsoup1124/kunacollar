@@ -1,146 +1,125 @@
 package com.local.bambi.immersive
 
 import android.content.Context
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
+import java.util.concurrent.Executors
+import java.util.concurrent.Future
+import java.util.concurrent.FutureTask
 
 /**
- * 手机制服所有状态变更（标记清理 + apply/refresh/restore）的唯一串行入口。
+ * 手机制服所有状态变更（标记读写 + apply/refresh/restore）的唯一串行入口。
  *
- * 规则：
- *  * 所有任务在同一个 IO Scope + [Mutex] 上串行；锁内一律重新读取最新状态，按 [UniformPolicy] 计算目标态，
- *    不在主线程做「读状态 → 决定 → 异步执行」的旧判断。
- *  * [UniformIntentGate] 是意图代号：每次提交新任务（含界面开关、锁定期开始/结束、听完收尾、前后台）都会递增；
- *    异步任务（含 sync / restoreLatest / onAppForeground）拿到锁后发现代号已过期就丢弃，避免旧任务覆盖新用户操作
- *    （如旧还原任务把用户刚重新打开的制服脱掉）。
- *  * 持久意图与执行分离：听完收尾（[finishDay]）与锁定期结束（LockTerm.end）都在调用线程**同步**落盘
- *    「待还原 / 已释放日键」，再交给代号受检的 [restoreLatest] 执行；即使执行任务被更新意图丢弃，
- *    只要用户没有撤销该意图，后续对账看到 pending 就会按最新状态完成还原。
- *  * 决策与状态转换在 [UniformQueueActions]（纯 Kotlin，由 [UniformQueuePort] 提供平台操作），
- *    本对象只负责调度、加锁、代号校验与 Android 端口实现；顺序/竞态由 JVM 测试 UniformQueueCoreTest 覆盖。
+ * 并发模型（2026-12-31 重写，回应复审）：
+ *  * **单线程 FIFO worker**：所有任务在同一个单线程执行器上按**提交顺序**执行；状态读取、持久化、
+ *    壁纸/铃声/桌面身份写入都只发生在这个 worker 上，不存在「一边穿戴/还原、一边在别处改标记」的穿插。
+ *  * 顺序即意图：后提交的用户操作一定在旧任务之后执行，因此用户「关→开」或主动重开开关始终是最后生效的结果；
+ *    不再需要靠代号丢弃任务（旧任务先执行、新任务随后覆盖，最终状态等价且少了一类竞态）。
+ *  * 持久事件与执行分离：听完当天 [finishDay] 与锁定期结束 [termEnded] 在调用线程**同步 append 一条
+ *    事件记录**（只写事件本身，不读写 applied/pending 等状态，因此不会与 worker 的状态写互相穿插），
+ *    再由 worker 的 FIFO 队列消费：锁内重新读取最新状态 → 写「待还原/已释放」标记 → 还原。
+ *    进程在消费前被杀，事件仍在磁盘上；下次启动 [replayPendingEvents] 会重新排队处理，
+ *    已确认的待还原意图不会丢。事件重放是幂等的。
+ *  * 界面开关 [submitUserToggle] 在调用线程立即入队并返回 Future，界面在 IO 上等待结果再 Toast，
+ *    保证「点击时刻」的提交顺序与完成事件等其它意图一致。
  */
 internal object UniformQueue {
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val mutex = Mutex()
-    private val gate = UniformIntentGate()
+    private val worker = Executors.newSingleThreadExecutor { r ->
+        Thread(r, "uniform-queue").apply { isDaemon = true }
+    }
 
-    /**
-     * 提交一次按最新状态的目标态对账（异步、可丢弃过期任务）。
-     * [reapplyAfterRestore]：传 true 表示本次对账允许在「还原旧待办成功后」补穿当前队列日制服
-     * （仅 ImmersiveSession.reconcile 传；前后台/锁定期入口不传，避免误补穿）。
-     */
-    fun sync(
-        ctx: Context,
-        prepare: ((Context) -> Unit)? = null,
-        reapplyAfterRestore: Boolean = false,
-    ) {
+    /** 提交一次按最新状态的对账（异步，FIFO）。 */
+    fun sync(ctx: Context, reapplyAfterRestore: Boolean = false) {
         val appCtx = ctx.applicationContext
-        val gen = gate.submit()
-        scope.launch {
-            mutex.withLock {
-                gate.runIfLatest(gen) {
-                    runCatching {
-                        UniformQueueActions.runSync(
-                            AndroidUniformPort(appCtx),
-                            prepare = { prepare?.invoke(appCtx) },
-                            reapplyAfterRestore = reapplyAfterRestore,
-                        )
-                    }
-                }
-            }
+        worker.execute {
+            runCatching { UniformQueueActions.runSync(AndroidUniformPort(appCtx), reapplyAfterRestore) }
         }
     }
 
     /**
-     * 排一个「只做还原」的任务：提交时取新代号并丢弃更早排队的对账任务；
-     * 拿到锁后必须仍是当前最新代号才执行，过期（说明其后又提交了更新的用户/对账意图）就丢弃。
-     *
-     * 持久意图与执行分离：finishDay / LockTerm.end 在调用线程已先同步落盘「待还原 + 已释放日键」，
-     * 所以本任务即使被丢掉，意图也不会丢——若没有更新的用户撤销操作，后续任何对账任务看到 pending
-     * 都会执行 RESTORE；若用户随后主动重开制服（syncBlocking 清标记并穿戴），本任务已过期、不会把新穿的制服脱掉。
+     * 用户主动打开/关闭「手机制服」开关：**在调用线程立即入队**并返回结果 Future。
+     * 打开时强制完整穿戴（两面壁纸），成功后才清旧待办；界面在 IO 线程等待 [Future.get] 后 Toast。
      */
-    fun restoreLatest(ctx: Context) {
+    fun submitUserToggle(ctx: Context, on: Boolean): Future<String> {
         val appCtx = ctx.applicationContext
-        val gen = gate.submit()
-        scope.launch {
-            mutex.withLock {
-                gate.runIfLatest(gen) {
-                    runCatching { UniformQueueActions.runRestore(AndroidUniformPort(appCtx)) }
-                }
-            }
+        val task = FutureTask<String> {
+            UniformQueueActions.runUserToggle(AndroidUniformPort(appCtx), on)
         }
+        worker.execute(task)
+        return task
     }
 
     /**
-     * 当天听完（[dayFinished] = true）/ 关闭模式（false）的收尾：
-     * ① 在调用线程**同步**落盘持久意图（当天听完且开关生效时写「今日已释放」并原子带上「待还原」；
-     *    否则仅写待还原）——此时没有任何更新的任务能插到它前面，所以它不会迟到覆盖用户的后续操作；
-     * ② 再交给代号受检的 [restoreLatest] 执行还原：若用户随后立即重开制服（syncBlocking 会清标记并穿戴），
-     *    本次还原任务因代号过期被丢弃；若没有新操作 / 只是睡眠续播的 reconcile 先到，则持久标记让
-     *    该对账按最新状态完成 RESTORE，意图不丢。
+     * 听完当天（[dayFinished] = true）/ 关闭模式（false）的收尾：
+     * ① 在调用线程把事件同步写入磁盘事件队列（持久落盘，不触碰状态标记）；
+     * ② worker 之后按 FIFO 消费：若期间已有更新的用户操作排在它后面，用户操作会在其后执行并覆盖；
+     *    若期间锁定期已开启，worker 消费时看到 lockedTerm 就跳过还原（整期穿着由锁定期对账负责）。
      */
     fun finishDay(ctx: Context, dayFinished: Boolean) {
         val appCtx = ctx.applicationContext
         val dayKey = com.local.bambi.player.PlayerEngine.currentDayKey()
-        runCatching {
-            UniformQueueActions.persistFinish(AndroidUniformPort(appCtx), dayFinished, dayKey)
-        }
-        restoreLatest(appCtx)
+        val event = UniformQueueEvents.finishEvent(dayFinished, dayKey)
+        val ok = runCatching { UniformState.appendUniformEvent(appCtx, event) }.getOrDefault(false)
+        if (!ok) Uniform.log(appCtx, "听完收尾事件落盘失败：SharedPreferences.commit 返回 false")
+        worker.execute { drainEvents(appCtx) }
     }
 
-    /**
-     * 阻塞式串行执行（界面已在 IO 线程时使用），返回 apply 失败文案（空串 = 正常）。
-     * 递增代号：本次用户意图之后，之前排队的旧任务全部作废；本任务本身不自弃。
-     */
-    fun syncBlocking(ctx: Context, prepare: ((Context) -> Unit)? = null): String {
+    /** 锁定期结束（期末码 / 紧急停止）：同 [finishDay] 一样先落盘事件，再由 worker 消费（待还原 + 已释放 + 还原）。 */
+    fun termEnded(ctx: Context) {
         val appCtx = ctx.applicationContext
-        return runBlocking {
-            gate.submit()
-            mutex.withLock {
-                runCatching {
-                    UniformQueueActions.runSync(
-                        AndroidUniformPort(appCtx),
-                        prepare = { prepare?.invoke(appCtx) },
-                        reapplyAfterRestore = false,
-                    )
-                }.getOrElse { "" }
-            }
-        }
+        val dayKey = com.local.bambi.player.PlayerEngine.currentDayKey()
+        val event = UniformQueueEvents.termEvent(dayKey)
+        val ok = runCatching { UniformState.appendUniformEvent(appCtx, event) }.getOrDefault(false)
+        if (!ok) Uniform.log(appCtx, "锁定期结束事件落盘失败：SharedPreferences.commit 返回 false")
+        worker.execute { drainEvents(appCtx) }
+    }
+
+    /** 启动时重放磁盘上尚未消费的完成/锁定期事件（进程在上次执行前被杀的情况）。应在 onAppForeground 之前调用。 */
+    fun replayPendingEvents(ctx: Context) {
+        val appCtx = ctx.applicationContext
+        worker.execute { drainEvents(appCtx) }
     }
 
     /**
-     * 阻塞式还原（资源页等需要“先还原再继续后续操作”的场景使用）；
-     * 与其它制服任务串行，新的代号会丢弃更早排队的对账任务；本任务本身不自弃。
+     * 阻塞式还原（资源页等需要“先还原再继续后续操作”的场景使用）：入队后等待完成。
+     * 注意它与其它任务同队列 FIFO；若前面有正在执行的还原/穿戴会等待其结束。
      */
     fun restoreBlocking(ctx: Context) {
         val appCtx = ctx.applicationContext
-        runBlocking {
-            gate.submit()
-            mutex.withLock {
-                runCatching { UniformQueueActions.runRestore(AndroidUniformPort(appCtx)) }
-            }
+        val task = FutureTask<Unit> {
+            AndroidUniformPort(appCtx).restore()
+        }
+        worker.execute(task)
+        runCatching { task.get() }
+    }
+
+    /** 回到前台：待还原日志、旧铃声迁移、按最新目标态执行、穿着维护（单线程 FIFO）。 */
+    fun onAppForeground(ctx: Context) {
+        val appCtx = ctx.applicationContext
+        worker.execute {
+            runCatching { UniformQueueActions.runForeground(AndroidUniformPort(appCtx)) }
         }
     }
 
-    /**
-     * 回到前台：继续未完成的还原（失败重试）、迁移旧铃声、按最新目标态维持或补穿。
-     * 锁定期内残留的待还原/已释放标记在这里被同步清掉（Uniform.uniformShouldBeOn 也已按锁定期兜底）。
-     */
-    fun onAppForeground(ctx: Context) {
-        val appCtx = ctx.applicationContext
-        val gen = gate.submit()
-        scope.launch {
-            mutex.withLock {
-                gate.runIfLatest(gen) {
-                    runCatching { UniformQueueActions.runForeground(AndroidUniformPort(appCtx)) }
-                }
+    /** 由 worker 调用：按顺序消费事件队列。处理成功才移除；异常则保留事件等下次重放。 */
+    private fun drainEvents(appCtx: Context) {
+        val port = AndroidUniformPort(appCtx)
+        while (true) {
+            val raw = runCatching { UniformState.peekUniformEvent(appCtx) }.getOrNull() ?: break
+            val ev = UniformQueueEvents.parse(raw)
+            var ok = true
+            if (ev != null) {
+                ok = runCatching {
+                    when (ev.kind) {
+                        'F' -> UniformQueueActions.processFinishEvent(port, ev.dayFinished, ev.dayKey)
+                        'T' -> UniformQueueActions.processTermEvent(port, ev.dayKey)
+                    }
+                }.isSuccess
             }
+            if (!ok) {
+                runCatching { Uniform.log(appCtx, "处理制服事件失败，保留待下次重试：$raw") }
+                break
+            }
+            runCatching { UniformState.removeUniformEvent(appCtx, raw) }
         }
     }
 }
@@ -156,6 +135,7 @@ private class AndroidUniformPort(private val ctx: Context) : UniformQueuePort {
     override fun clearRestorePending() { Uniform.clearRestorePending(ctx) }
     override fun clearDayReleased() { Uniform.clearDayReleased(ctx) }
     override fun apply(): String = Uniform.apply(ctx)
+    override fun applyForce(): String = Uniform.apply(ctx, force = true)
     override fun refresh(): Boolean = Uniform.refreshWallpaperForToday(ctx)
     override fun restore(): Boolean = Uniform.restore(ctx)
     override fun markDayFinished(dayKey: String, pendingRestore: Boolean) =

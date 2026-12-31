@@ -71,6 +71,11 @@ object AppStartup {
         // 锁定期状态先读盘：下面 onAppForeground 的「待还原」分支要按 LockTerm.active 判断，
         // 冷启动时它默认是 false，反序会把锁定期内应维持的制服误还原。
         StartupHealth.step("LockTerm.load") { LockTerm.load(app) }
+        // 重放上次进程被杀前尚未消费的制服持久事件（听完收尾 / 锁定期结束），
+        // 入队顺序在 onAppForeground 之前：事件先把待还原/已释放意图落盘并还原，前台对账随后按最新状态处理。
+        StartupHealth.step("UniformQueue.replayPendingEvents") {
+            com.local.bambi.immersive.UniformQueue.replayPendingEvents(app)
+        }
         // 手机制服按天换壁纸：还穿着且跨天了就后台换成今天的，并补排明天零点的闹钟。
         StartupHealth.step("Uniform.onAppForeground") { Uniform.onAppForeground(app) }
         // 状态自愈：自由模式下不能停在支配档，否则启动会崩且已存盘

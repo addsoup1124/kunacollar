@@ -285,13 +285,10 @@ object LockTerm {
         save(ctx)
         runCatching { LockTermAlarm.cancel(ctx) }
         runCatching { Held.release(ctx) }
-        // 期末还原是一次持久意图：先同步把「待还原 + 当前队列日已释放」落盘，再交给统一串行队列还原。
-        // 这样即使 restoreLatest 被后到的对账任务（onAppForeground / resume）顶掉，对方看到 pending 也会执行还原；
-        // 还原成功后已释放日键仍在，排队中的对账也不会因为「开关仍开 + applied=false」立刻把制服重新穿上。
-        runCatching {
-            Uniform.markTermEnded(ctx.applicationContext, com.local.bambi.player.PlayerEngine.currentDayKey())
-        }
-        runCatching { UniformQueue.restoreLatest(ctx.applicationContext) }
+        // 期末还原走持久事件：调用线程把一个「锁定期结束」事件同步写入磁盘事件队列，再由单线程 FIFO worker
+        // 按提交顺序消费（登记待还原 + 已释放日键 → 还原）。进程被杀事件仍在，下次启动会重放；
+        // 若之后用户重开开关/开始新一天等操作排在它后面，会按顺序在它之后执行并覆盖。
+        runCatching { UniformQueue.termEnded(ctx.applicationContext) }
         runCatching { LauncherState.forceSync(ctx) }
     }
 

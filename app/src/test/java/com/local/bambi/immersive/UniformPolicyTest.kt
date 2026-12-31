@@ -72,17 +72,21 @@ class UniformPolicyTest {
 
     // ---------------- 锁定期 ----------------
 
-    @Test fun lockedTerm_notWorn_shouldApplyRegardlessOfMarkers() {
-        // 锁定期内待还原/已释放残留一律忽略，必须补穿
+    @Test fun lockedTerm_notWorn_shouldRewearRegardlessOfMarkers() {
+        // 锁定期内待还原/已释放残留不能拦住穿着：不信任 applied，必须强制完整重穿
         assertEquals(
-            UniformAction.APPLY,
+            UniformAction.REWEAR,
             target(lockedTerm = true, applied = false, restorePending = true, dayReleased = true),
         )
     }
 
     @Test fun lockedTerm_worn_shouldIdleOrRefresh() {
-        assertEquals(UniformAction.IDLE, target(lockedTerm = true, applied = true, restorePending = true, dayReleased = true))
+        // applied=true 且没有任何不完整迹象 → IDLE；快照过期 → REFRESH
+        assertEquals(UniformAction.IDLE, target(lockedTerm = true, applied = true))
         assertEquals(UniformAction.REFRESH, target(lockedTerm = true, applied = true, stale = true))
+        // 但存在待还原 / 已释放（可能是还原失败后的半状态）时不能信任 applied，必须强制完整重穿两面壁纸
+        assertEquals(UniformAction.REWEAR, target(lockedTerm = true, applied = true, restorePending = true))
+        assertEquals(UniformAction.REWEAR, target(lockedTerm = true, applied = true, dayReleased = true))
     }
 
     @Test fun lockedTerm_neverRestoresEvenIfSwitchOff() {

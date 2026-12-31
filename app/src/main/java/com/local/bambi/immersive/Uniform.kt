@@ -218,25 +218,6 @@ object Uniform {
         if (pendingRestore) log(ctx, "已记录待还原制服：等待还原成功")
     }
 
-    /** 队列为空时用于「锁定期结束已释放」的占位日键：非空，且不会等于任何真实的 计划:轮次:天数。 */
-    private const val TERM_ENDED_SENTINEL = "term-ended"
-
-    /**
-     * 锁定期结束（期末 / 紧急停止）的还原意图：先同步把「当前队列日已释放 + 待还原」落盘，再异步还原。
-     * 之后无论哪个对账任务先拿到锁，都会看到 pending 而执行 RESTORE；还原成功后释放日键仍在，
-     * 后续排队中的 sync 也不会因为 applied=false + 开关仍开而立即把制服重新穿上。
-     * 队列为空（例如停止后重启再来输入期末码）时写入占位日键，语义为「此刻已释放、等新队列开始再说」。
-     */
-    fun markTermEnded(ctx: Context, dayKey: String) {
-        if (!isApplied(ctx) && !isRestorePending(ctx)) return
-        val key = dayKey.ifEmpty { TERM_ENDED_SENTINEL }
-        if (UniformState.setDayFinished(ctx, key, true)) {
-            log(ctx, "锁定期结束：已登记还原意图（日键=$key）")
-        } else {
-            log(ctx, "锁定期结束还原意图落盘失败：SharedPreferences.commit 返回 false")
-        }
-    }
-
     /**
      * 自愈：制服此刻不该穿着，但系统铃声还挂着制服片段 → 尝试还原。
      * 缺「修改系统设置」时会发一条可点的通知，回到 App 再自动重试。
@@ -268,19 +249,21 @@ object Uniform {
      * 只有全控档 + 开关打开时才动壁纸；其它情况直接返回，不报错。
      */
     @Synchronized
-    fun apply(ctx: Context): String {
+    fun apply(ctx: Context, force: Boolean = false): String {
         if (!ImmersivePrefs.active(ImmersivePrefs.holdUniform)) return ""
-        // 听完当天训练后的还原还没成功：绝不能再把制服穿回去，交给还原重试。
-        // 用户主动重新打开开关时界面/UniformQueue 会先清掉这个标记。
-        if (isRestorePending(ctx)) {
-            log(ctx, "存在待还原制服，跳过重新穿戴")
-            return ""
-        }
-        // 今天这套队列已经听完并脱下：睡眠模式/自动续播仍在循环，也不能自动重穿。
-        // 用户主动重新打开开关 / 进入锁定期 / 换到新的队列日时，相关入口会清掉这个记录。
-        if (isDayReleased(ctx)) {
-            log(ctx, "今日已听完并脱下制服，跳过重新穿戴")
-            return ""
+        // force = true：用户主动重开开关 / 锁定期内修复不完整状态 —— 忽略旧待办守卫，强制把桌面+锁屏两面
+        // 制服壁纸与身份层重新写一遍；旧待办由 UniformQueueActions 在穿戴成功后清除（失败则保留）。
+        if (!force) {
+            // 听完当天训练后的还原还没成功：绝不能再把制服穿回去，交给还原重试。
+            if (isRestorePending(ctx)) {
+                log(ctx, "存在待还原制服，跳过重新穿戴")
+                return ""
+            }
+            // 今天这套队列已经听完并脱下：睡眠模式/自动续播仍在循环，也不能自动重穿。
+            if (isDayReleased(ctx)) {
+                log(ctx, "今日已听完并脱下制服，跳过重新穿戴")
+                return ""
+            }
         }
         val wm = runCatching { WallpaperManager.getInstance(ctx) }.getOrNull()
             ?: return fail(ctx, com.local.bambi.i18n.L.s(R.string.uf_no_service))

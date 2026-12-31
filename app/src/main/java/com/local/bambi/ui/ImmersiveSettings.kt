@@ -89,22 +89,23 @@ fun ImmersiveFullCard(
         // 开关状态立刻落（界面马上有反馈），重活丢 IO，失败了再 Toast。
         val app = ctx.applicationContext
         ImmersivePrefs.setHoldUniformPref(ctx, on)
+        // 在点击线程**立即入队**（FIFO 顺序 = 点击顺序），保证与听完/锁定期等事件按意图先后执行；
+        // 打开时由队列执行强制完整穿戴（两面壁纸），成功后才清旧待办；界面只在 IO 上等待结果。
+        val result = runCatching {
+            com.local.bambi.immersive.UniformQueue.submitUserToggle(app, on)
+        }.getOrNull()
         uiScope.launch {
             val msg = withContext(Dispatchers.IO) {
-                // 与后台对账/锁定期任务共用同一串行队列：本次用户意图取新代号，之前排队的旧任务作废；
-                // 打开时先清掉上次听完留下的「今日已释放」与失败残留的「待还原」，
-                // 否则 Uniform.apply 会静默跳过，开关显示开启但制服不穿。
-                runCatching {
-                    com.local.bambi.immersive.UniformQueue.syncBlocking(app) { c ->
-                        if (on) {
-                            Uniform.clearRestorePending(c)
-                            Uniform.clearDayReleased(c)
-                        }
-                    }
-                }.getOrElse {
+                if (result == null) {
                     com.local.bambi.i18n.L.s(
                         R.string.uf_set_failed_generic,
-                        it.message ?: it.javaClass.simpleName,
+                        "enqueue failed",
+                    )
+                } else runCatching { result.get() }.getOrElse {
+                    val cause = it.cause ?: it
+                    com.local.bambi.i18n.L.s(
+                        R.string.uf_set_failed_generic,
+                        cause.message ?: cause.javaClass.simpleName,
                     )
                 }
             }

@@ -1,7 +1,18 @@
 package com.local.bambi.immersive
 
 /** 手机制服本轮应执行的动作（纯函数决策，JVM 可测）。 */
-internal enum class UniformAction { IDLE, APPLY, REFRESH, RESTORE }
+internal enum class UniformAction {
+    IDLE,
+    /** 普通穿戴（受待还原/已释放标记约束）。 */
+    APPLY,
+    /**
+     * 强制完整重穿：用户主动重开开关，或锁定期内遇到待还原/已释放等不完整状态时使用。
+     * 跳过 pending/dayReleased 守卫、强制写入桌面+锁屏两面制服壁纸与身份层，成功后由调用方清旧待办。
+     */
+    REWEAR,
+    REFRESH,
+    RESTORE,
+}
 
 /**
  * 制服目标态决策：把「锁定期 / 开关 / 已穿着 / 待还原 / 今日已释放 / 跨天陈旧」
@@ -26,11 +37,15 @@ internal object UniformPolicy {
         stale: Boolean,
     ): UniformAction {
         if (lockedTerm) {
-            // 锁定期内整期维持穿着；还原在锁定期内会被 Uniform.restore 拒绝，所以这里不做 RESTORE。
+            // 锁定期内整期维持完整穿着；还原在锁定期内会被 Uniform.restore 拒绝，所以这里不做 RESTORE。
+            // applied 只是应用自报状态：若还存在待还原/已释放（例如还原失败留下 applied=true + pending=true，
+            // 或期内启动时磁盘残留旧标记），不能信任 applied 去 IDLE —— 必须强制完整重穿一次两面壁纸。
             return when {
                 !holdUniform -> UniformAction.IDLE
-                applied -> if (stale) UniformAction.REFRESH else UniformAction.IDLE
-                else -> UniformAction.APPLY
+                !applied -> UniformAction.REWEAR
+                restorePending || dayReleased -> UniformAction.REWEAR
+                stale -> UniformAction.REFRESH
+                else -> UniformAction.IDLE
             }
         }
         if (restorePending) return UniformAction.RESTORE
