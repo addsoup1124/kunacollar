@@ -37,9 +37,16 @@ class UniformSerialQueueTest {
         var clearPendingFails = false
         var clearReleasedFails = false
         var barrierSeq = 0L
+        /** 已持久化（磁盘）的预写意图记录，和进程内可见值区分开，用来断言 commit 失败时旧记录没有被当成已清除。 */
+        var persistedIntent = ""
         var pendingIntent = ""
+            set(value) {
+                field = value
+                persistedIntent = value
+            }
         var beginIntentFails = false
         var completeIntentFails = false
+        var abortIntentFails = false
         var crashOnCompleteIntent = false
         @Volatile var restoreEntered: CountDownLatch? = null
         @Volatile var restoreRelease: CountDownLatch? = null
@@ -76,6 +83,7 @@ class UniformSerialQueueTest {
             return true
         }
         override fun abortIntent(): Boolean {
+            if (abortIntentFails) return false // 可见值与持久值都保留旧 WAL（生产端会回滚内存镜像）
             pendingIntent = ""
             return true
         }
@@ -1030,8 +1038,62 @@ class UniformSerialQueueTest {
 
         // 旧记录仍在（没有被新意图覆盖），新意图被拒绝执行并记录日志
         assertEquals("I|T|2", port.pendingIntent)
+        assertEquals("I|T|2", port.persistedIntent)
         assertEquals(0L, port.barrierSeq)
-        assertTrue(logs.any { it.contains("拒绝覆盖") })
-        assertTrue(logs.any { it.contains("档位变化意图预写失败") })
+        // 恢复屏障在任务开头就因“完成提交未确认”阻塞：新意图既没有覆盖旧 WAL，也没有执行
+        assertTrue(logs.any { it.contains("阻塞后续任务") })
+        assertTrue(logs.any { it.contains("意图完成提交失败") })
+    }
+
+    @Test
+    fun abort_intent_commit_failure_blocks_following_event_drain() {
+        // 1) 未完成 WAL：I|T|2；A=1、B=3 在磁盘事件队列。
+        val port = TestPort().apply {
+            wearBoth()
+            currentKey = "plan:1:2"
+            pendingIntent = "I|T|2"
+            barrierSeq = 0L
+            abortIntentFails = true // 清除旧 WAL 的 commit 模拟失败
+            hold = false            // 让 T（用户打开制服）的恢复操作失败 → 走 abort 分支
+        }
+        val store = FakeEventStore()
+        store.events.add(UniformQueueEvents.withSeq(1L, UniformQueueEvents.finishEvent(true, "plan:1:1")))
+        store.events.add(UniformQueueEvents.withSeq(3L, UniformQueueEvents.finishEvent(true, "plan:1:2")))
+        val exec = ManualExecutor()
+        val logs = mutableListOf<String>()
+        val q = UniformSerialQueue(port, store, exec) { logs += it }
+
+        // 2) 前台恢复：T 重做失败，abort 的 commit 返回 false → 恢复屏障必须 BLOCKED
+        q.onAppForeground()
+        exec.runAll()
+
+        // 3) A、B 都没有被消费，旧 WAL 没被覆盖，水位没推进
+        assertEquals(2, store.events.size)
+        assertEquals("I|T|2", port.pendingIntent)
+        assertEquals("I|T|2", port.persistedIntent)
+        assertEquals(0L, port.barrierSeq)
+        assertTrue(port.applied) // 没有被事件还原
+        assertEquals(0, port.count("restore"))
+        assertTrue(logs.any { it.contains("阻塞后续任务") })
+
+        // 4) 新事件提交触发的 drain 同样被屏障挡住；序号仍严格大于旧 WAL
+        assertTrue(q.finishDay(true, "plan:1:3"))
+        assertEquals(4L, UniformQueueEvents.seqOf(store.events.last()))
+        exec.runAll()
+        assertEquals(3, store.events.size) // 仍未被消费
+        assertEquals(0, port.count("restore"))
+        val blockedFuture = q.onDailyRefresh()
+        exec.runAll()
+        assertTrue(blockedFuture.isCancelled) // 被阻塞的 FutureTask 必须取消，等待方不会永久挂起
+
+        // 5) 存储恢复正常：abort 成功清除 WAL，T 被明确处置为失败取消；之后事件按序号正常消费
+        port.abortIntentFails = false
+        q.replayPendingEvents()
+        exec.runAll()
+        assertEquals("", port.pendingIntent)
+        assertEquals("", port.persistedIntent)
+        assertTrue(store.events.isEmpty()) // A、B、C 均被按序处理
+        assertEquals(1, port.count("restore")) // A 触发一次还原；B、C 时已无穿着/待办
+        assertFalse(port.applied)
     }
 }

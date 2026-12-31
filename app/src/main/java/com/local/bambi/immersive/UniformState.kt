@@ -164,10 +164,14 @@ internal object UniformState {
     fun pendingIntentRecord(ctx: Context): String =
         ctx.getSharedPreferences(Uniform.SP, Context.MODE_PRIVATE).getString(KEY_PENDING_INTENT, "") ?: ""
 
-    /** 执行具名意图前写入预写记录。@return commit 是否成功。 */
-    fun beginIntent(ctx: Context, record: String): Boolean =
-        ctx.getSharedPreferences(Uniform.SP, Context.MODE_PRIVATE).edit()
-            .putString(KEY_PENDING_INTENT, record).commit()
+    /** 执行具名意图前写入预写记录。@return commit 是否成功；失败时把内存镜像回滚为原值（不留下未落盘的“幽灵记录”）。 */
+    fun beginIntent(ctx: Context, record: String): Boolean {
+        val sp = ctx.getSharedPreferences(Uniform.SP, Context.MODE_PRIVATE)
+        val prev = sp.getString(KEY_PENDING_INTENT, "") ?: ""
+        val ok = sp.edit().putString(KEY_PENDING_INTENT, record).commit()
+        if (!ok) sp.edit().putString(KEY_PENDING_INTENT, prev).apply()
+        return ok
+    }
 
     /**
      * 意图成功完成：同一次 commit 里清除预写记录并推进水位（只增不减）。
@@ -175,17 +179,32 @@ internal object UniformState {
      */
     fun completeIntent(ctx: Context, seq: Long): Boolean {
         val sp = ctx.getSharedPreferences(Uniform.SP, Context.MODE_PRIVATE)
-        val next = maxOf(sp.getLong(KEY_INTENT_BARRIER, 0L), seq)
-        return sp.edit()
+        val prevRecord = sp.getString(KEY_PENDING_INTENT, "") ?: ""
+        val prevBarrier = sp.getLong(KEY_INTENT_BARRIER, 0L)
+        val next = maxOf(prevBarrier, seq)
+        val ok = sp.edit()
             .putString(KEY_PENDING_INTENT, "")
             .putLong(KEY_INTENT_BARRIER, next)
             .commit()
+        if (!ok) {
+            // commit 失败时 SharedPreferences 的内存镜像可能已被改动（记录被清、水位前移）：
+            // 立刻恢复旧值，保证后续 pendingIntentRecord() 仍读到旧记录，恢复屏障会继续重试而不是误判已清除。
+            sp.edit()
+                .putString(KEY_PENDING_INTENT, prevRecord)
+                .putLong(KEY_INTENT_BARRIER, prevBarrier)
+                .apply()
+        }
+        return ok
     }
 
-    /** 意图执行失败：只清除预写记录、不推进水位。 */
-    fun abortIntent(ctx: Context): Boolean =
-        ctx.getSharedPreferences(Uniform.SP, Context.MODE_PRIVATE).edit()
-            .putString(KEY_PENDING_INTENT, "").commit()
+    /** 意图执行失败：只清除预写记录、不推进水位。commit 失败时恢复内存镜像，让恢复屏障继续看到旧记录并重试。 */
+    fun abortIntent(ctx: Context): Boolean {
+        val sp = ctx.getSharedPreferences(Uniform.SP, Context.MODE_PRIVATE)
+        val prevRecord = sp.getString(KEY_PENDING_INTENT, "") ?: ""
+        val ok = sp.edit().putString(KEY_PENDING_INTENT, "").commit()
+        if (!ok) sp.edit().putString(KEY_PENDING_INTENT, prevRecord).apply()
+        return ok
+    }
 
     fun setAppliedDay(ctx: Context, day: Long) {
         ctx.getSharedPreferences(Uniform.SP, Context.MODE_PRIVATE).edit().putLong("appliedDay", day).apply()

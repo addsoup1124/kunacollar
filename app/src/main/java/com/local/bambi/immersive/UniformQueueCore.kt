@@ -480,12 +480,15 @@ internal class UniformSerialQueue(
         }
     }
 
+    /** 恢复屏障的结果：只有 NONE / RECOVERED / ABORTED 才允许后续任务越过旧 WAL；BLOCKED 必须停住。 */
+    private enum class RecoveryOutcome { NONE, RECOVERED, ABORTED, BLOCKED }
+
     /** 预写意图记录；commit 失败时调用方不得执行该意图（否则会产生没有日志覆盖的副作用，崩溃后无法恢复）。 */
     private fun beginIntent(record: String): Boolean {
         val existing = runCatching { port.pendingIntentRecord() }.getOrDefault("")
         if (existing.isNotEmpty()) {
             // 正常情况下任务开头的恢复屏障已经处理掉旧记录；这里再兜底恢复一次，仍清不掉就拒绝覆盖。
-            recoverPendingIntent()
+            recoverSafely()
             val still = runCatching { port.pendingIntentRecord() }.getOrDefault("")
             if (still.isNotEmpty()) {
                 log("已有未完成的意图预写记录，拒绝覆盖：$still")
@@ -504,13 +507,16 @@ internal class UniformSerialQueue(
 
     /**
      * 意图成功完成：同一次 commit 里清掉预写记录并推进水位（只增不减）。
-     * commit 失败时磁盘仍保留预写记录；本进程内 memoryBarrierSeq 已推进，重启/前台恢复时会先幂等重做该意图再完成提交。
+     * commit 失败（或抛错）时不推进进程内水位、不清理旧事件：恢复屏障会阻塞后续任务直到提交被确认。
      */
     private fun completeIntent(seq: Long): Boolean {
-        if (seq > memoryBarrierSeq) memoryBarrierSeq = seq
-        // 不吞异常：若完成提交阶段抛错（等同进程在此刻中断），保留预写记录、不做后续清理，交给启动/前台恢复。
+        // 不吞异常：若完成提交阶段抛错（等同进程在此刻中断），保留预写记录、不做后续清理，交给恢复屏障。
         val ok = port.completeIntent(seq)
-        if (!ok) log("意图完成提交失败（seq=$seq）：预写记录仍在，重启/前台将先恢复该意图")
+        if (!ok) {
+            log("意图完成提交失败（seq=$seq）：预写记录仍在，恢复屏障阻塞后续任务直到确认完成")
+            return false
+        }
+        if (seq > memoryBarrierSeq) memoryBarrierSeq = seq
         // 主动把已被这次成功意图取代的旧队首事件移出队列（在 worker 线程上直接做，不需要等下一次 drain）；
         // 删除失败也没关系：水位会让之后的 drain 只跳过它们的业务动作，继续等待移除。
         while (true) {
@@ -520,27 +526,29 @@ internal class UniformSerialQueue(
             if (!removed) break
             log("清理已被后续操作取代的旧制服事件：$raw")
         }
-        return ok
+        return true
     }
 
-    /** 意图执行失败：清除预写记录、不推进水位，让旧事件按原语义继续生效。 */
-    private fun abortIntent() {
+    /** 意图执行失败：清除预写记录、不推进水位，让旧事件按原语义继续生效。@return commit 是否成功；失败时恢复屏障阻塞后续任务。 */
+    private fun abortIntent(): Boolean {
         val ok = runCatching { port.abortIntent() }.getOrDefault(false)
-        if (!ok) log("清除意图预写记录失败：重启/前台恢复时会重新尝试该意图")
+        if (!ok) log("清除意图预写记录失败：恢复屏障将阻塞后续任务直到确认清除")
+        return ok
     }
 
     /**
      * 恢复执行前预写、但尚未确认完成的意图（进程在意图执行中被杀，或完成提交失败）。
-     * 必须在 worker 线程上、重放旧事件之前调用。恢复成功后 completeIntent 会推进水位并清理被取代的旧事件。
+     * 必须在 worker 线程上、任何后续任务之前调用。
+     * @return NONE（没有 WAL）/ RECOVERED（意图重做成功且水位+清记录已落盘）/ ABORTED（意图失败且 WAL 已确认清除）/
+     *         BLOCKED（完成或清除的 commit 未被确认，后续任务不得越过旧 WAL）
      */
-    private fun recoverPendingIntent() {
+    private fun recoverPendingIntent(): RecoveryOutcome {
         val record = runCatching { port.pendingIntentRecord() }.getOrDefault("")
-        if (record.isEmpty()) return
+        if (record.isEmpty()) return RecoveryOutcome.NONE
         val intent = UniformQueueEvents.parseIntent(record)
         if (intent == null) {
             log("忽略损坏的意图预写记录：$record")
-            abortIntent()
-            return
+            return if (abortIntent()) RecoveryOutcome.ABORTED else RecoveryOutcome.BLOCKED
         }
         log("发现未完成的制服意图，先恢复：$record")
         val ok = runCatching {
@@ -558,17 +566,31 @@ internal class UniformSerialQueue(
                 UniformQueueEvents.IntentKind.MODE_CHANGED -> UniformQueueActions.onModeChanged(guardedPort)
             }
         }.getOrDefault(false)
-        if (ok) completeIntent(intent.seq) else abortIntent()
+        if (!ok) return if (abortIntent()) RecoveryOutcome.ABORTED else RecoveryOutcome.BLOCKED
+        return if (completeIntent(intent.seq)) RecoveryOutcome.RECOVERED else RecoveryOutcome.BLOCKED
+    }
+
+    /** 调恢复屏障并吞掉异常（异常同样视为未能确认，fail-closed）。 */
+    private fun recoverSafely(): RecoveryOutcome =
+        runCatching { recoverPendingIntent() }.getOrElse { t ->
+            log("恢复意图预写记录异常：${t.javaClass.simpleName} ${t.message}")
+            RecoveryOutcome.BLOCKED
+        }
+
+    /** worker 任务包装：旧 WAL 未确认完成/清除（BLOCKED）时直接丢弃本任务，不再消费事件或执行新操作。 */
+    private fun guardWithRecovery(task: Runnable): Runnable = Runnable {
+        val outcome = recoverSafely()
+        if (outcome == RecoveryOutcome.BLOCKED) {
+            log("旧意图预写记录未能确认完成或清除，阻塞后续任务（等待下次前台/启动/事件重放重试）")
+            // 被阻塞的 FutureTask（onDailyRefresh / restoreNow）必须取消，不能让等待方 get() 永久挂起。
+            (task as? FutureTask<*>)?.cancel(false)
+        } else {
+            task.run()
+        }
     }
 
     private fun enqueue(task: Runnable) {
-        synchronized(submissionLock) {
-            executor.execute(Runnable {
-                // 恢复屏障：任何任务执行前，先把尚未完成的旧意图预写记录恢复/清除，绝不让新任务越过旧 WAL。
-                runCatching { recoverPendingIntent() }
-                task.run()
-            })
-        }
+        synchronized(submissionLock) { executor.execute(guardWithRecovery(task)) }
     }
 
     private fun pendingIntentSeq(): Long =
@@ -588,11 +610,8 @@ internal class UniformSerialQueue(
     private fun enqueueIntent(task: (Long) -> Unit) {
         synchronized(submissionLock) {
             val seq = nextSeqLocked()
-            executor.execute(Runnable {
-                // 恢复屏障：旧 WAL 恢复/清除之前，新的具名意图不得覆盖它或先执行。
-                runCatching { recoverPendingIntent() }
-                task(seq)
-            })
+            // 恢复屏障：旧 WAL 未确认完成/清除之前，新的具名意图不得覆盖它或先执行。
+            executor.execute(guardWithRecovery(Runnable { task(seq) }))
         }
     }
 
@@ -607,8 +626,11 @@ internal class UniformSerialQueue(
             val seq = nextSeqLocked()
             task = FutureTask<String> {
                 // 恢复屏障：先处理尚未完成的旧意图预写记录，再执行本次用户操作。
-                runCatching { recoverPendingIntent() }
-                if (!enable) {
+                val recovery = recoverSafely()
+                if (recovery == RecoveryOutcome.BLOCKED) {
+                    log("旧意图预写记录未能确认完成或清除，阻塞用户操作")
+                    guardedPort.intentJournalFailedMessage()
+                } else if (!enable) {
                     UniformQueueActions.runUserToggle(guardedPort, enable = false)
                 } else if (!guardedPort.holdUniform()) {
                     ""
@@ -638,12 +660,11 @@ internal class UniformSerialQueue(
             // 再按最新状态对账；边界取入队这一刻的最大序号，之后追加的事件仍由各自的 drain 按提交顺序处理。
             // 若存在未完成的意图预写记录，先恢复该意图（幂等重做并完成提交），再重放旧事件。
             val bound = runCatching { eventStore.maxSeq() }.getOrDefault(0L)
-            executor.execute(Runnable {
-                runCatching { recoverPendingIntent() }
+            executor.execute(guardWithRecovery(Runnable {
                 // 不能因为 bound==0 就跳过：旧版无序号事件/损坏事件的序号就是 0，仍需要被消费或清理。
                 drainEvents(upToSeq = bound)
-            })
-            executor.execute(Runnable { runCatching { UniformQueueActions.runForeground(guardedPort) } })
+            }))
+            executor.execute(guardWithRecovery(Runnable { runCatching { UniformQueueActions.runForeground(guardedPort) } }))
         }
     }
 
@@ -724,16 +745,14 @@ internal class UniformSerialQueue(
             val raw = UniformQueueEvents.withSeq(seq, event)
             val ok = runCatching { eventStore.append(raw) }.getOrDefault(false)
             if (ok) {
-                executor.execute(Runnable {
-                    // 恢复屏障：旧 WAL 先恢复/清除，再消费本次事件；本次事件序号严格大于旧 WAL 序号。
-                    runCatching { recoverPendingIntent() }
+                // 恢复屏障：旧 WAL 未确认完成/清除时阻塞，不消费本次事件；确认后才 drain（本次事件序号严格大于旧 WAL 序号）。
+                executor.execute(guardWithRecovery(Runnable {
                     drainEvents(upToSeq = seq)
-                })
+                }))
             } else {
                 // 主队列与持久兜底槽都没写进去：本次进程内降级为 worker 直接执行事件意图，并如实返回失败让调用方记录/重试。
                 log("制服事件落盘失败（主队列与持久兜底均失败），降级为 worker 直接处理：$raw")
-                executor.execute(Runnable {
-                    runCatching { recoverPendingIntent() }
+                executor.execute(guardWithRecovery(Runnable {
                     runCatching {
                         val processed = when (parsed?.kind) {
                             'F' -> UniformQueueActions.processFinishEvent(guardedPort, parsed.dayFinished, parsed.dayKey)
@@ -742,7 +761,7 @@ internal class UniformSerialQueue(
                         }
                         if (!processed) log("降级处理制服事件失败，未能登记必要状态：$raw；需重新触发收尾或外部诊断，不能保证自动恢复")
                     }
-                })
+                }))
             }
             return ok
         }
@@ -752,11 +771,10 @@ internal class UniformSerialQueue(
     fun replayPendingEvents() {
         synchronized(submissionLock) {
             val bound = runCatching { eventStore.maxSeq() }.getOrDefault(0L)
-            executor.execute(Runnable {
-                // 启动顺序：先恢复未完成的意图（若有），再重放历史事件，避免旧事件覆盖已经成功的用户操作。
-                runCatching { recoverPendingIntent() }
+            // 启动顺序：恢复屏障先恢复未完成意图（若有）；未能确认完成/清除则阻塞，不重放旧事件。
+            executor.execute(guardWithRecovery(Runnable {
                 drainEvents(upToSeq = bound)
-            })
+            }))
         }
     }
 
