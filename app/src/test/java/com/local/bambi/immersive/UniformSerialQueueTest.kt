@@ -31,6 +31,13 @@ class UniformSerialQueueTest {
         var stale = false
         var restoreLockFails = false
         var forceWearFails = false
+        var markDayFinishedFails = false
+        var markPendingFails = false
+        var markDayReleasedFails = false
+        var clearPendingFails = false
+        var clearReleasedFails = false
+        @Volatile var restoreEntered: CountDownLatch? = null
+        @Volatile var restoreRelease: CountDownLatch? = null
         var deskWall = W.PRESET
         var lockWall = W.PRESET
         val calls = mutableListOf<String>()
@@ -47,8 +54,17 @@ class UniformSerialQueueTest {
             if (releasedKey.isEmpty()) return false
             return if (currentKey.isNotEmpty()) releasedKey == currentKey else !applied
         }
-        override fun clearRestorePending() { if (pending) { calls += "clearPending"; pending = false } }
-        override fun clearDayReleased() { if (releasedKey.isNotEmpty()) { calls += "clearReleased"; releasedKey = "" } }
+        override fun currentDayKey(): String = currentKey
+        override fun clearRestorePending(): Boolean {
+            if (clearPendingFails) return false
+            if (pending) { calls += "clearPending"; pending = false }
+            return true
+        }
+        override fun clearDayReleased(): Boolean {
+            if (clearReleasedFails) return false
+            if (releasedKey.isNotEmpty()) { calls += "clearReleased"; releasedKey = "" }
+            return true
+        }
         override fun apply(): String {
             if (!hold || pending || isDayReleased()) return ""
             calls += "apply"; wearBoth(); return ""
@@ -66,6 +82,8 @@ class UniformSerialQueueTest {
             if (lockedTerm) return false
             if (!applied && !pending) return false
             calls += "restore"
+            restoreEntered?.countDown()
+            restoreRelease?.await(3, TimeUnit.SECONDS)
             if (restoreLockFails) {
                 deskWall = W.PRESET; applied = true; pending = true; stale = false
                 return false
@@ -73,13 +91,26 @@ class UniformSerialQueueTest {
             deskWall = W.PRESET; lockWall = W.PRESET; applied = false; pending = false; stale = false
             return true
         }
-        override fun markDayFinished(dayKey: String, pendingRestore: Boolean) {
-            calls += "markDayFinished"; releasedKey = dayKey; pending = pendingRestore
+        override fun markDayFinished(dayKey: String, pendingRestore: Boolean): Boolean {
+            calls += "markDayFinished"
+            if (markDayFinishedFails) return false
+            releasedKey = dayKey; pending = pendingRestore
+            return true
         }
-        override fun markRestorePending() { calls += "markPending"; pending = true }
-        override fun markDayReleased(dayKey: String) {
-            if (dayKey.isNotEmpty()) { calls += "markDayReleased"; releasedKey = dayKey }
+        override fun markRestorePending(): Boolean {
+            calls += "markPending"
+            if (markPendingFails) return false
+            pending = true
+            return true
         }
+        override fun markDayReleased(dayKey: String): Boolean {
+            if (dayKey.isEmpty()) return false
+            calls += "markDayReleased"
+            if (markDayReleasedFails) return false
+            releasedKey = dayKey
+            return true
+        }
+        override fun markerClearFailedMessage(): String = "旧待办状态未能保存，请重试"
         override fun retargetAfterWallPackRemoved(hashes: Set<String>): Boolean { calls += "retarget"; return true }
         override fun migrateLegacySound() { calls += "migrate" }
         override fun uniformShouldBeOn(): Boolean {
@@ -116,6 +147,9 @@ class UniformSerialQueueTest {
         override fun remove(expected: String): Boolean = synchronized(this) {
             if (removeFailures > 0) { removeFailures--; return false }
             if (events.firstOrNull() == expected) { events.removeAt(0); true } else false
+        }
+        override fun maxSeq(): Long = synchronized(this) {
+            events.maxOfOrNull { UniformQueueEvents.seqOf(it) } ?: 0L
         }
     }
 
@@ -422,5 +456,170 @@ class UniformSerialQueueTest {
         assertEquals(W.UNIFORM, port.lockWall)
         assertFalse(port.pending)
         assertEquals("", port.releasedKey)
+    }
+
+    // ---------------- drain 消费边界：不越过后续提交的任务 ----------------
+
+    @Test
+    fun drain_started_before_toggle_does_not_consume_event_submitted_after_toggle() {
+        // 复审场景：A → drainA 开始 → 用户 toggle 入队 → 事件 B 入队 → drainA 结束 → toggle → drainB。
+        // 最终执行顺序必须与提交顺序一致：restore(A) → applyForce(toggle) → restore(B)。
+        val port = TestPort().apply { wearBoth() }
+        val store = FakeEventStore()
+        val exec = ManualExecutor()
+        val q = UniformSerialQueue(port, store, exec)
+
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        port.restoreEntered = entered
+        port.restoreRelease = release
+
+        assertTrue(q.finishDay(true, "plan:1:1")) // 事件 A + drainA
+        val worker = thread { exec.runNext() }    // drainA 开始执行，卡在 A 的壁纸还原里
+        assertTrue(entered.await(2, TimeUnit.SECONDS))
+
+        val toggle = q.submitUserToggle(true)     // 排在 drainA 之后
+        port.currentKey = "plan:1:2"              // playQueue 已切到新的一天
+        assertTrue(q.finishDay(true, "plan:1:2")) // 事件 B + drainB，排在 toggle 之后
+        assertEquals(2, exec.pendingCount())      // 正在跑 drainA，队列里是 [toggle, drainB]
+
+        release.countDown()
+        worker.join(3000)
+        exec.runAll()
+
+        assertEquals("", toggle.get())
+        // 最终必须是 B（在 toggle 之后）的还原生效，而不是 toggle 的穿戴。
+        assertFalse(port.applied)
+        assertEquals(W.PRESET, port.deskWall)
+        assertEquals(W.PRESET, port.lockWall)
+        assertEquals("plan:1:2", port.releasedKey)
+        assertTrue(store.events.isEmpty())
+
+        val restores = port.calls.mapIndexedNotNull { i, c -> if (c == "restore") i else null }
+        val applyIdx = port.calls.indexOf("applyForce")
+        assertEquals(2, restores.size)
+        assertTrue(restores[0] < applyIdx)
+        assertTrue(applyIdx < restores[1])
+    }
+
+    // ---------------- 状态标记 commit 失败 ----------------
+
+    @Test
+    fun finish_event_marker_commit_failure_keeps_event_and_restore_is_not_started() {
+        val port = TestPort().apply { wearBoth(); markDayFinishedFails = true }
+        val store = FakeEventStore()
+        val exec = ManualExecutor()
+        val logs = mutableListOf<String>()
+        val q = UniformSerialQueue(port, store, exec) { logs += it }
+
+        assertTrue(q.finishDay(true, "plan:1:1"))
+        exec.runAll()
+
+        // 必要标记没写成功：事件必须保留、不能删、不能开始还原
+        assertEquals(1, store.events.size)
+        assertTrue(port.applied)
+        assertEquals(W.UNIFORM, port.deskWall)
+        assertEquals(W.UNIFORM, port.lockWall)
+        assertEquals("", port.releasedKey)
+        assertFalse(port.pending)
+        assertEquals(0, port.count("restore"))
+        assertTrue(logs.any { it.contains("处理制服事件失败，保留待下次重试") })
+
+        // 落盘恢复后重放：事件才被处理并删除
+        port.markDayFinishedFails = false
+        q.replayPendingEvents()
+        exec.runAll()
+        assertTrue(store.events.isEmpty())
+        assertFalse(port.applied)
+        assertEquals("plan:1:1", port.releasedKey)
+        assertEquals(1, port.count("restore"))
+    }
+
+    @Test
+    fun close_mode_event_pending_marker_commit_failure_keeps_event_and_retries() {
+        val port = TestPort().apply { wearBoth(); markPendingFails = true }
+        val store = FakeEventStore()
+        val exec = ManualExecutor()
+        val q = UniformSerialQueue(port, store, exec)
+
+        assertTrue(q.finishDay(false, "")) // F|0| 关闭模式
+        exec.runAll()
+
+        assertEquals(1, store.events.size)
+        assertTrue(port.applied)
+        assertFalse(port.pending)
+        assertEquals(0, port.count("restore"))
+
+        port.markPendingFails = false
+        q.replayPendingEvents()
+        exec.runAll()
+        assertTrue(store.events.isEmpty())
+        assertFalse(port.applied)
+        assertFalse(port.pending)
+        assertEquals(1, port.count("restore"))
+    }
+
+    @Test
+    fun user_toggle_reports_error_when_old_markers_cannot_be_cleared() {
+        val port = TestPort().apply {
+            wearBoth(); pending = true; releasedKey = "plan:1:1"; clearPendingFails = true
+        }
+        val store = FakeEventStore()
+        val exec = ManualExecutor()
+        val q = UniformSerialQueue(port, store, exec)
+
+        val f1 = q.submitUserToggle(true); exec.runAll()
+        assertTrue(f1.get().isNotEmpty()) // 旧待办没清掉：不能报告完整成功
+        assertTrue(port.applied)
+        assertTrue(port.pending)          // 没清掉的待还原保留
+        assertEquals(W.UNIFORM, port.deskWall)
+        assertEquals(W.UNIFORM, port.lockWall)
+
+        port.clearPendingFails = false
+        val f2 = q.submitUserToggle(true); exec.runAll()
+        assertEquals("", f2.get())
+        assertFalse(port.pending)
+        assertEquals("", port.releasedKey)
+    }
+
+    @Test
+    fun relisten_released_marker_commit_failure_keeps_following_sync_from_rewearing() {
+        val port = TestPort().apply { applied = false; currentKey = "plan:1:1"; markDayReleasedFails = true }
+        val store = FakeEventStore()
+        val exec = ManualExecutor()
+        val logs = mutableListOf<String>()
+        val q = UniformSerialQueue(port, store, exec) { logs += it }
+
+        q.onQueueDayStarted("plan:1:1", allTracksDone = true) // markDayReleased 落盘失败
+        q.sync(reapplyAfterRestore = true)                    // 紧随其后的对账
+        exec.runAll()
+
+        // 释放标记没写成功，但进程内兜底仍把它当作已释放：不能重穿制服
+        assertFalse(port.applied)
+        assertEquals(0, port.count("apply"))
+        assertEquals(0, port.count("applyForce"))
+        assertEquals(W.PRESET, port.deskWall)
+        assertTrue(logs.any { it.contains("更新已释放标记失败") })
+    }
+
+    @Test
+    fun relisten_fallback_is_replaced_by_new_persisted_release_marker() {
+        val port = TestPort().apply { applied = false; currentKey = "plan:1:1"; markDayReleasedFails = true }
+        val store = FakeEventStore()
+        val exec = ManualExecutor()
+        val q = UniformSerialQueue(port, store, exec)
+
+        q.onQueueDayStarted("plan:1:1", allTracksDone = true) // 失败 → 进程内兜底记住 plan:1:1
+        exec.runAll()
+        port.markDayReleasedFails = false
+        port.currentKey = "plan:1:2"
+        q.onQueueDayStarted("plan:1:2", allTracksDone = true) // 成功落盘 plan:1:2 → 清掉旧兜底
+        q.sync(reapplyAfterRestore = true)
+        exec.runAll()
+
+        assertFalse(port.applied)
+        assertEquals("plan:1:2", port.releasedKey)
+        assertEquals(0, port.count("apply"))
+        assertEquals(0, port.count("applyForce"))
     }
 }

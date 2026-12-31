@@ -148,21 +148,26 @@ object Uniform {
     /** 是否有「听完后应脱下」但还没成功还原的待办；见 [UniformState.setRestorePending]。 */
     fun isRestorePending(ctx: Context): Boolean = UniformState.isRestorePending(ctx)
 
-    fun markRestorePending(ctx: Context) {
-        if (!isRestorePending(ctx)) {
-            if (UniformState.setRestorePending(ctx, true)) {
-                log(ctx, "已记录待还原制服：等待还原成功")
-            } else {
-                log(ctx, "记录待还原制服失败：SharedPreferences.commit 返回 false")
-            }
+    /** @return 待还原标记是否已确认同步落盘（原本就在磁盘上视为成功）。 */
+    fun markRestorePending(ctx: Context): Boolean {
+        if (isRestorePending(ctx)) return true
+        return if (UniformState.setRestorePending(ctx, true)) {
+            log(ctx, "已记录待还原制服：等待还原成功")
+            true
+        } else {
+            log(ctx, "记录待还原制服失败：SharedPreferences.commit 返回 false")
+            false
         }
     }
 
-    fun clearRestorePending(ctx: Context) {
-        if (isRestorePending(ctx)) {
-            if (!UniformState.setRestorePending(ctx, false)) {
-                log(ctx, "清除待还原标记失败：SharedPreferences.commit 返回 false")
-            }
+    /** @return 待还原标记是否已确认从磁盘清除（原本就没有视为成功）。 */
+    fun clearRestorePending(ctx: Context): Boolean {
+        if (!isRestorePending(ctx)) return true
+        return if (UniformState.setRestorePending(ctx, false)) {
+            true
+        } else {
+            log(ctx, "清除待还原标记失败：SharedPreferences.commit 返回 false")
+            false
         }
     }
 
@@ -183,11 +188,14 @@ object Uniform {
         return !isApplied(ctx)
     }
 
-    fun clearDayReleased(ctx: Context) {
-        if (UniformState.releasedDayKey(ctx).isNotEmpty()) {
-            if (!UniformState.setReleasedDayKey(ctx, "")) {
-                log(ctx, "清除已释放日键失败：SharedPreferences.commit 返回 false")
-            }
+    /** @return 已释放日键是否已确认从磁盘清除（原本就没有视为成功）。 */
+    fun clearDayReleased(ctx: Context): Boolean {
+        if (UniformState.releasedDayKey(ctx).isEmpty()) return true
+        return if (UniformState.setReleasedDayKey(ctx, "")) {
+            true
+        } else {
+            log(ctx, "清除已释放日键失败：SharedPreferences.commit 返回 false")
+            false
         }
     }
 
@@ -195,13 +203,19 @@ object Uniform {
      * 重听已全部听完的当天时，把该队列日按「已释放」处理（见 PlayerEngine.playQueue.begin）：
      * 这类重听不会再触发 onDayFinished，若不记录为已释放，广播开始时的 reconcile 会重新穿上制服且永远不脱。
      */
-    fun markDayReleased(ctx: Context, dayKey: String) {
-        if (dayKey.isEmpty()) return
-        if (UniformState.releasedDayKey(ctx) == dayKey) return
-        if (UniformState.setReleasedDayKey(ctx, dayKey)) {
+    /** @return 该队列日的释放标记是否已确认同步落盘（原本就是该日键视为成功）。 */
+    fun markDayReleased(ctx: Context, dayKey: String): Boolean {
+        if (dayKey.isEmpty()) {
+            log(ctx, "记录已释放日键失败：日键为空")
+            return false
+        }
+        if (UniformState.releasedDayKey(ctx) == dayKey) return true
+        return if (UniformState.setReleasedDayKey(ctx, dayKey)) {
             log(ctx, "重听已完成队列日：记录已释放日键 $dayKey")
+            true
         } else {
             log(ctx, "记录已释放日键失败：SharedPreferences.commit 返回 false")
+            false
         }
     }
 
@@ -209,13 +223,15 @@ object Uniform {
      * 当天全套听完的收尾：把「今日已释放日键」与「待还原」放在同一次 commit 里落盘，
      * 避免两次写入之间进程被杀留下 applied=true + released=当天 + pending 丢失的半状态。
      */
-    fun markDayFinished(ctx: Context, dayKey: String, pendingRestore: Boolean) {
+    /** @return 「已释放日键 + 待还原」是否已确认同步落盘。false 时调用方必须保留完成事件并重试。 */
+    fun markDayFinished(ctx: Context, dayKey: String, pendingRestore: Boolean): Boolean {
         if (!UniformState.setDayFinished(ctx, dayKey, pendingRestore)) {
             log(ctx, "听完收尾落盘失败：SharedPreferences.commit 返回 false")
-            return
+            return false
         }
         if (dayKey.isNotEmpty()) log(ctx, "今日训练已完成：记录已释放日键 $dayKey")
         if (pendingRestore) log(ctx, "已记录待还原制服：等待还原成功")
+        return true
     }
 
     /**
@@ -480,7 +496,11 @@ object Uniform {
         val lockPreset = presetFile(ctx, PresetTarget.LOCK).takeIf { it.exists() && it.length() > 0 }
         // 破坏性操作前先把「待还原」同步落盘：直接调 restore 的入口（关开关 / 锁定期结束等）
         // 若在写完壁纸前进程被杀，下次启动仍能凭标记继续还原。
-        markRestorePending(ctx)
+        // 这一步 commit 失败时绝不能开始改壁纸：没有待还原标记的还原完成后，后续对账可能把制服重新穿上。
+        if (!markRestorePending(ctx)) {
+            log(ctx, "还原前记录待还原标记失败，放弃本次壁纸还原，稍后重试")
+            return false
+        }
         return try {
             // 常驻壁纸/旧快照损坏（decodeFile 失败返回 null，不抛异常）时逐个回退到下一候选：
             //   桌面：preset_desk → 旧快照 → 系统默认
@@ -532,8 +552,11 @@ object Uniform {
             // 场景音效：脱下时说 safe and secure
             runCatching { TriggerSound.play(ctx, TriggerSound.SAFE_AND_SECURE) }
             // 只有壁纸真正写入成功才清掉「待还原」；否则保留标记，前台/对账/启动会继续重试。
-            clearRestorePending(ctx)
-            log(ctx, "手机制服已还原完成")
+            if (clearRestorePending(ctx)) {
+                log(ctx, "手机制服已还原完成")
+            } else {
+                log(ctx, "壁纸已还原，但清除待还原标记失败：标记保留，稍后重试")
+            }
             true
         } catch (t: Throwable) {
             // 还原失败（系统拒绝写壁纸等）：applied 保持/立回 true，待还原标记保留以便重试。

@@ -565,6 +565,7 @@
     <string name="uf_decode_failed">Hintergrundbild konnte nicht dekodiert werden</string>
     <string name="uf_set_failed">Hintergrundbild konnte nicht gesetzt werden: %1$s</string>
     <string name="uf_set_failed_generic">Hintergrundbild konnte nicht gesetzt werden: %1$s</string>
+    <string name="uf_marker_clear_failed">Die Uniform wurde wieder angezogen, aber der alte ausstehende Status konnte nicht gespeichert werden. Bitte erneut versuchen.</string>
     <string name="uf_save_failed">Dauerhintergrundbild konnte nicht gespeichert werden: %1$s</string>
     <string name="uf_cant_read">Dieses Bild kann nicht gelesen werden</string>
     <string name="uf_cant_open">Dieses Bild kann nicht geöffnet werden</string>

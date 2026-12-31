@@ -16,8 +16,11 @@ class UniformDayReceiver : BroadcastReceiver() {
         val pending = goAsync()
         Thread {
             try {
-                runCatching { UniformQueue.onDailyRefresh(app) }
+                val done = runCatching { UniformQueue.onDailyRefresh(app) }.getOrNull()
                 runCatching { UniformDayAlarm.reschedule(app) }
+                // 等 worker 上的换壁纸真正执行完（成功或失败）后再结束广播；只入队就 finish 的话，
+                // 系统可能在壁纸还没写之前回收进程，这次零点换壁纸就丢了。
+                runCatching { done?.get() }
             } finally {
                 runCatching { pending.finish() }
             }

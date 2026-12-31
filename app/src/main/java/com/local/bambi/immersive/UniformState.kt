@@ -138,6 +138,16 @@ internal object UniformState {
         return sp.edit().putString(KEY_PENDING_EVENTS, lines.joinToString("\n")).commit()
     }
 
+    /** 磁盘上排队事件的最大序号（旧版无序号事件和损坏事件按 0 计；没有事件返回 0），供队列续号与划定重放边界。 */
+    @Synchronized
+    fun maxUniformEventSeq(ctx: Context): Long =
+        (ctx.getSharedPreferences(Uniform.SP, Context.MODE_PRIVATE)
+            .getString(KEY_PENDING_EVENTS, "") ?: "")
+            .lineSequence()
+            .filter { it.isNotEmpty() }
+            .map { UniformQueueEvents.seqOf(it) }
+            .maxOrNull() ?: 0L
+
     fun setAppliedDay(ctx: Context, day: Long) {
         ctx.getSharedPreferences(Uniform.SP, Context.MODE_PRIVATE).edit().putLong("appliedDay", day).apply()
     }

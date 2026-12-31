@@ -31,6 +31,12 @@ class UniformQueueCoreTest {
         var restoreLockFails = false
         /** 模拟无壁纸池时强制完整穿戴失败（Uniform.apply(force=true) 返回错误文案）。 */
         var forceWearFails = false
+        /** 模拟关键状态标记的 commit 返回 false（不修改状态、不写盘）。 */
+        var markDayFinishedFails = false
+        var markPendingFails = false
+        var markDayReleasedFails = false
+        var clearPendingFails = false
+        var clearReleasedFails = false
 
         var deskWall = Wall.PRESET
         var lockWall = Wall.PRESET
@@ -50,8 +56,17 @@ class UniformQueueCoreTest {
             if (releasedKey.isEmpty()) return false
             return if (currentKey.isNotEmpty()) releasedKey == currentKey else !applied
         }
-        override fun clearRestorePending() { if (pending) { calls += "clearPending"; pending = false } }
-        override fun clearDayReleased() { if (releasedKey.isNotEmpty()) { calls += "clearReleased"; releasedKey = "" } }
+        override fun currentDayKey(): String = currentKey
+        override fun clearRestorePending(): Boolean {
+            if (clearPendingFails) return false
+            if (pending) { calls += "clearPending"; pending = false }
+            return true
+        }
+        override fun clearDayReleased(): Boolean {
+            if (clearReleasedFails) return false
+            if (releasedKey.isNotEmpty()) { calls += "clearReleased"; releasedKey = "" }
+            return true
+        }
         override fun apply(): String {
             if (!hold || pending || isDayReleased()) return ""
             calls += "apply"
@@ -85,14 +100,26 @@ class UniformQueueCoreTest {
             applied = false; pending = false; stale = false
             return true
         }
-        override fun markDayFinished(dayKey: String, pendingRestore: Boolean) {
+        override fun markDayFinished(dayKey: String, pendingRestore: Boolean): Boolean {
             calls += "markDayFinished"
+            if (markDayFinishedFails) return false
             releasedKey = dayKey; pending = pendingRestore
+            return true
         }
-        override fun markRestorePending() { calls += "markPending"; pending = true }
-        override fun markDayReleased(dayKey: String) {
-            if (dayKey.isNotEmpty()) { calls += "markDayReleased"; releasedKey = dayKey }
+        override fun markRestorePending(): Boolean {
+            calls += "markPending"
+            if (markPendingFails) return false
+            pending = true
+            return true
         }
+        override fun markDayReleased(dayKey: String): Boolean {
+            if (dayKey.isEmpty()) return false
+            calls += "markDayReleased"
+            if (markDayReleasedFails) return false
+            releasedKey = dayKey
+            return true
+        }
+        override fun markerClearFailedMessage(): String = "旧待办状态未能保存，请重试"
         override fun retargetAfterWallPackRemoved(hashes: Set<String>): Boolean { calls += "retarget"; return true }
         override fun migrateLegacySound() { calls += "migrate" }
         override fun uniformShouldBeOn(): Boolean {
@@ -462,5 +489,71 @@ class UniformQueueCoreTest {
         assertEquals("plan:1:1", port.releasedKey)
         assertEquals(0, port.applyCalls)
         assertEquals(0, port.applyForceCalls)
+    }
+
+    // ---------------- 状态标记 commit 失败：结果必须如实传回队列核心 ----------------
+
+    @Test
+    fun finish_event_with_failed_day_finished_commit_reports_failure_and_skips_restore() {
+        val port = FakePort().apply { wearBoth(); markDayFinishedFails = true }
+        val ok = UniformQueueActions.processFinishEvent(port, dayFinished = true, dayKey = "plan:1:1")
+        assertFalse(ok)
+        assertTrue(port.applied)
+        assertEquals("", port.releasedKey)
+        assertFalse(port.pending)
+        assertEquals(0, port.restoreCalls)
+    }
+
+    @Test
+    fun finish_event_with_failed_pending_commit_reports_failure_and_skips_restore() {
+        val port = FakePort().apply { wearBoth(); markPendingFails = true }
+        val ok = UniformQueueActions.processFinishEvent(port, dayFinished = false, dayKey = "")
+        assertFalse(ok)
+        assertTrue(port.applied)
+        assertFalse(port.pending)
+        assertEquals(0, port.restoreCalls)
+    }
+
+    @Test
+    fun term_event_with_failed_marker_commit_reports_failure_and_skips_restore() {
+        val port = FakePort().apply { wearBoth(); currentKey = ""; markDayFinishedFails = true }
+        val ok = UniformQueueActions.processTermEvent(port, "")
+        assertFalse(ok)
+        assertTrue(port.applied)
+        assertEquals("", port.releasedKey)
+        assertEquals(0, port.restoreCalls)
+    }
+
+    @Test
+    fun user_enable_reports_error_when_pending_marker_cannot_be_cleared() {
+        val port = FakePort().apply { wearBoth(); pending = true; releasedKey = "plan:1:1"; clearPendingFails = true }
+        val msg = UniformQueueActions.runUserToggle(port, enable = true)
+        assertTrue(msg.isNotEmpty())
+        assertTrue(port.applied)
+        assertTrue(port.pending)
+        // 落盘恢复后重试：清除成功才返回空串并清掉旧待办
+        port.clearPendingFails = false
+        assertEquals("", UniformQueueActions.runUserToggle(port, enable = true))
+        assertFalse(port.pending)
+        assertEquals("", port.releasedKey)
+    }
+
+    @Test
+    fun user_enable_reports_error_when_released_marker_cannot_be_cleared() {
+        val port = FakePort().apply { wearBoth(); releasedKey = "plan:1:1"; clearReleasedFails = true }
+        val msg = UniformQueueActions.runUserToggle(port, enable = true)
+        assertTrue(msg.isNotEmpty())
+        assertEquals("plan:1:1", port.releasedKey)
+        port.clearReleasedFails = false
+        assertEquals("", UniformQueueActions.runUserToggle(port, enable = true))
+        assertEquals("", port.releasedKey)
+    }
+
+    @Test
+    fun on_day_start_reports_failure_when_released_marker_commit_fails() {
+        val port = FakePort().apply { applied = false; markDayReleasedFails = true }
+        val ok = UniformQueueActions.onDayStart(port, "plan:1:1", allTracksDone = true)
+        assertFalse(ok)
+        assertEquals("", port.releasedKey)
     }
 }

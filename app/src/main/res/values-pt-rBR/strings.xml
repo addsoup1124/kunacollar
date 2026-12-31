@@ -565,6 +565,7 @@
     <string name="uf_decode_failed">Falha ao decodificar o papel de parede</string>
     <string name="uf_set_failed">Falha ao definir o papel de parede: %1$s</string>
     <string name="uf_set_failed_generic">Falha ao definir o papel de parede: %1$s</string>
+    <string name="uf_marker_clear_failed">O uniforme foi colocado novamente, mas não foi possível salvar o estado pendente antigo. Tente novamente.</string>
     <string name="uf_save_failed">Falha ao salvar o papel de parede fixo: %1$s</string>
     <string name="uf_cant_read">Não foi possível ler esta imagem</string>
     <string name="uf_cant_open">Não foi possível abrir esta imagem</string>

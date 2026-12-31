@@ -87,10 +87,11 @@ internal object UniformQueue {
         queue(ctx).onModeChanged()
     }
 
-    /** 零点换壁纸闹钟：worker 上判断是否已穿着且壁纸过期并刷新。 */
-    fun onDailyRefresh(ctx: Context) {
-        queue(ctx).onDailyRefresh()
-    }
+    /**
+     * 零点换壁纸闹钟：worker 上判断是否已穿着且壁纸过期并刷新。
+     * 返回 Future，调用方（广播接收器）等待真正的壁纸操作完成后再结束广播。
+     */
+    fun onDailyRefresh(ctx: Context): Future<Boolean> = queue(ctx).onDailyRefresh()
 
     /** 壁纸包删除后的壁纸重定向：worker 上执行，避免与穿戴/还原并发写壁纸。 */
     fun retargetAfterWallPackRemoved(ctx: Context, removedHashes: Set<String>) {
@@ -115,17 +116,20 @@ private class AndroidUniformPort(private val ctx: Context) : UniformQueuePort {
     override fun isApplied(): Boolean = Uniform.isApplied(ctx)
     override fun isRestorePending(): Boolean = Uniform.isRestorePending(ctx)
     override fun isDayReleased(): Boolean = Uniform.isDayReleased(ctx)
+    override fun currentDayKey(): String = com.local.bambi.player.PlayerEngine.currentDayKey()
     override fun isStaleForToday(): Boolean = Uniform.isStaleForToday(ctx)
-    override fun clearRestorePending() { Uniform.clearRestorePending(ctx) }
-    override fun clearDayReleased() { Uniform.clearDayReleased(ctx) }
+    override fun clearRestorePending(): Boolean = Uniform.clearRestorePending(ctx)
+    override fun clearDayReleased(): Boolean = Uniform.clearDayReleased(ctx)
     override fun apply(): String = Uniform.apply(ctx)
     override fun applyForce(): String = Uniform.apply(ctx, force = true)
     override fun refresh(): Boolean = Uniform.refreshWallpaperForToday(ctx)
     override fun restore(): Boolean = Uniform.restore(ctx)
-    override fun markDayFinished(dayKey: String, pendingRestore: Boolean) =
+    override fun markDayFinished(dayKey: String, pendingRestore: Boolean): Boolean =
         Uniform.markDayFinished(ctx, dayKey, pendingRestore)
-    override fun markRestorePending() { Uniform.markRestorePending(ctx) }
-    override fun markDayReleased(dayKey: String) { Uniform.markDayReleased(ctx, dayKey) }
+    override fun markRestorePending(): Boolean = Uniform.markRestorePending(ctx)
+    override fun markDayReleased(dayKey: String): Boolean = Uniform.markDayReleased(ctx, dayKey)
+    override fun markerClearFailedMessage(): String =
+        com.local.bambi.i18n.L.s(com.local.bambi.R.string.uf_marker_clear_failed)
     override fun retargetAfterWallPackRemoved(hashes: Set<String>): Boolean =
         Uniform.retargetAfterWallPackRemoved(ctx, hashes)
     override fun migrateLegacySound() { UniformExtras.migrateLegacySoundIfNeeded(ctx) }
@@ -139,4 +143,5 @@ private class AndroidEventStore(private val ctx: Context) : UniformEventStore {
     override fun append(event: String): Boolean = UniformState.appendUniformEvent(ctx, event)
     override fun peek(): String? = UniformState.peekUniformEvent(ctx)
     override fun remove(expected: String): Boolean = UniformState.removeUniformEvent(ctx, expected)
+    override fun maxSeq(): Long = UniformState.maxUniformEventSeq(ctx)
 }

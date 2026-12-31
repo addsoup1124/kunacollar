@@ -286,26 +286,40 @@ object LockTerm {
     fun stalled(): Boolean =
         LockTermMachine.stalled(snapshot(), LocalDay.today())
 
-    /** 输入码结束这一期。 */
+    /** 输入码结束这一期。@return 码正确且结束状态已同步落盘。 */
     fun tryRelease(ctx: Context, input: String): Boolean {
         if (!active) return true
         val ok = LockTermMachine.tryRelease(snapshot(), input).first
-        if (ok) end(ctx)
-        return ok
+        if (!ok) return false
+        return end(ctx)
     }
 
     /** 紧急停止：期作废，记一次逃跑。 */
     fun emergencyStop(ctx: Context) {
         if (!active) return
-        applyState(LockTermMachine.emergencyStop(snapshot()))
-        end(ctx)
+        val rollback = snapshot()
+        end(ctx, LockTermMachine.emergencyStop(rollback), rollback)
     }
 
-    private fun end(ctx: Context) {
-        applyState(LockTermMachine.ended(snapshot()))
+    private fun end(ctx: Context): Boolean {
+        val rollback = snapshot()
+        return end(ctx, LockTermMachine.ended(rollback), rollback)
+    }
+
+    /**
+     * 结束并同步落盘：active=false 与 endEventPending=true 必须在同一次 commit 里真正写入磁盘，
+     * 成功后才释放扣留、追加期末制服事件。commit 失败则回滚内存快照（与磁盘保持一致），返回 false、不追加事件。
+     */
+    private fun end(ctx: Context, nextState: LockTermState, rollback: LockTermState): Boolean {
+        applyState(nextState)
         // 结束状态与“期末制服事件待写”标记在同一次 save（同一 prefs editor）里落盘，避免中间被杀丢失还原意图。
         endEventPending = true
-        save(ctx)
+        if (!save(ctx, synchronous = true)) {
+            endEventPending = false
+            applyState(rollback)
+            runCatching { Uniform.log(ctx, "锁定期结束状态落盘失败：已回滚，未追加期末事件") }
+            return false
+        }
         runCatching { LockTermAlarm.cancel(ctx) }
         runCatching { Held.release(ctx) }
         // 期末还原走持久事件：调用线程把一个「锁定期结束」事件同步写入磁盘事件队列，再由单线程 FIFO worker
@@ -314,9 +328,12 @@ object LockTerm {
         val eventOk = runCatching { UniformQueue.termEnded(ctx.applicationContext) }.getOrDefault(false)
         if (eventOk) {
             endEventPending = false
-            sp(ctx).edit().putBoolean("endEventPending", false).commit()
+            runCatching { sp(ctx).edit().putBoolean("endEventPending", false).commit() }
+        } else {
+            runCatching { Uniform.log(ctx, "锁定期结束制服事件追加失败：保留 endEventPending，下次启动补写") }
         }
         runCatching { LauncherState.forceSync(ctx) }
+        return true
     }
 
     /** 给 UI 的一行：只报已走几天，不报目标。只在 active 时调用。 */
@@ -375,8 +392,12 @@ object LockTerm {
     private fun sp(ctx: Context): SharedPreferences =
         ctx.getSharedPreferences(SP, Context.MODE_PRIVATE)
 
-    private fun save(ctx: Context) {
-        sp(ctx).edit()
+    /**
+     * @param synchronous true 时用 commit() 同步落盘并返回是否成功（锁定期结束这类崩溃窗口关键路径用）；
+     *                    false 保持原来的 apply() 异步写。
+     */
+    private fun save(ctx: Context, synchronous: Boolean = false): Boolean {
+        val e = sp(ctx).edit()
             .putBoolean("active", active)
             .putInt("counted", countedDays)
             .putInt("target", targetDays)
@@ -392,6 +413,9 @@ object LockTerm {
             .putLong("freeUntil", freeUntil)
             .putLong("codeIssuedAt", codeIssuedAt)
             .putBoolean("endEventPending", endEventPending)
-            .apply()
+        return if (synchronous) e.commit() else {
+            e.apply()
+            true
+        }
     }
 }
