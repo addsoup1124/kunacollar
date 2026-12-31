@@ -37,7 +37,10 @@ class UniformSerialQueueTest {
         var clearPendingFails = false
         var clearReleasedFails = false
         var barrierSeq = 0L
-        var barrierCommitFails = false
+        var pendingIntent = ""
+        var beginIntentFails = false
+        var completeIntentFails = false
+        var crashOnCompleteIntent = false
         @Volatile var restoreEntered: CountDownLatch? = null
         @Volatile var restoreRelease: CountDownLatch? = null
         var deskWall = W.PRESET
@@ -58,11 +61,25 @@ class UniformSerialQueueTest {
         }
         override fun currentDayKey(): String = currentKey
         override fun intentBarrierSeq(): Long = barrierSeq
-        override fun markIntentBarrier(seq: Long): Boolean {
-            if (barrierCommitFails) return false
-            if (seq > barrierSeq) barrierSeq = seq
+        override fun pendingIntentRecord(): String = pendingIntent
+        override fun beginIntent(record: String): Boolean {
+            if (beginIntentFails) return false
+            pendingIntent = record
             return true
         }
+        override fun completeIntent(seq: Long): Boolean {
+            // 模拟：实际操作已成功、预写记录已落盘，但在“清记录 + 推进水位”这一提交前进程被杀。
+            if (crashOnCompleteIntent) throw RuntimeException("simulated crash before barrier commit")
+            if (completeIntentFails) return false
+            if (seq > barrierSeq) barrierSeq = seq
+            pendingIntent = ""
+            return true
+        }
+        override fun abortIntent(): Boolean {
+            pendingIntent = ""
+            return true
+        }
+        override fun intentJournalFailedMessage(): String = "操作状态未能保存，请重试"
         override fun clearRestorePending(): Boolean {
             if (clearPendingFails) return false
             if (pending) { calls += "clearPending"; pending = false }
@@ -838,5 +855,99 @@ class UniformSerialQueueTest {
         assertTrue(store.remove(b)) // 两槽队首相同的同一事件一起移除
         assertTrue(primary.events.isEmpty())
         assertTrue(fallback.events.isEmpty())
+    }
+
+    // ---------------- 意图水位崩溃一致性：预写记录 + 重启先恢复 ----------------
+
+    @Test
+    fun toggle_success_then_crash_before_barrier_commit_is_recovered_on_restart_and_keeps_worn_uniform() {
+        val port = TestPort().apply { wearBoth(); markDayFinishedFails = true }
+        val store = FakeEventStore()
+        val exec1 = ManualExecutor()
+        val q1 = UniformSerialQueue(port, store, exec1)
+
+        assertTrue(q1.finishDay(true, "plan:1:1")) // 旧事件 A
+        exec1.runAll()                              // 标记失败 → A 保留，未还原
+        assertEquals(1, store.events.size)
+        assertTrue(port.applied)
+        assertEquals(0, port.count("restore"))
+
+        port.markDayFinishedFails = false
+        port.crashOnCompleteIntent = true // 实际穿戴成功后、水位提交前“进程被杀”
+        val crashed = q1.submitUserToggle(true)
+        exec1.runAll()
+        // 注意：applyForce 与清旧待办已真实成功（系统壁纸已重新写穿），但完成提交被模拟为中断。
+        assertFalse(runCatching { crashed.get() }.isSuccess)
+        assertTrue(port.pendingIntent.contains("I|T|"))
+        assertEquals(0L, port.barrierSeq)     // 磁盘水位仍是旧值
+        assertEquals(1, store.events.size)    // 旧事件 A 仍在磁盘上
+        assertTrue(port.applied)
+
+        // 进程重启：新队列实例共享同一 port（磁盘状态）与 store
+        port.crashOnCompleteIntent = false
+        val exec2 = ManualExecutor()
+        val q2 = UniformSerialQueue(port, store, exec2)
+        q2.replayPendingEvents()
+        exec2.runAll()
+
+        // 启动先恢复未完成意图：幂等重做穿戴，同一次提交清预写记录并推进水位；随后 A 被判定过期并移除，不还原。
+        assertEquals("", port.pendingIntent)
+        assertEquals(2L, port.barrierSeq)
+        assertTrue(port.applied)
+        assertEquals(W.UNIFORM, port.deskWall)
+        assertEquals(W.UNIFORM, port.lockWall)
+        assertEquals("", port.releasedKey)
+        assertFalse(port.pending)
+        assertEquals(0, port.count("restore"))
+        assertTrue(store.events.isEmpty())
+    }
+
+    @Test
+    fun toggle_is_not_executed_when_intent_journal_commit_fails() {
+        val port = TestPort().apply { applied = false; beginIntentFails = true }
+        val store = FakeEventStore()
+        val exec = ManualExecutor()
+        val q = UniformSerialQueue(port, store, exec)
+
+        val f = q.submitUserToggle(true)
+        exec.runAll()
+        assertTrue(f.get().isNotEmpty()) // 预写失败：本次操作不执行、不产生副作用
+        assertFalse(port.applied)
+        assertEquals(0, port.count("applyForce"))
+        assertEquals("", port.pendingIntent)
+        assertEquals(0L, port.barrierSeq)
+    }
+
+    @Test
+    fun complete_intent_commit_failure_keeps_journal_and_next_foreground_recovers() {
+        val port = TestPort().apply { wearBoth(); markDayFinishedFails = true }
+        val store = FakeEventStore()
+        val exec = ManualExecutor()
+        val q = UniformSerialQueue(port, store, exec)
+
+        assertTrue(q.finishDay(true, "plan:1:1"))
+        exec.runAll() // A 标记失败保留
+        assertEquals(1, store.events.size)
+        port.markDayFinishedFails = false
+
+        port.completeIntentFails = true // 操作成功，但“清记录 + 推进水位”提交返回 false
+        val f = q.submitUserToggle(true)
+        exec.runAll()
+        assertEquals("", f.get())
+        assertTrue(port.applied)
+        assertTrue(port.pendingIntent.contains("I|T|"))
+        assertEquals(0L, port.barrierSeq)
+
+        // 下一次前台恢复：先幂等重做该意图并成功提交水位，再对账；不重穿也不被旧事件还原。
+        port.completeIntentFails = false
+        q.onAppForeground()
+        exec.runAll()
+        assertEquals("", port.pendingIntent)
+        assertEquals(2L, port.barrierSeq)
+        assertTrue(port.applied)
+        assertEquals(W.UNIFORM, port.deskWall)
+        assertEquals(W.UNIFORM, port.lockWall)
+        assertEquals(0, port.count("restore"))
+        assertTrue(store.events.isEmpty())
     }
 }

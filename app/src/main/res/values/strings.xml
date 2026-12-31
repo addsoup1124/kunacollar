@@ -606,6 +606,7 @@
     <string name="uf_set_failed_generic">设置壁纸失败：%1$s</string>
     <string name="uf_marker_clear_failed">制服已重新穿上，但旧待办状态未能保存，请重试</string>
     <string name="lt_emergency_stop_failed">紧急停止未能保存，已中止重置，请稍后重试</string>
+    <string name="uf_intent_save_failed">无法保存操作状态，本次操作未执行，请重试</string>
     <string name="uf_save_failed">保存常驻壁纸失败：%1$s</string>
     <string name="uf_cant_read">无法读取这张图</string>
     <string name="uf_cant_open">无法打开这张图</string>

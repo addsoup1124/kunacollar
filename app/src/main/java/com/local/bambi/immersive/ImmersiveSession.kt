@@ -234,8 +234,10 @@ object ImmersiveSession {
             //   4) 睡眠模式/整队循环继续播同一天队列时，UniformPolicy 看到已释放只还原不重穿。
             val queued = runCatching { UniformQueue.finishDay(ctx, dayFinished) }.getOrDefault(false)
             if (!queued) {
-                // 事件主队列与持久兜底槽都没写成功：worker 已降级直接执行收尾（立即重试一次），
-                // 这里明确记录可追踪的错误；若 worker 降级处理也失败，只能等下次对账/事件重放自愈。
+                // 事件主槽与兜底槽（同一 SharedPreferences 文件的两个 key，不是独立故障域）都没写成功：
+                // worker 已降级直接执行收尾（立即重试一次），这里明确记录可追踪的错误。
+                // 若 worker 降级处理也因 marker commit 失败而失败，则没有任何持久待办，普通前台对账未必能自愈，
+                // 需要重新触发收尾（例如重新开关制服/重新听完）或外部诊断，不能保证自动恢复。
                 runCatching {
                     Uniform.log(ctx, "ERROR 今日训练收尾事件落盘失败（主队列与兜底槽均失败）：已交由 worker 降级处理")
                 }

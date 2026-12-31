@@ -58,7 +58,11 @@ class UniformQueueCoreTest {
         }
         override fun currentDayKey(): String = currentKey
         override fun intentBarrierSeq(): Long = 0L
-        override fun markIntentBarrier(seq: Long): Boolean = true
+        override fun pendingIntentRecord(): String = ""
+        override fun beginIntent(record: String): Boolean = true
+        override fun completeIntent(seq: Long): Boolean = true
+        override fun abortIntent(): Boolean = true
+        override fun intentJournalFailedMessage(): String = "操作状态未能保存，请重试"
         override fun clearRestorePending(): Boolean {
             if (clearPendingFails) return false
             if (pending) { calls += "clearPending"; pending = false }

@@ -601,6 +601,7 @@
     <string name="uf_set_failed_generic">壁紙の設定に失敗：%1$s</string>
     <string name="uf_marker_clear_failed">制服は着用し直しましたが、古い保留状態を保存できませんでした。もう一度お試しください。</string>
     <string name="lt_emergency_stop_failed">緊急停止を保存できませんでした。リセットを中止しました。もう一度お試しください。</string>
+    <string name="uf_intent_save_failed">操作状態を保存できませんでした。今回の操作は実行されていません。もう一度お試しください。</string>
     <string name="uf_save_failed">常駐壁紙の保存に失敗：%1$s</string>
     <string name="uf_cant_read">この画像を読み取れない</string>
     <string name="uf_cant_open">この画像を開けない</string>

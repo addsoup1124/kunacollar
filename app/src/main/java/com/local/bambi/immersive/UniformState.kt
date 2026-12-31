@@ -150,17 +150,42 @@ internal object UniformState {
             .map { UniformQueueEvents.seqOf(it) }
             .maxOrNull() ?: 0L
 
-    // ---------------- 意图水位：序号 <= 水位的旧事件重试已被后续成功操作取代，不再执行业务动作 ----------------
+    // ---------------- 意图水位 + 预写意图记录（崩溃一致性） ----------------
+    // 具名意图执行前先写 pendingIntent（预写日志）；成功后同一次 commit 清记录并推进 intentBarrierSeq。
+    // 若在“实际操作成功、水位还没提交”之间进程被杀，磁盘上仍有 pendingIntent，重启先幂等恢复该意图再提交水位。
+
+    private const val KEY_INTENT_BARRIER = "intentBarrierSeq"
+    private const val KEY_PENDING_INTENT = "pendingIntent"
 
     fun intentBarrierSeq(ctx: Context): Long =
-        ctx.getSharedPreferences(Uniform.SP, Context.MODE_PRIVATE).getLong("intentBarrierSeq", 0L)
+        ctx.getSharedPreferences(Uniform.SP, Context.MODE_PRIVATE).getLong(KEY_INTENT_BARRIER, 0L)
 
-    /** 只增不减。@return commit 是否成功。 */
-    fun setIntentBarrierSeq(ctx: Context, seq: Long): Boolean {
+    /** 未完成的意图预写记录；没有为空串。 */
+    fun pendingIntentRecord(ctx: Context): String =
+        ctx.getSharedPreferences(Uniform.SP, Context.MODE_PRIVATE).getString(KEY_PENDING_INTENT, "") ?: ""
+
+    /** 执行具名意图前写入预写记录。@return commit 是否成功。 */
+    fun beginIntent(ctx: Context, record: String): Boolean =
+        ctx.getSharedPreferences(Uniform.SP, Context.MODE_PRIVATE).edit()
+            .putString(KEY_PENDING_INTENT, record).commit()
+
+    /**
+     * 意图成功完成：同一次 commit 里清除预写记录并推进水位（只增不减）。
+     * 要么二者都没落盘（记录仍在，重启先恢复该意图），要么一起落盘——不存在“操作已成功但水位尚未落盘”的可见中间态。
+     */
+    fun completeIntent(ctx: Context, seq: Long): Boolean {
         val sp = ctx.getSharedPreferences(Uniform.SP, Context.MODE_PRIVATE)
-        if (sp.getLong("intentBarrierSeq", 0L) >= seq) return true
-        return sp.edit().putLong("intentBarrierSeq", seq).commit()
+        val next = maxOf(sp.getLong(KEY_INTENT_BARRIER, 0L), seq)
+        return sp.edit()
+            .putString(KEY_PENDING_INTENT, "")
+            .putLong(KEY_INTENT_BARRIER, next)
+            .commit()
     }
+
+    /** 意图执行失败：只清除预写记录、不推进水位。 */
+    fun abortIntent(ctx: Context): Boolean =
+        ctx.getSharedPreferences(Uniform.SP, Context.MODE_PRIVATE).edit()
+            .putString(KEY_PENDING_INTENT, "").commit()
 
     fun setAppliedDay(ctx: Context, day: Long) {
         ctx.getSharedPreferences(Uniform.SP, Context.MODE_PRIVATE).edit().putLong("appliedDay", day).apply()

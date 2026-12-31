@@ -122,7 +122,12 @@ private class AndroidUniformPort(private val ctx: Context) : UniformQueuePort {
     override fun isDayReleased(): Boolean = Uniform.isDayReleased(ctx)
     override fun currentDayKey(): String = com.local.bambi.player.PlayerEngine.currentDayKey()
     override fun intentBarrierSeq(): Long = UniformState.intentBarrierSeq(ctx)
-    override fun markIntentBarrier(seq: Long): Boolean = UniformState.setIntentBarrierSeq(ctx, seq)
+    override fun pendingIntentRecord(): String = UniformState.pendingIntentRecord(ctx)
+    override fun beginIntent(record: String): Boolean = UniformState.beginIntent(ctx, record)
+    override fun completeIntent(seq: Long): Boolean = UniformState.completeIntent(ctx, seq)
+    override fun abortIntent(): Boolean = UniformState.abortIntent(ctx)
+    override fun intentJournalFailedMessage(): String =
+        com.local.bambi.i18n.L.s(com.local.bambi.R.string.uf_intent_save_failed)
     override fun isStaleForToday(): Boolean = Uniform.isStaleForToday(ctx)
     override fun clearRestorePending(): Boolean = Uniform.clearRestorePending(ctx)
     override fun clearDayReleased(): Boolean = Uniform.clearDayReleased(ctx)
