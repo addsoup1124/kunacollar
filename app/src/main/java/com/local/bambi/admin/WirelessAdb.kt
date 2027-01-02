@@ -26,7 +26,6 @@ import java.util.Date
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
-import java.util.concurrent.atomic.AtomicReference
 import javax.security.auth.x500.X500Principal
 
 /**
@@ -159,15 +158,16 @@ object WirelessAdb {
         return kp.private to cert
     }
 
-    /** 通过 mDNS 找某个 ADB 服务（配对 / 连接）的 host:port。 */
-    private fun discover(ctx: Context, serviceType: String, timeoutMs: Long): Pair<String, Int>? {
+    /**
+     * 通过 mDNS 找某个 ADB 服务（配对 / 连接）的端口。
+     * 只取端口：主机一律走环回（见 [AdbEndpointPolicy]），mDNS 返回的 Wi-Fi IP 不再使用。
+     * 部分网络丢 mDNS 广播时这里会等满超时返回 null，由界面读到的端口兜底。
+     */
+    private fun discoverPort(ctx: Context, serviceType: String, timeoutMs: Long): Int? {
         val latch = CountDownLatch(1)
-        val hostRef = AtomicReference<String?>(null)
         val portRef = AtomicInteger(-1)
-        val mdns = AdbMdns(ctx.applicationContext, serviceType) { host: InetAddress?, port: Int ->
-            val addr = host?.hostAddress
-            if (addr != null && port > 0) {
-                hostRef.set(addr)
+        val mdns = AdbMdns(ctx.applicationContext, serviceType) { _: InetAddress?, port: Int ->
+            if (port > 0) {
                 portRef.set(port)
                 latch.countDown()
             }
@@ -175,10 +175,9 @@ object WirelessAdb {
         mdns.start()
         try {
             if (!latch.await(timeoutMs, TimeUnit.MILLISECONDS)) return null
-            val host = hostRef.get() ?: return null
             val port = portRef.get()
             if (port <= 0) return null
-            return host to port
+            return port
         } finally {
             mdns.stop()
         }
@@ -188,30 +187,11 @@ object WirelessAdb {
     data class Endpoint(val host: String, val port: Int)
 
     /**
-     * 解析手动填写的「IP:端口」或「[IPv6]:端口」；不合法返回 null。
+     * 解析手动填写的「IP:端口」「[IPv6]:端口」，也接受只填端口（等价 `localhost:端口`）。
      * 只做格式校验（端口 1..65535），不校验连通性。
      */
-    fun parseEndpoint(raw: String?): Endpoint? {
-        val s = raw?.trim().orEmpty()
-        if (s.isEmpty()) return null
-        val host: String
-        val portText: String
-        if (s.startsWith("[")) {
-            val close = s.indexOf(']')
-            if (close <= 1 || close + 2 > s.length || s[close + 1] != ':') return null
-            host = s.substring(1, close)
-            portText = s.substring(close + 2)
-        } else {
-            val i = s.lastIndexOf(':')
-            if (i <= 0) return null
-            host = s.substring(0, i)
-            portText = s.substring(i + 1)
-        }
-        if (host.isBlank() || host.any { it.isWhitespace() }) return null
-        val port = portText.toIntOrNull() ?: return null
-        if (port !in 1..65535) return null
-        return Endpoint(host, port)
-    }
+    fun parseEndpoint(raw: String?): Endpoint? =
+        AdbEndpointPolicy.parse(raw)?.let { Endpoint(it.host, it.port) }
 
     /** 提前生成/加载本应用的 ADB 密钥，避免第一次配对时 RSA 生成耗掉系统配对弹窗的存活时间。 */
     fun warmUp(ctx: Context) {
@@ -222,8 +202,12 @@ object WirelessAdb {
     /**
      * 配对：先打开系统「使用配对码配对设备」弹窗，再调这个。
      *
-     * [rawAddress] 非空时直接用用户抄下来的「IP:端口」（配对弹窗上显示的地址和端口），
-     * 不依赖 mDNS —— 部分路由器 / Android 16 本地网络保护会拦掉 mDNS 发现。
+     * [rawAddress] 非空时只取其中的端口（来自用户抄下 / AutoPilot 从配对弹窗读到的端口），
+     * 不依赖 mDNS —— 部分路由器丢 mDNS 广播、禁止客户端互访或 Android 16 本地网络保护
+     * 都会让发现 / 回连本机 Wi-Fi IP 失败。
+     * [rawAddress] 为空时才用 mDNS 发现端口。
+     * 无论端口从哪来，都连 `localhost:<port>`（失败再试 `127.0.0.1:<port>`）：
+     * adbd 就在本机，环回不经过 Wi-Fi 网络。
      * 系统配对码弹窗必须保持打开：关闭/切走后配对端口会失效（系统行为）。
      * 错误文本带机器可读前缀，方便 AutoPilot 映射成用户文案；不包含 6 位配对码。
      */
@@ -231,20 +215,33 @@ object WirelessAdb {
         lastPairTarget = ""
         val cleanCode = code.filter { it.isDigit() }
         if (cleanCode.length != 6) failActivation(ActivationStage.PAIR_BAD_CODE, "BAMBI_PAIR_BAD_CODE")
-        val manual = if (rawAddress.isNullOrBlank()) null else parseEndpoint(rawAddress)
+        val manual = if (rawAddress.isNullOrBlank()) null else AdbEndpointPolicy.parse(rawAddress)
         if (!rawAddress.isNullOrBlank() && manual == null) failActivation(ActivationStage.PAIR_BAD_ADDRESS, "BAMBI_PAIR_BAD_ADDRESS")
-        val (host, port) = manual?.let { it.host to it.port }
-            ?: discover(ctx, AdbMdns.SERVICE_TYPE_TLS_PAIRING, 20_000)
+        val port = manual?.port
+            ?: discoverPort(ctx, AdbMdns.SERVICE_TYPE_TLS_PAIRING, 20_000)
             ?: failActivation(ActivationStage.PAIR_NO_MDNS, "BAMBI_PAIR_NO_MDNS 没有发现配对端口")
-        lastPairTarget = "$host:$port"
-        Log.i(TAG, "pairing $host:$port manual=${manual != null}")
         val manager = newManager(ctx)
-        val ok = try {
-            manager.pair(host, port, cleanCode)
-        } catch (t: Throwable) {
-            failActivation(ActivationStage.PAIR_ERROR, "BAMBI_PAIR_ERROR ${t.javaClass.simpleName}: ${t.message ?: ""}")
+        var lastError: Throwable? = null
+        var rejectedAt = ""
+        for (host in AdbEndpointPolicy.LOOPBACK_CANDIDATES) {
+            lastPairTarget = "$host:$port"
+            Log.i(TAG, "pairing $lastPairTarget manual=${manual != null}")
+            lastError = null
+            val ok = try {
+                manager.pair(host, port, cleanCode)
+            } catch (t: Throwable) {
+                lastError = t
+                false
+            }
+            if (ok) return@runCatching
+            if (lastError == null) rejectedAt = lastPairTarget
         }
-        if (!ok) failActivation(ActivationStage.PAIR_REJECTED, "BAMBI_PAIR_REJECTED $host:$port")
+        val err = lastError
+        if (err != null) {
+            failActivation(ActivationStage.PAIR_ERROR, "BAMBI_PAIR_ERROR ${err.javaClass.simpleName}: ${err.message ?: ""}")
+        } else {
+            failActivation(ActivationStage.PAIR_REJECTED, "BAMBI_PAIR_REJECTED ${rejectedAt.ifEmpty { lastPairTarget }}")
+        }
     }
 
     /** 最近一次配对/连接地址（诊断用，不含配对码）。 */
@@ -259,26 +256,37 @@ object WirelessAdb {
     private fun connectReady(ctx: Context, rawAddress: String? = null): AbsAdbConnectionManager {
         var lastError: String? = null
         val explicit = if (rawAddress.isNullOrBlank()) null else {
-            parseEndpoint(rawAddress) ?: failActivation(ActivationStage.CONNECT_BAD_ADDRESS, "BAMBI_CONNECT_BAD_ADDRESS")
+            AdbEndpointPolicy.parse(rawAddress)
+                ?: failActivation(ActivationStage.CONNECT_BAD_ADDRESS, "BAMBI_CONNECT_BAD_ADDRESS")
         }
-        // 无线调试走 TLS；个别 ROM 只暴露明文 adb 端口，自动发现失败后再试一次 TCP。
-        // 手动填了连接地址时只连这个端口（系统无线调试的端口是 TLS）。
-        val attempts = if (explicit != null) listOf(true) else listOf(true, false)
-        for (tls in attempts) {
+        // 无线调试的 TLS 端口：显式给的端口（界面读到的 / 用户填的）优先；
+        // 否则用 mDNS 只发现端口。主机一律走环回：adbd 与 App 同机。
+        val tlsPort = explicit?.port
+            ?: discoverPort(ctx, AdbMdns.SERVICE_TYPE_TLS_CONNECT, 15_000)
+        if (tlsPort != null) {
+            for (host in AdbEndpointPolicy.LOOPBACK_CANDIDATES) {
+                val m = newManager(ctx)
+                lastConnectTarget = "$host:$tlsPort"
+                val ok = runCatching {
+                    m.connect(host, tlsPort)
+                }.fold(
+                    onSuccess = { it },
+                    onFailure = { e ->
+                        lastError = e.message ?: e.javaClass.simpleName
+                        false
+                    },
+                )
+                if (ok && m.isConnected) return m
+                if (lastError == null) lastError = "connect returned false"
+            }
+        }
+        // 个别 ROM 只暴露明文 adb 端口，自动发现失败后再试一次 TCP 自动连接。
+        // 显式给了地址时只连这个端口（系统无线调试的端口是 TLS）。
+        if (explicit == null) {
             val m = newManager(ctx)
+            lastConnectTarget = "mdns:adb"
             val ok = runCatching {
-                if (explicit != null) {
-                    lastConnectTarget = "${explicit.host}:${explicit.port}"
-                    m.connect(explicit.host, explicit.port)
-                } else {
-                    if (tls) {
-                        lastConnectTarget = "mdns:adb-tls-connect"
-                        m.connectTls(ctx.applicationContext, 15_000)
-                    } else {
-                        lastConnectTarget = "mdns:adb"
-                        m.connectTcp(ctx.applicationContext, 8_000)
-                    }
-                }
+                m.connectTcp(ctx.applicationContext, 8_000)
             }.fold(
                 onSuccess = { it },
                 onFailure = { e ->

@@ -260,8 +260,9 @@ object DeviceOwnerAutoPilot {
      * 手动输入 6 位配对码（以及可选的配对/连接地址）：完全不走读屏 / 无障碍。
      *
      * 系统「使用配对码配对设备」弹窗必须保持打开（关闭或切走后端口与配对码会失效）。
-     * 用户从弹窗抄下 6 位码和「IP 地址和端口」填进 [pairAddress]（不填则 mDNS 自动发现），
-     * 从无线调试主页抄下「IP 地址和端口」填进 [connectAddress]（不填则 mDNS 自动发现）。
+     * 用户从弹窗抄下 6 位码和「IP 地址和端口」填进 [pairAddress]（只填端口也可；不填则 mDNS 自动发现端口），
+     * 从无线调试主页抄下「IP 地址和端口」填进 [connectAddress]（同上）。
+     * 地址里的主机一律改写为 `localhost`：adbd 就在本机，部分网络连不回自己的 Wi-Fi IP。
      * 配对、激活都由后台线程完成。
      */
     fun startWithCode(
@@ -293,20 +294,20 @@ object DeviceOwnerAutoPilot {
             return
         }
         if (pendingPairAddress != null) {
-            val ep = WirelessAdb.parseEndpoint(pendingPairAddress)
+            val ep = AdbEndpointPolicy.parse(pendingPairAddress)
             if (ep == null) {
                 fail("BAMBI_PAIR_BAD_ADDRESS", ActivationStage.PAIR_BAD_ADDRESS)
                 return
             }
-            pendingPairAddress = "${ep.host}:${ep.port}"
+            pendingPairAddress = AdbEndpointPolicy.format(AdbEndpointPolicy.loopback(ep.port))
         }
         if (pendingConnectAddress != null) {
-            val ep = WirelessAdb.parseEndpoint(pendingConnectAddress)
+            val ep = AdbEndpointPolicy.parse(pendingConnectAddress)
             if (ep == null) {
                 fail("BAMBI_CONNECT_BAD_ADDRESS", ActivationStage.CONNECT_BAD_ADDRESS)
                 return
             }
-            pendingConnectAddress = "${ep.host}:${ep.port}"
+            pendingConnectAddress = AdbEndpointPolicy.format(AdbEndpointPolicy.loopback(ep.port))
         }
         com.local.bambi.immersive.ImmersivePrefs.prepareCollarMode(c)
         machine.beginCode(SystemClock.elapsedRealtime())
@@ -635,6 +636,9 @@ object DeviceOwnerAutoPilot {
         val nodes = mutableListOf<AccessibilityNodeInfo>()
         collect(root, nodes, 0)
 
+        // 先把屏幕上显示的端口记下来（配对弹窗 / 无线调试主页），后面配对与连接都走环回。
+        rememberScreenEndpoints(nodes)
+
         val ui = screenUi(service, nodes)
         val effect = when (machine.stage) {
             AutoPilotStage.DEV_WAIT -> machine.stepDevWait(ui, now)
@@ -735,6 +739,7 @@ object DeviceOwnerAutoPilot {
                 runCatching { service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK) }
             }
             Thread.sleep(700L)
+            refreshConnectEndpoint(service)
             val forceDo = forceDoDespitePrivateSpace
             forceDoDespitePrivateSpace = false
             val fallbackMode = if (switchingFlow) {
@@ -863,6 +868,68 @@ object DeviceOwnerAutoPilot {
             }
         }
         return null
+    }
+
+    /**
+     * 从当前屏幕可见文字里找无线调试显示的「IP:端口」的端口。
+     * 先看对用户可见的节点，找不到再退到整棵树（滚动后行可能被标成不可见）。
+     */
+    private fun endpointPortFromNodes(nodes: List<AccessibilityNodeInfo>): Int? {
+        for (requireVisible in listOf(true, false)) {
+            for (n in nodes) {
+                if (requireVisible && !n.isVisibleToUser) continue
+                for (t in nodeTexts(n)) {
+                    AdbEndpointPolicy.portFromText(t)?.let { return it }
+                }
+            }
+        }
+        return null
+    }
+
+    /**
+     * 把屏幕上显示的端口记成环回端点（不走 mDNS，丢广播的网络也能工作）：
+     *   - 配对码弹窗（读到 6 位配对码）→ 配对端口；
+     *   - 无线调试主页（有主开关、没有配对码）→ 连接端口。
+     * 两者端口不同，不能混用；没有主开关时（配对弹窗）绝不写连接端口。
+     */
+    private fun rememberScreenEndpoints(nodes: List<AccessibilityNodeInfo>) {
+        if (machine.stage != AutoPilotStage.WIRELESS_PAGE && machine.stage != AutoPilotStage.PAIRING_WAIT) return
+        val port = endpointPortFromNodes(nodes) ?: return
+        val target = AdbEndpointPolicy.format(AdbEndpointPolicy.loopback(port))
+        if (findPairingCode(nodes) != null) {
+            if (pendingPairAddress != target) {
+                pendingPairAddress = target
+                Log.i(TAG, "pair endpoint from screen: $target")
+            }
+        } else if (findSwitch(nodes) != null && pendingConnectAddress != target) {
+            pendingConnectAddress = target
+            Log.i(TAG, "connect endpoint from screen: $target")
+        }
+    }
+
+    /**
+     * 配对成功、按返回回到无线调试主页后，重新读一次连接端口（配对后端口可能刷新）。
+     * 读不到就保留之前记下的值；仍然没有则交给 mDNS 端口 + 环回兜底。
+     */
+    private fun refreshConnectEndpoint(service: AccessibilityService) {
+        runCatching {
+            val root = service.rootInActiveWindow ?: return@runCatching
+            val pkg = root.packageName?.toString()
+            if (!isTrustedAutomationWindow(pkg)) return@runCatching
+            val nodes = mutableListOf<AccessibilityNodeInfo>()
+            collect(root, nodes, 0)
+            // 配对弹窗还开着（返回没生效）：端口是配对端口，不能当连接端口。
+            if (findPairingCode(nodes) != null) return@runCatching
+            // 确认回到了无线调试主页：有主开关，或页面标题还在（页面被滚下去时开关可能不可见）。
+            // 不是主页（例如退到了开发者选项）就不动，保留之前记下的值。
+            val onWirelessPage = findSwitch(nodes) != null ||
+                findByAny(nodes, WIRELESS_LABELS) != null
+            if (!onWirelessPage) return@runCatching
+            val port = endpointPortFromNodes(nodes) ?: return@runCatching
+            val target = AdbEndpointPolicy.format(AdbEndpointPolicy.loopback(port))
+            pendingConnectAddress = target
+            Log.i(TAG, "connect endpoint from wireless page: $target")
+        }.onFailure { Log.w(TAG, "refresh connect endpoint failed: ${it.message}") }
     }
 
     /**
